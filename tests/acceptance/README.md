@@ -70,9 +70,38 @@ uv run --project config/robot robot -d .tmp/robot-webui \
     --variable BROWSER:firefox tests/acceptance/webui.robot
 ```
 
+## Degradierte Fälle (Timeout und Überlast)
+
+`degraded.robot` prüft die beiden Fehlerbilder der WebUI: die Timeout-Meldung
+nach dem Wartefenster und den Überlast-Hinweis bei `503 OVERLOADED`. Beide
+Fälle laufen nur mit passend konfiguriertem Stack; sonst überspringt
+(`Skip If`) sie die Suite.
+
+Die Werte stehen in der lokalen Umgebungsdatei des Stacks (`.env` im
+Projektwurzelverzeichnis, Vorlage: `config/env.example`):
+
+```bash
+RESULT_WAIT=0             # Timeout-Fall
+BACKEND_MAX_CONCURRENT=0  # Überlast-Fall: keine freie Kapazität
+```
+
+Danach den Stack neu starten. Die Skip-Prüfung liest die Umgebung des
+Robot-Prozesses, deshalb die Datei vorher auch in der Shell einlesen:
+
+```bash
+set -a; . ./.env; set +a
+podman-compose up -d
+uv run --project config/robot robot --include degraded tests/acceptance/degraded.robot
+```
+
+Ohne `RESULT_WAIT=0s|0` bzw. `BACKEND_MAX_CONCURRENT=0` werden beide Fälle
+übersprungen. Die Werte müssen außerdem im `frontend`- bzw. `backend`-Container
+ankommen; `podman-compose.yml` reicht sie derzeit nicht durch.
+
 ## Struktur
 
 - `api.robot` – REST-Abnahme mit `RequestsLibrary`
 - `webui.robot` – Browser-Abnahme mit der Browser Library (Playwright)
+- `degraded.robot` – Timeout- und Überlast-Fälle der WebUI (`--include degraded`)
 - `resources/common.resource` – gemeinsame Variablen
 - `../../config/robot/pyproject.toml` – gepinnte Abhängigkeiten für `uv`
