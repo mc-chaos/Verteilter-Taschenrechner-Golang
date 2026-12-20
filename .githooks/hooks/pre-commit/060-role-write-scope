@@ -88,7 +88,7 @@ smith)
   role_paths="src/ crates/ services/backend/ services/frontend/ services/webui/ pyproject.toml uv.lock Cargo.toml Cargo.lock package.json tsconfig.json tests/Cargo.toml"
   ;;
 prover)
-  role_paths="tests/"
+  role_paths="tests/ internal/*_test.go cmd/*_test.go"
   ;;
 warden)
   role_paths="podman-compose.yml config/ services/db/ services/otel/ scripts/ .github/workflows/ .githooks/ .tools/ opencode.jsonc .megalinter.yaml VERSION .yamllint .gitignore .editorconfig .dockerignore .containerignore .opencode/ skills-lock.json"

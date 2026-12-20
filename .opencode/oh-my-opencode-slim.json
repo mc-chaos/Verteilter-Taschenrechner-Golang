@@ -1103,12 +1103,28 @@
         "edit": {
           "*": "deny",
           "tests/**": "allow",
-          "worktrees/**/tests/**": "allow"
+          "worktrees/**/tests/**": "allow",
+          "internal/*_test.go": "allow",
+          "internal/**/*_test.go": "allow",
+          "cmd/*_test.go": "allow",
+          "cmd/**/*_test.go": "allow",
+          "worktrees/**/internal/*_test.go": "allow",
+          "worktrees/**/internal/**/*_test.go": "allow",
+          "worktrees/**/cmd/*_test.go": "allow",
+          "worktrees/**/cmd/**/*_test.go": "allow"
         },
         "write": {
           "*": "deny",
           "tests/**": "allow",
-          "worktrees/**/tests/**": "allow"
+          "worktrees/**/tests/**": "allow",
+          "internal/*_test.go": "allow",
+          "internal/**/*_test.go": "allow",
+          "cmd/*_test.go": "allow",
+          "cmd/**/*_test.go": "allow",
+          "worktrees/**/internal/*_test.go": "allow",
+          "worktrees/**/internal/**/*_test.go": "allow",
+          "worktrees/**/cmd/*_test.go": "allow",
+          "worktrees/**/cmd/**/*_test.go": "allow"
         },
         "apply_patch": "deny",
         "bash": {
