@@ -27,7 +27,7 @@ requested via a task.
 | --- | --- | --- |
 | `orchestrator` | `AGENTS.md`, `.slim/codemap.json`, `codemap.md`, `*/codemap.md` | `orchestrator` |
 | `governance` | `docs/`, `README.md`, `CHANGELOG.md`, `SECURITY.md`, `.agents/`, `CLAUDE.md` | `chronicler`, `documenter` |
-| `smith` | `src/`, `crates/`, `services/backend/`, `services/frontend/`, `services/webui/`, `pyproject.toml`, `uv.lock`, `Cargo.toml`, `Cargo.lock`, `package.json`, `tsconfig.json`, `tests/Cargo.toml` | `smith` |
+| `smith` | `cmd/`, `internal/`, `go.mod`, `go.sum` | `smith` |
 | `prover` | `tests/`, `internal/*_test.go`, `cmd/*_test.go` | `prover` |
 | `warden` | `podman-compose.yml`, `config/`, `services/db/`, `services/otel/`, `scripts/`, `.githooks/`, `.tools/`, `opencode.jsonc`, `.megalinter.yaml`, `VERSION`, `.yamllint`, `.gitignore`, `.editorconfig`, `.dockerignore`, `.containerignore`, `.opencode/`, `.github/workflows/` | `warden` |
 | `backlog` | `backlog/` | `fast-generic` |
@@ -50,8 +50,10 @@ if a commit by `prover` contains such a file under `tests/`, it is rejected.
   see
   [AGENTS.md, section 0](../AGENTS.md#0-der-orchestrator-macht-nichts-selbst).
 - **Smith and Prover do not write into each other's area.** The Prover does
-  not touch `src/`, the Smith does not touch `tests/`. This is the technical
-  safeguard of TDD: whoever implements cannot weaken a test.
+  not touch product code under `cmd/` or `internal/`, the Smith does not touch
+  `tests/`. This is the technical safeguard of TDD: whoever implements cannot
+  weaken a test. In this Go project, product code lives in `cmd/` and
+  `internal/`, and the Go tests live next to it as `*_test.go`.
 - `prover` writes Go unit and integration tests as `*_test.go` next to the
   code under `internal/` and `cmd/`: Go tests live next to the code they
   test. It still cannot write product code, and `tests/` remains the home of
@@ -101,7 +103,7 @@ establishes a responsibility, the field stays empty.
 | Agent | Duty | Use | Return/Verdict |
 | --- | --- | --- | --- |
 | `orchestrator` | Project lead: distributes tasks, routes findings, manages branches and worktrees, merges after green gates | Distributes and routes, checks the status and integrates; writes only `AGENTS.md`, the codemap files and the bus store | Checks with `backlog task view` whether all five verdicts are present; transcribes no verdict |
-| `smith` | Implements product code; makes the Prover's red test green without touching it | Product code under `src/`, `crates/` and `services/`; not for tests, documentation or infrastructure | `PASS`, `FAIL` or `BLOCKED` with working directory, commands and exit status, changed files; under 150 words |
+| `smith` | Implements product code; makes the Prover's red test green without touching it | Product code under `cmd/` and `internal/`, plus `go.mod` and `go.sum`; not for tests, documentation or infrastructure | `PASS`, `FAIL` or `BLOCKED` with working directory, commands and exit status, changed files; under 150 words |
 | `prover` | Writes tests before the implementation and delivers the red test with failure evidence | Tests under `tests/` and Go `*_test.go` next to the code under `internal/` and `cmd/`; not for implementing the tested behavior | `PASS`, `FAIL` or `BLOCKED` with working directory, commands and exit status, changed files; under 150 words |
 | `warden` | Operations surface: Compose, container configuration, database and collector setup, scripts, hooks and tool installation | Not for product code, tests or documentation | `PASS`, `FAIL` or `BLOCKED` with working directory, commands and exit status, changed files; under 150 words |
 | `fixer` | Limited multi-file or mechanical changes | Not for investigation, design decisions, small clear fixes or context-heavy writing tasks | — |
