@@ -8,7 +8,9 @@ import (
 	"net/http/httptest"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/soap"
 )
@@ -320,5 +322,258 @@ func TestPublisherErrorReturnsServerFault(t *testing.T) {
 	requireFault(t, rec, "Server")
 	if len(f.store.saved) != 1 {
 		t.Errorf("Store saved %d calculations, want 1 (the calculation stays persisted)", len(f.store.saved))
+	}
+}
+
+// --- overload (US-005) -----------------------------------------------------
+
+// Contract pinned by these tests:
+//
+//	type Limiter struct{ MaxConcurrent, MaxWaiting int }
+//	var DefaultCapacity = Limiter{16, 128}
+//	func (l *Limiter) Stats() (active, waiting int)
+//	Deps.Limiter *Limiter // nil means DefaultCapacity
+//
+// Overload is a SOAP Server fault whose code or message carries "OVERLOADED";
+// the rejected request must not reach Store.Save or Publisher.Publish. US-005
+// names "503" for the HTTP API; the SOAP endpoint answers faults with HTTP 500
+// like every other fault, so both statuses are accepted here.
+
+const overloadTimeout = 10 * time.Second
+
+// blockingStore blocks every Save until a token is sent on release, so the
+// tests can hold capacity slots. Counters are atomic: requests run in parallel.
+type blockingStore struct {
+	entered chan struct{}
+	release chan struct{}
+	calls   atomic.Int32
+}
+
+func newBlockingStore() *blockingStore {
+	return &blockingStore{
+		entered: make(chan struct{}, 1024),
+		release: make(chan struct{}),
+	}
+}
+
+func (b *blockingStore) Save(ctx context.Context, _ Calculation) error {
+	b.calls.Add(1)
+	b.entered <- struct{}{}
+	select {
+	case <-b.release:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (b *blockingStore) saveCalls() int { return int(b.calls.Load()) }
+
+type countingPublisher struct{ calls atomic.Int32 }
+
+func (p *countingPublisher) Publish(context.Context, string, []byte) error {
+	p.calls.Add(1)
+	return nil
+}
+
+func (p *countingPublisher) publishCalls() int { return int(p.calls.Load()) }
+
+// pendingRequest is one SOAP request running in its own goroutine.
+type pendingRequest struct {
+	rec  *httptest.ResponseRecorder
+	done chan struct{}
+}
+
+func startSOAP(t *testing.T, h http.Handler, ctx context.Context, body []byte) *pendingRequest {
+	t.Helper()
+	p := &pendingRequest{rec: httptest.NewRecorder(), done: make(chan struct{})}
+	go func() {
+		defer close(p.done)
+		req := httptest.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body)).WithContext(ctx)
+		req.Header.Set("Content-Type", contentType)
+		req.Header.Set("SOAPAction", soapAction)
+		h.ServeHTTP(p.rec, req)
+	}()
+	return p
+}
+
+func (p *pendingRequest) wait(t *testing.T) {
+	t.Helper()
+	select {
+	case <-p.done:
+	case <-time.After(overloadTimeout):
+		t.Fatal("request did not finish within the timeout (deadlock?)")
+	}
+}
+
+// waitEntered consumes want entries from the store, i.e. waits until that many
+// requests hold a capacity slot.
+func waitEntered(t *testing.T, bs *blockingStore, want int) {
+	t.Helper()
+	for i := 0; i < want; i++ {
+		select {
+		case <-bs.entered:
+		case <-time.After(overloadTimeout):
+			t.Fatalf("only %d of %d requests reached the store", i, want)
+		}
+	}
+}
+
+// releaseOne frees exactly one slot.
+func releaseOne(t *testing.T, bs *blockingStore) {
+	t.Helper()
+	select {
+	case bs.release <- struct{}{}:
+	case <-time.After(overloadTimeout):
+		t.Fatal("no request was waiting for a slot")
+	}
+}
+
+// waitForStats polls the limiter until it reports the expected occupancy.
+func waitForStats(t *testing.T, l *Limiter, wantActive, wantWaiting int) {
+	t.Helper()
+	deadline := time.Now().Add(overloadTimeout)
+	for time.Now().Before(deadline) {
+		if active, waiting := l.Stats(); active == wantActive && waiting == wantWaiting {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	active, waiting := l.Stats()
+	t.Fatalf("Stats() = (%d, %d), want (%d, %d)", active, waiting, wantActive, wantWaiting)
+}
+
+// requireOverloadedFault requires a SOAP Server fault that names OVERLOADED.
+func requireOverloadedFault(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	if rec.Code != http.StatusInternalServerError && rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 500 (SOAP fault) or 503; body: %s", rec.Code, rec.Body.String())
+	}
+	fault, err := soap.DecodeFault(rec.Body.Bytes())
+	if err != nil {
+		t.Fatalf("response is not a SOAP fault (status %d): %v; body: %s", rec.Code, err, rec.Body.String())
+	}
+	if !strings.Contains(fault.Code, "Server") {
+		t.Errorf("fault code = %q, want it to contain %q", fault.Code, "Server")
+	}
+	if !strings.Contains(strings.ToUpper(fault.Code+" "+fault.Message), "OVERLOADED") {
+		t.Errorf("fault = %+v, want code or message to carry %q", fault, "OVERLOADED")
+	}
+}
+
+func TestOverloadBeyondConcurrencyLimit(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), overloadTimeout)
+	defer cancel()
+
+	limiter := &Limiter{MaxConcurrent: 16, MaxWaiting: 0}
+	store := newBlockingStore()
+	pub := &countingPublisher{}
+	h := New(Deps{Store: store, Publisher: pub, Limiter: limiter})
+	body := validBody(t, "+", "1", "2")
+
+	blocked := make([]*pendingRequest, 0, 16)
+	for i := 0; i < 16; i++ {
+		blocked = append(blocked, startSOAP(t, h, ctx, body))
+	}
+	waitEntered(t, store, 16)
+	waitForStats(t, limiter, 16, 0)
+
+	// The 17th request exceeds the concurrency limit and is rejected.
+	extra := startSOAP(t, h, ctx, body)
+	extra.wait(t)
+	requireOverloadedFault(t, extra.rec)
+
+	if got := store.saveCalls(); got != 16 {
+		t.Errorf("Store.Save calls = %d after overload, want 16 (no save for the rejected request)", got)
+	}
+	if got := pub.publishCalls(); got != 0 {
+		t.Errorf("Publisher.Publish calls = %d after overload, want 0", got)
+	}
+
+	for range blocked {
+		releaseOne(t, store)
+	}
+	for _, p := range blocked {
+		p.wait(t)
+	}
+}
+
+func TestFreedSlotAdmitsWaitingRequest(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), overloadTimeout)
+	defer cancel()
+
+	limiter := &Limiter{MaxConcurrent: 1, MaxWaiting: 1}
+	store := newBlockingStore()
+	h := New(Deps{Store: store, Publisher: &countingPublisher{}, Limiter: limiter})
+	body := validBody(t, "+", "1", "2")
+
+	first := startSOAP(t, h, ctx, body)
+	waitEntered(t, store, 1)
+	waitForStats(t, limiter, 1, 0)
+
+	second := startSOAP(t, h, ctx, body)
+	waitForStats(t, limiter, 1, 1)
+
+	releaseOne(t, store)     // free the first slot
+	waitEntered(t, store, 1) // the waiting request is admitted
+	waitForStats(t, limiter, 1, 0)
+
+	releaseOne(t, store)
+	first.wait(t)
+	second.wait(t)
+
+	for name, rec := range map[string]*httptest.ResponseRecorder{"first": first.rec, "second": second.rec} {
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s status = %d, want %d; body: %s", name, rec.Code, http.StatusOK, rec.Body.String())
+		}
+	}
+}
+
+func TestOverloadBeyondWaitingLimit(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	limiter := &Limiter{MaxConcurrent: 1, MaxWaiting: 128}
+	store := newBlockingStore()
+	pub := &countingPublisher{}
+	h := New(Deps{Store: store, Publisher: pub, Limiter: limiter})
+	body := validBody(t, "+", "1", "2")
+
+	active := startSOAP(t, h, ctx, body)
+	waitEntered(t, store, 1)
+
+	waiting := make([]*pendingRequest, 0, 128)
+	for i := 0; i < 128; i++ {
+		waiting = append(waiting, startSOAP(t, h, ctx, body))
+	}
+	waitForStats(t, limiter, 1, 128)
+
+	// The 129th waiting request exceeds the waiting limit.
+	extra := startSOAP(t, h, ctx, body)
+	extra.wait(t)
+	requireOverloadedFault(t, extra.rec)
+
+	if got := store.saveCalls(); got != 1 {
+		t.Errorf("Store.Save calls = %d after overload, want 1 (no save for the rejected request)", got)
+	}
+	if got := pub.publishCalls(); got != 0 {
+		t.Errorf("Publisher.Publish calls = %d after overload, want 0", got)
+	}
+
+	for i := 0; i < 129; i++ {
+		releaseOne(t, store)
+	}
+	active.wait(t)
+	for _, p := range waiting {
+		p.wait(t)
+	}
+}
+
+func TestDefaultCapacityMatchesSpec(t *testing.T) {
+	if DefaultCapacity.MaxConcurrent != 16 {
+		t.Errorf("DefaultCapacity.MaxConcurrent = %d, want 16", DefaultCapacity.MaxConcurrent)
+	}
+	if DefaultCapacity.MaxWaiting != 128 {
+		t.Errorf("DefaultCapacity.MaxWaiting = %d, want 128", DefaultCapacity.MaxWaiting)
 	}
 }
