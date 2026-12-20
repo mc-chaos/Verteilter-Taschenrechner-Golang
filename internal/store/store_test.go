@@ -1,0 +1,330 @@
+package store
+
+// These tests describe the PostgreSQL store contract (ADR-004) without a real
+// database: a hand-written database/sql/driver records every statement and its
+// parameters and returns canned rows. No mock library is involved.
+
+import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// calculationColumns is the column order a SELECT is expected to scan: one
+// column per Calculation field, created_at last.
+var calculationColumns = []string{"id", "operator", "left", "right", "result", "status", "created_at"}
+
+// rowValues flattens a Calculation into driver values matching
+// calculationColumns.
+func rowValues(c Calculation) []driver.Value {
+	return []driver.Value{c.ID, c.Operator, c.Left, c.Right, c.Result, c.Status, c.CreatedAt}
+}
+
+// recordedQuery is one statement the fake driver saw.
+type recordedQuery struct {
+	query string
+	args  []driver.Value
+}
+
+// replyFunc decides what the fake database answers for one statement.
+type replyFunc func(query string, args []driver.Value) (columns []string, rows [][]driver.Value, err error)
+
+// fakeDB records statements and answers through reply.
+type fakeDB struct {
+	mu      sync.Mutex
+	queries []recordedQuery
+	reply   replyFunc
+}
+
+func (db *fakeDB) record(query string, args []driver.Value) {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	db.queries = append(db.queries, recordedQuery{query: query, args: append([]driver.Value(nil), args...)})
+}
+
+func (db *fakeDB) recorded() []recordedQuery {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	return append([]recordedQuery(nil), db.queries...)
+}
+
+// fakeDriver hands out connections that share one fakeDB.
+type fakeDriver struct{ db *fakeDB }
+
+func (d *fakeDriver) Open(string) (driver.Conn, error) { return &fakeConn{db: d.db}, nil }
+
+type fakeConn struct{ db *fakeDB }
+
+func (c *fakeConn) Prepare(query string) (driver.Stmt, error) {
+	return &fakeStmt{db: c.db, query: query}, nil
+}
+
+func (c *fakeConn) Close() error { return nil }
+
+func (c *fakeConn) Begin() (driver.Tx, error) { return &fakeTx{}, nil }
+
+type fakeTx struct{}
+
+func (*fakeTx) Commit() error   { return nil }
+func (*fakeTx) Rollback() error { return nil }
+
+type fakeStmt struct {
+	db    *fakeDB
+	query string
+}
+
+func (s *fakeStmt) Close() error  { return nil }
+func (s *fakeStmt) NumInput() int { return -1 }
+
+func (s *fakeStmt) Exec(args []driver.Value) (driver.Result, error) {
+	s.db.record(s.query, args)
+	if s.db.reply != nil {
+		if _, _, err := s.db.reply(s.query, args); err != nil {
+			return nil, err
+		}
+	}
+	return driver.RowsAffected(1), nil
+}
+
+func (s *fakeStmt) Query(args []driver.Value) (driver.Rows, error) {
+	s.db.record(s.query, args)
+	var columns []string
+	var rows [][]driver.Value
+	if s.db.reply != nil {
+		var err error
+		columns, rows, err = s.db.reply(s.query, args)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return &fakeRows{columns: columns, values: rows}, nil
+}
+
+type fakeRows struct {
+	columns []string
+	values  [][]driver.Value
+	index   int
+}
+
+func (r *fakeRows) Columns() []string { return r.columns }
+func (r *fakeRows) Close() error      { return nil }
+
+func (r *fakeRows) Next(dest []driver.Value) error {
+	if r.index >= len(r.values) {
+		return io.EOF
+	}
+	copy(dest, r.values[r.index])
+	r.index++
+	return nil
+}
+
+var (
+	registerMu     sync.Mutex
+	driverSequence int
+)
+
+// openFake registers a fresh fake driver and opens a *sql.DB against it. A
+// unique driver name per call avoids sql.Register's duplicate panic.
+func openFake(t *testing.T, reply replyFunc) (*sql.DB, *fakeDB) {
+	t.Helper()
+	registerMu.Lock()
+	driverSequence++
+	name := fmt.Sprintf("store-fake-%d", driverSequence)
+	registerMu.Unlock()
+
+	db := &fakeDB{reply: reply}
+	sql.Register(name, &fakeDriver{db: db})
+
+	sqlDB, err := sql.Open(name, "")
+	if err != nil {
+		t.Fatalf("open fake database: %v", err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	return sqlDB, db
+}
+
+// singleQuery returns the only statement the fake saw.
+func singleQuery(t *testing.T, db *fakeDB) recordedQuery {
+	t.Helper()
+	queries := db.recorded()
+	if len(queries) != 1 {
+		t.Fatalf("expected exactly one statement, got %d: %#v", len(queries), queries)
+	}
+	return queries[0]
+}
+
+// requireMentionsCalculations checks the statement targets the calculations
+// table without pinning its exact text.
+func requireMentionsCalculations(t *testing.T, query string) {
+	t.Helper()
+	if !strings.Contains(strings.ToLower(query), "calculations") {
+		t.Fatalf("statement must name the calculations table, got %q", query)
+	}
+}
+
+// requireArgs checks the parameter values, in order.
+func requireArgs(t *testing.T, got []driver.Value, want ...driver.Value) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("parameter count = %d, want %d (got %#v, want %#v)", len(got), len(want), got, want)
+	}
+	for i := range want {
+		if !sameValue(got[i], want[i]) {
+			t.Fatalf("parameter %d = %#v, want %#v (all: %#v)", i, got[i], want[i], got)
+		}
+	}
+}
+
+func sameValue(got, want driver.Value) bool {
+	if gt, ok := got.(time.Time); ok {
+		wt, ok := want.(time.Time)
+		return ok && gt.Equal(wt)
+	}
+	return got == want
+}
+
+// requireCalculation compares every field; timestamps by instant.
+func requireCalculation(t *testing.T, got, want Calculation) {
+	t.Helper()
+	if got.ID != want.ID || got.Operator != want.Operator || got.Left != want.Left ||
+		got.Right != want.Right || got.Result != want.Result || got.Status != want.Status {
+		t.Fatalf("calculation = %#v, want %#v", got, want)
+	}
+	if !got.CreatedAt.Equal(want.CreatedAt) {
+		t.Fatalf("created_at = %v, want %v", got.CreatedAt, want.CreatedAt)
+	}
+}
+
+func sampleCalculation() Calculation {
+	return Calculation{
+		ID:        "calc-1",
+		Operator:  "+",
+		Left:      "1",
+		Right:     "2",
+		Result:    "3",
+		Status:    "done",
+		CreatedAt: time.Date(2026, 12, 20, 10, 11, 12, 0, time.UTC),
+	}
+}
+
+func TestSaveInsertsAllFields(t *testing.T) {
+	sqlDB, fake := openFake(t, func(string, []driver.Value) ([]string, [][]driver.Value, error) {
+		return nil, nil, nil
+	})
+	c := sampleCalculation()
+
+	if err := New(sqlDB).Save(context.Background(), c); err != nil {
+		t.Fatalf("Save: unexpected error: %v", err)
+	}
+
+	q := singleQuery(t, fake)
+	requireMentionsCalculations(t, q.query)
+	if !strings.Contains(strings.ToUpper(q.query), "INSERT") {
+		t.Fatalf("Save must INSERT (or upsert), got %q", q.query)
+	}
+	requireArgs(t, q.args, c.ID, c.Operator, c.Left, c.Right, c.Result, c.Status, c.CreatedAt)
+}
+
+func TestSavePropagatesDriverError(t *testing.T) {
+	driverErr := errors.New("driver: disk full")
+	sqlDB, _ := openFake(t, func(string, []driver.Value) ([]string, [][]driver.Value, error) {
+		return nil, nil, driverErr
+	})
+
+	err := New(sqlDB).Save(context.Background(), sampleCalculation())
+	if !errors.Is(err, driverErr) {
+		t.Fatalf("Save must propagate the driver error, got %v", err)
+	}
+}
+
+func TestResultReturnsCalculation(t *testing.T) {
+	want := sampleCalculation()
+	sqlDB, _ := openFake(t, func(query string, args []driver.Value) ([]string, [][]driver.Value, error) {
+		requireMentionsCalculations(t, query)
+		requireArgs(t, args, want.ID)
+		return calculationColumns, [][]driver.Value{rowValues(want)}, nil
+	})
+
+	got, err := New(sqlDB).Result(context.Background(), want.ID)
+	if err != nil {
+		t.Fatalf("Result: unexpected error: %v", err)
+	}
+	requireCalculation(t, got, want)
+}
+
+func TestResultUnknownIDIsErrNotFound(t *testing.T) {
+	sqlDB, _ := openFake(t, func(string, []driver.Value) ([]string, [][]driver.Value, error) {
+		return calculationColumns, nil, nil
+	})
+
+	_, err := New(sqlDB).Result(context.Background(), "missing")
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("Result must return ErrNotFound for an unknown id, got %v", err)
+	}
+}
+
+func TestResultPropagatesSQLError(t *testing.T) {
+	sqlErr := errors.New("driver: connection reset")
+	sqlDB, _ := openFake(t, func(string, []driver.Value) ([]string, [][]driver.Value, error) {
+		return nil, nil, sqlErr
+	})
+
+	_, err := New(sqlDB).Result(context.Background(), "calc-1")
+	if !errors.Is(err, sqlErr) {
+		t.Fatalf("Result must propagate the SQL error, got %v", err)
+	}
+	if errors.Is(err, ErrNotFound) {
+		t.Fatalf("a SQL error must not be reported as ErrNotFound: %v", err)
+	}
+}
+
+func TestHistoryReturnsNewestFirstWithLimit(t *testing.T) {
+	base := time.Date(2026, 12, 20, 8, 0, 0, 0, time.UTC)
+	newest := Calculation{ID: "newest", Operator: "+", Left: "1", Right: "1", Result: "2", Status: "done", CreatedAt: base.Add(2 * time.Hour)}
+	middle := Calculation{ID: "middle", Operator: "-", Left: "2", Right: "1", Result: "1", Status: "done", CreatedAt: base.Add(time.Hour)}
+	oldest := Calculation{ID: "oldest", Operator: "*", Left: "2", Right: "2", Result: "4", Status: "done", CreatedAt: base}
+
+	sqlDB, fake := openFake(t, func(query string, args []driver.Value) ([]string, [][]driver.Value, error) {
+		requireMentionsCalculations(t, query)
+		upper := strings.ToUpper(query)
+		if !strings.Contains(upper, "ORDER BY") || !strings.Contains(upper, "DESC") {
+			t.Fatalf("History must order newest first, got %q", query)
+		}
+		requireArgs(t, args, int64(3))
+		return calculationColumns, [][]driver.Value{rowValues(newest), rowValues(middle), rowValues(oldest)}, nil
+	})
+
+	got, err := New(sqlDB).History(context.Background(), 3)
+	if err != nil {
+		t.Fatalf("History: unexpected error: %v", err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("History returned %d rows, want 3", len(got))
+	}
+	requireCalculation(t, got[0], newest)
+	requireCalculation(t, got[1], middle)
+	requireCalculation(t, got[2], oldest)
+
+	if q := singleQuery(t, fake); len(q.args) != 1 {
+		t.Fatalf("limit must be passed as one parameter, got %#v", q.args)
+	}
+}
+
+func TestHistoryPropagatesSQLError(t *testing.T) {
+	sqlErr := errors.New("driver: query timeout")
+	sqlDB, _ := openFake(t, func(string, []driver.Value) ([]string, [][]driver.Value, error) {
+		return nil, nil, sqlErr
+	})
+
+	_, err := New(sqlDB).History(context.Background(), 10)
+	if !errors.Is(err, sqlErr) {
+		t.Fatalf("History must propagate the SQL error, got %v", err)
+	}
+}
