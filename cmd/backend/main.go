@@ -18,6 +18,7 @@ import (
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/backend"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/store"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/stream"
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/telemetry"
 )
 
 const (
@@ -35,6 +36,19 @@ func run() error {
 	addr := envOr("BACKEND_ADDR", ":8081")
 	redisAddr := envOr("REDIS_ADDR", "localhost:6379")
 	streamName := envOr("CALCULATION_STREAM", "calculations")
+
+	shutdownTelemetry, telErr := telemetry.Setup(context.Background(), "calc-backend", os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"))
+	if telErr != nil {
+		log.Printf("calc-backend: telemetry setup: %v", telErr)
+	} else {
+		defer func() {
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := shutdownTelemetry(shutdownCtx); err != nil {
+				log.Printf("calc-backend: telemetry shutdown: %v", err)
+			}
+		}()
+	}
 
 	dsn := os.Getenv("PG_DSN")
 	if dsn == "" {
