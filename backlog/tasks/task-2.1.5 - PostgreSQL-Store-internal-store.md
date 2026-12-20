@@ -1,9 +1,10 @@
 ---
 id: TASK-2.1.5
 title: PostgreSQL-Store internal/store
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-20 20:28'
+updated_date: '2026-12-20 20:32'
 labels: []
 dependencies: []
 parent_task_id: TASK-2.1

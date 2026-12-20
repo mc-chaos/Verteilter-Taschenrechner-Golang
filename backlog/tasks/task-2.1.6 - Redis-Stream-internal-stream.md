@@ -1,9 +1,10 @@
 ---
 id: TASK-2.1.6
 title: Redis-Stream internal/stream
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-20 20:28'
+updated_date: '2026-12-20 20:32'
 labels: []
 dependencies: []
 parent_task_id: TASK-2.1
