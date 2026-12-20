@@ -1,73 +1,210 @@
-# Architektur — {{projektname}}
+# Architecture — Verteilter Taschenrechner (Distributed Calculator)
 
 [README](../README.md) → [docs/index.md](index.md) → **architecture.md**
 
-> Grundgerüst für die Architekturdokumentation. Alle Platzhalter im Format
-> `{{name}}` sind zu ersetzen.
+## 1. Overview
 
-## 1. Überblick
+The system is a small distributed application with a strict separation
+between the browser edge, the UI/API frontend, the calculation backend,
+operator services and shared data stores. Requests are asynchronous: the
+backend accepts work, persists it, and publishes it to a Redis Stream;
+results flow back through a second stream path and are read by the UI.
 
-{{kurze-architekturbeschreibung}}
+All services are written in Go 1.27.5 and follow the idiomatic layout
+`cmd/<binary>/` plus `internal/...`. PostgreSQL is the durable store, Redis
+the transient queue and result channel, and an OTel Collector receives all
+telemetry.
 
-## 2. Kontext und Ziele
+## 2. Context and goals
 
-- **Fachlicher Kontext:** `{{fachlicher-kontext}}`
-- **Technische Ziele:** `{{technische-ziele}}`
-- **Qualitätsmerkmale:** `{{qualitaetsmerkmale}}`
+- **Domain context:** A visitor enters two integers and an operator and
+  receives a result. From M10 a signed-in user gets a personal history and an
+  administrator can inspect retained entries.
+- **Technical goals:** explicit service boundaries, an asynchronous pipeline
+  with durable state before queueing, a hand-written SOAP contract between
+  frontend and backend, and observability from the start.
+- **Quality attributes:** correctness, security of input parsing, durability
+  of history, operability on a single host, maintainability through tests,
+  and full English/German internationalization of the UI.
 
-## 3. Systemkontext (C4 Level 1)
+## 3. System context (C4 Level 1)
 
-| Akteur/System | Beschreibung | Beziehung |
-|---------------|--------------|-----------|
-| `{{akteur-oder-system}}` | `{{beschreibung}}` | `{{beziehung}}` |
+| Actor/System | Description | Relationship |
+|--------------|-------------|--------------|
+| Visitor / user | Person using the WebUI | Sends calculations, reads results and history |
+| Administrator (M10) | User with role `admin` | Inspects retained history |
+| Verteilter Taschenrechner | The calculator system | Provides calculation and history |
+| Rauthy (M10) | External OIDC identity provider | Authenticates users, supplies roles and claims |
+| OTel backend / `otel-tui` | Telemetry consumer | Receives traces, metrics and logs from the collector |
+| Developer / operator | Maintains and runs the stack | Deploys, observes and tests |
 
 ```text
-{{systemkontext-diagramm}}
+        ┌──────────────┐        ┌───────────────────────────┐
+        │ Visitor/User │───────►│ Verteilter Taschenrechner │
+        └──────────────┘        └───────────┬───────────────┘
+                                            │ OTLP
+                                            ▼
+                                   ┌─────────────────┐
+                                   │ OTel Collector  │──► otel-tui
+                                   └─────────────────┘
+        ┌──────────────┐   OIDC    ▲
+        │    Rauthy    │───────────┘  (M10, frontend only)
+        └──────────────┘
 ```
 
-## 4. Container/Komponenten (C4 Level 2/3)
+## 4. Containers/components (C4 Level 2/3)
 
-| Container/Komponente | Verantwortung | Technologie |
-|----------------------|---------------|-------------|
-| `{{komponente}}` | `{{verantwortung}}` | `{{technologie}}` |
+| Container/Component | Responsibility | Technology |
+|---------------------|----------------|------------|
+| WebUI (nginx) | Serve static assets, terminate the browser edge, proxy `/api/*` | nginx, pinned image |
+| Frontend | REST/JSON API, session handling (M10), SOAP client, stream consumer, history via read-only role | Go 1.27.5 |
+| Backend | SOAP server, input validation, persistence, queue producer, dispatch to operators | Go 1.27.5 |
+| Operator services | One service per operator (`+ - * /`), pure arithmetic | Go 1.27.5, `math/big` |
+| PostgreSQL | Durable calculations, owner metadata, retention | PostgreSQL 16 |
+| Redis | Work stream and result stream, backpressure signals | Redis 7 |
+| OTel Collector | Receive OTLP, export to the local backend | OTel Collector, pinned image |
+| Rauthy | OIDC login, roles `admin`/`user` | Rauthy 0.38.4 (M10) |
+| `otel-tui` | Developer trace viewer on the host | host tool |
 
-## 5. Datenmodell
+The backend keeps a dispatch seam so that M1 can run without separate
+operator services; from M5 the seam calls the operator services over
+HTTP/JSON.
 
-- **Entitäten:** `{{entitaeten}}`
-- **Beziehungen:** `{{beziehungen}}`
-- **Persistenz:** `{{datenhaltung}}`
+## 5. Data flow
 
-## 6. Schnittstellen
+### 5.1 Synchronous request path
 
-| Schnittstelle | Typ | Beschreibung |
-|---------------|-----|--------------|
-| `{{schnittstelle}}` | `{{typ}}` | `{{beschreibung}}` |
+```text
+Browser ──HTTP──► nginx ──HTTP──► Frontend
+Frontend ──SOAP 1.1 SubmitCalculation──► Backend
+Backend ──validate──► PostgreSQL (INSERT + retention) ──► Redis (XADD)
+Backend ──accepted + calculation_id──► Frontend ──202──► Browser
+```
 
-## 7. Deployment und Betrieb
+1. The browser posts operands and operator to `POST /api/calculate`.
+2. nginx forwards the request to the frontend.
+3. The frontend calls `SubmitCalculation` over SOAP 1.1.
+4. The backend validates the input. Invalid input ends here with `400` and
+   creates neither a row nor a queue entry.
+5. Valid input is inserted into `calculations`, retention runs in the same
+   transaction, and only then is the job appended to the Redis Stream.
+6. The backend answers with `accepted` and the `calculation_id`; the frontend
+   returns `202` to the browser.
 
-- **Umgebungen:** `{{umgebungen}}`
-- **Deployment:** `{{deployment}}`
-- **Observability:** siehe [Observability-Konzept](observability.md); hier
-  Signale, Exportweg, Backend und Verantwortliche eintragen.
+### 5.2 Asynchronous result path
 
-## 8. Querschnittsthemen
+```text
+Operator service ──HTTP/JSON result──► Backend ──XADD result stream──► Redis
+Frontend ──XREAD BLOCK 5000──► Redis
+Browser ──GET /api/results/{id} every 500 ms──► Frontend
+```
 
-- **Sicherheit:** `{{sicherheit}}`; Bedrohungen je Komponente siehe
-  [threat-model.md](threat-model.md)
-- **Fehlerbehandlung:** `{{fehlerbehandlung}}`
-- **Konfiguration:** `{{konfiguration}}`
+1. An operator service (or the dispatch seam before M5) consumes a job and
+   computes the result.
+2. The backend stores the result and appends it to the result stream.
+3. The frontend reads the stream with `XREAD BLOCK 5000`.
+4. The UI polls `GET /api/results/{id}` every 500 ms for at most 5 s.
+5. After 5 s the API returns `504` and the UI shows a timeout state.
 
-## 9. Architekturentscheidungen
+Backpressure applies at 16 concurrently processed and 128 waiting jobs;
+further requests receive `503`.
 
-Wichtige Entscheidungen werden als ADR dokumentiert:
-[docs/adr/README.md](adr/README.md)
+## 6. Data model
 
-## 10. Offene Fragen
+- **Entities:** `Calculation` with ID, operand A, operand B, operator,
+  result, `created_at`, and from M10 `owner_sub`, `owner_name` and `status`.
+- **Relationships:** From M10 each calculation belongs to exactly one owner
+  identified by the IdP subject. There is no local user table.
+- **Persistence:** PostgreSQL is the source of truth. Operands and results
+  are stored as exact decimal text. `created_at` is the only timestamp
+  source. Redis holds transient stream entries. The frontend reads history
+  through a read-only role; the backend owns migrations and writes.
 
-- [ ] `{{frage}}`
+## 7. Interfaces
 
-## 11. Referenzen
+| Interface | Type | Description |
+|-----------|------|-------------|
+| WebUI ↔ browser | REST/JSON over HTTP | `/api/calculate`, `/api/results/{id}`, `/api/history`, `/api/health` |
+| Frontend → Backend | SOAP 1.1 over HTTP | `SubmitCalculation`, namespace `urn:verteilter-taschenrechner:soap:v1`, WSDL contract, 64 KiB limit |
+| Backend → Operator services | HTTP/JSON | One endpoint per operator from M5 |
+| Backend/Frontend → PostgreSQL | SQL | Backend read/write, frontend read-only role |
+| Backend/Frontend → Redis | Redis protocol | `XADD`, `XREAD BLOCK 5000` |
+| All services → Collector | OTLP | Traces, metrics, logs |
+| Frontend → Rauthy (M10) | OIDC | Authorization code with PKCE S256 |
 
-- [docs/index.md](index.md) — Dokumentations-Index
-- [docs/PROJECT.md](PROJECT.md) — Projektübersicht
-- [docs/adr/README.md](adr/README.md) — Architecture Decision Records
+The SOAP endpoint rejects DOCTYPE declarations and external entities, which
+prevents XXE processing.
+
+## 8. Deployment and operations
+
+- **Environments:** local development and a single-host demonstration
+  deployment.
+- **Deployment:** rootless Podman with Compose. Only the WebUI is published,
+  and only on the loopback interface. All other services communicate over
+  internal container networks. Images are pinned (PostgreSQL 16, Redis 7,
+  OTel Collector, Rauthy 0.38.4, nginx, Go-built service images).
+- **Configuration:** environment variables and local, Git-ignored secret
+  files. Documentation shows placeholders such as `<DB_PASSWORD>` and
+  `<SESSION_KEY>`, never real values.
+- **Observability:** OTLP to the collector, then `otel-tui` for development.
+  Traces, metrics and logs share a correlation ID. Details in
+  [observability.md](observability.md).
+
+```text
+Host (Linux, rootless Podman + Compose)
+└── compose project
+    ├── webui (nginx)          published on loopback only
+    ├── frontend (Go)
+    ├── backend (Go)
+    ├── operator services (Go) [M5]
+    ├── postgres (PostgreSQL 16)
+    ├── redis (Redis 7)
+    ├── otel-collector
+    └── rauthy (Rauthy 0.38.4)  [M10]
+
+otel-tui runs on the host for development.
+```
+
+## 9. Cross-cutting concerns
+
+### Security boundaries
+
+| Boundary | Trust transition |
+|----------|-------------------|
+| Browser → nginx | Untrusted client input enters the system |
+| nginx → frontend | Edge to application; session checks begin here (M10) |
+| frontend → backend | SOAP contract; XML parser treats the payload as hostile |
+| backend → PostgreSQL/Redis | Data boundary with service credentials |
+| backend → operator services | Arithmetic boundary with validated operands only |
+| frontend → Rauthy (M10) | Redirect boundary for OIDC; tokens are not logged |
+| all services → collector | Telemetry boundary; no secrets in span or log attributes |
+
+Each boundary and its threats are documented in
+[threat-model.md](threat-model.md).
+
+- **Error handling:** Stable JSON error codes, fail-closed XML parsing,
+  explicit timeout states, and no partial state on invalid input.
+- **Configuration:** No secrets in the repository; pinned dependencies;
+  configuration is documented per service.
+
+## 10. Architecture decisions
+
+Architecture decisions are recorded as ADRs:
+[docs/adr/README.md](adr/README.md). Product decisions live in
+[docs/pdr/README.md](pdr/README.md).
+
+## 11. Open questions
+
+- [x] Q1–Q38 were answered by the human on 2026-12-20. New questions receive
+  a sequential `Q` ID and a backlog task assigned to the human.
+
+## 12. References
+
+- [docs/index.md](index.md) — documentation index
+- [docs/PROJECT.md](PROJECT.md) — project overview
+- [docs/SPECS.md](SPECS.md) — specification
+- [docs/abnahme.md](abnahme.md) — acceptance catalog
+- [docs/threat-model.md](threat-model.md) — threat model
+- [docs/observability.md](observability.md) — observability
+- [docs/adr/README.md](adr/README.md) — architecture decision records
+- [docs/pdr/README.md](pdr/README.md) — product decision records

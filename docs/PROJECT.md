@@ -1,141 +1,237 @@
-# {{projektname}} — Projektübersicht
+# Verteilter Taschenrechner (Distributed Calculator) — Project Overview
 
 [README](../README.md) → [docs/index.md](index.md) → **PROJECT.md**
 
-> Grundgerüst für die Projektbeschreibung. Alle Platzhalter im Format
-> `{{name}}` sind zu ersetzen. Diese Datei dient als Startpunkt und wird im
-> Projektverlauf gepflegt.
+## 1. Short description
 
-## 1. Kurzbeschreibung
+A web-based integer calculator built as a small distributed system. A
+browser-facing WebUI talks to a Go frontend, which submits calculations over
+SOAP to a Go backend. The backend persists every accepted calculation in
+PostgreSQL, hands it to Redis Streams, and operator services compute the
+result. The frontend streams the results back and the UI polls until the
+answer arrives. The project is a reference for a cleanly separated,
+observable, reproducible service architecture.
 
-{{kurzbeschreibung-des-projekts}}
+| Field | Value |
+|-------|-------|
+| Project name | `Verteilter Taschenrechner` |
+| Status | `active` |
+| Responsible | `mc-chaos` |
+| Repository | `https://github.com/mc-chaos/Verteilter-Taschenrechner-Golang` |
+| Start date | `2026-12-20` |
+| Target date | not fixed; tracked per milestone |
 
-| Feld | Wert |
-|------|------|
-| Projektname | `{{projektname}}` |
-| Status | `{{status}}` |
-| Verantwortlich | `{{verantwortlich}}` |
-| Repository | `{{repository}}` |
-| Startdatum | `{{startdatum}}` |
-| Zieltermin | `{{zieltermin}}` |
+## 2. Purpose and vision
 
-## 2. Zweck und Vision
+- **Problem:** The project demonstrates how a small, understandable feature
+  (integer arithmetic) is implemented across real service boundaries with
+  asynchronous processing, persistence, observability and deployment
+  automation.
+- **Vision:** A public reference project that shows a correct, secure and
+  fully documented distributed Go application that others can run and study
+  on a single machine.
+- **Benefit:** Learners and contributors see the complete path from browser
+  input through nginx, frontend, SOAP, backend, database, queue and worker,
+  including traces, metrics, logs and acceptance tests.
 
-- **Problem:** `{{problem}}`
-- **Vision:** `{{vision}}`
-- **Nutzen:** `{{nutzen}}`
+## 3. Goals and non-goals
 
-## 3. Ziele und Nicht-Ziele
+### Goals
 
-### Ziele
+- Correct integer arithmetic with arbitrary precision and an explicit,
+  testable calculation contract.
+- An asynchronous request path with durable persistence before queueing.
+- Clean service boundaries: WebUI, frontend, backend and operator services.
+- Observability from the first milestone: traces, metrics and structured
+  logs correlated by a correlation ID.
+- A bilingual web UI (English default, German toggle).
+- A reproducible single-host deployment with rootless Podman and Compose.
 
-- `{{ziel-1}}`
-- `{{ziel-2}}`
+### Non-goals
 
-### Nicht-Ziele
-
-- `{{nicht-ziel-1}}`
+- Floating-point arithmetic, scientific notation, parentheses or operator
+  precedence.
+- Free-text expressions or a formula parser.
+- High availability, horizontal scaling or multi-host operation.
+- An own user-management system; authentication is delegated to an IdP.
 
 ## 4. Scope
 
-### Im Scope
+### In scope
 
-- `{{im-scope-1}}`
+- Integer calculation with two operands, one operator (`+ - * /`) and
+  arbitrary precision via `math/big`.
+- REST/JSON API for the UI, SOAP 1.1 between frontend and backend,
+  HTTP/JSON between backend and operator services.
+- PostgreSQL persistence, Redis Streams as the work queue, history and
+  retention.
+- Anonymous use first; Rauthy-based authentication in M10.
+- OTel/OTLP telemetry, Robot Framework acceptance tests and GitHub CI.
 
-### Außerhalb des Scope
+### Out of scope
 
-- `{{out-of-scope-1}}`
+- Multi-tenant operation beyond the per-user history introduced in M10.
+- Native mobile applications.
+- Storing or managing user passwords.
 
-## 5. Stakeholder und Rollen
+## 5. Stakeholders and roles
 
-| Rolle | Name | Verantwortung |
+| Role | Name | Responsibility |
 |-------|------|---------------|
-| Auftraggeber | `{{name}}` | `{{verantwortung}}` |
-| Projektleitung | `{{name}}` | `{{verantwortung}}` |
-| Entwicklung | `{{name}}` | `{{verantwortung}}` |
-| Betrieb | `{{name}}` | `{{verantwortung}}` |
+| Client | Human (project owner) | Requirements, decisions, final acceptance |
+| Project lead | Orchestrator agent | Coordination, routing and integration |
+| Development | Agent team (documenter, explorer, fixer, validator, and others) | Specification, implementation, tests, docs |
+| Operations | `mc-chaos` | Hosting, deployment and repository administration |
 
-## 6. Architektur (Überblick)
+## 6. Architecture (overview)
 
-{{kurzbeschreibung-der-architektur}}
+The system is split into a static WebUI behind nginx, a Go frontend, a Go
+backend, Go operator services, PostgreSQL and Redis. Telemetry goes to an
+OTel collector. The frontend is the only component exposed to the browser;
+everything else stays on internal container networks.
 
-### Komponenten
+### Components
 
-| Komponente | Aufgabe | Technologie |
-|------------|---------|-------------|
-| `{{komponente}}` | `{{aufgabe}}` | `{{technologie}}` |
+| Component | Responsibility | Technology |
+|-----------|----------------|------------|
+| WebUI / nginx | Serves static UI assets and proxies the REST API | nginx (pinned image) |
+| Frontend | REST/JSON API, SOAP client, Redis stream consumer, history via read-only DB role | Go 1.27.5 |
+| Backend | SOAP server, validation, persistence, queue producer, dispatch | Go 1.27.5 |
+| Operator services | Execute arithmetic per operator | Go 1.27.5 |
+| Database | Durable calculation and history storage | PostgreSQL 16 |
+| Queue | Work distribution and result stream | Redis 7 |
+| Telemetry | Receives OTLP traces, metrics and logs | OTel Collector |
+| Identity (M10) | OIDC provider with roles | Rauthy 0.38.4 |
+| Trace viewer | Local inspection of telemetry | `otel-tui` |
 
-### Architekturdiagramm
+### Architecture diagram
 
 ```text
-{{diagramm-oder-link}}
+Browser
+  │ HTTP
+  ▼
+WebUI (nginx) ── REST/JSON ──► Frontend (Go)
+                                 │  │  │
+                                 │  │  └── read-only SQL ──► PostgreSQL 16
+                                 │  └── XREAD stream ─────► Redis 7
+                                 │ SOAP 1.1 (SubmitCalculation)
+                                 ▼
+                              Backend (Go)
+                                 │  │
+                                 │  └── SQL + XADD ──────► PostgreSQL / Redis
+                                 └── HTTP/JSON ─────────► Operator services (Go)
+
+All services ── OTLP ──► OTel Collector ──► otel-tui (development)
 ```
 
-## 7. Technologie-Stack
+## 7. Technology stack
 
-| Bereich | Technologie | Version |
-|---------|-------------|---------|
-| Sprache | `{{sprache}}` | `{{version}}` |
-| Framework | `{{framework}}` | `{{version}}` |
-| Datenbank | `{{datenbank}}` | `{{version}}` |
-| CI/CD | `{{tooling}}` | `{{version}}` |
+| Area | Technology | Version |
+|------|------------|---------|
+| Language | Go | 1.27.5 (`go 1.27` in `go.mod`) |
+| Module path | `github.com/mc-chaos/Verteilter-Taschenrechner-Golang` | — |
+| Web server | nginx | pinned container image |
+| Database | PostgreSQL | 16 |
+| Queue | Redis | 7 |
+| Identity provider | Rauthy | 0.38.4 (M10) |
+| Observability | OTel Collector, `otel-tui` | pinned container image |
+| Containers | rootless Podman + Compose | host-provided |
+| Tooling | gopls v0.25.0, shfmt v3.15.0 | project-local in `.tools/bin` |
+| Tests | `go test`, Robot Framework + Browser Library (Playwright) | project version pins |
+| CI/CD | GitHub Actions | from M9 onward |
 
-## 8. Daten und Schnittstellen
+## 8. Data and interfaces
 
-- **Datenquellen:** `{{datenquellen}}`
-- **Interne Schnittstellen:** `{{interne-schnittstellen}}`
-- **Externe Systeme:** `{{externe-systeme}}`
+- **Data sources:** user input from the WebUI, the `calculations` table in
+  PostgreSQL, and the Redis result stream.
+- **Internal interfaces:** REST/JSON between WebUI and frontend; SOAP 1.1
+  between frontend and backend; HTTP/JSON between backend and operator
+  services; OTLP to the collector.
+- **External systems:** Rauthy as OIDC provider from M10; no other external
+  runtime dependency.
 
-## 9. Sicherheit und Compliance
+## 9. Security and compliance
 
-- **Authentifizierung/Autorisierung:** `{{authentifizierung-und-autorisierung}}`
-- **Datenklassifizierung:** `{{datenklassifizierung}}`
-- **Compliance-Anforderungen:** `{{compliance-anforderungen}}`
-- **Secret-Management:** Sensible Werte nur in lokaler Konfiguration, die in der
-  `.gitignore` steht — niemals im Repository.
+- **Authentication/authorization:** anonymous owner first; from M10 Rauthy
+  (OIDC, PKCE S256), roles `admin` and `user`, session cookie for `/api/*`,
+  per-user history. No own user table; the IdP is the account source.
+- **Data classification:** source code is public; calculation history is
+  operational user data. From M10 only the IdP subject and display name are
+  stored, never credentials.
+- **Compliance requirements:** GPL-3.0 license; public repository with
+  protected `main`, pull requests only, branch deletion on merge and the
+  wiki disabled.
+- **Secret management:** sensitive values only in local configuration that
+  is ignored by Git; documentation uses placeholders such as `<DB_PASSWORD>`.
 
-## 10. Qualitätssicherung
+## 10. Quality assurance
 
-- **Linting/Format:** `{{werkzeuge-oder-keine}}` (optional, Details in `AGENTS.md`)
-- **Tests:** `{{testwerkzeuge-oder-keine}}` (optional)
-- **Reviews:** Pull Request ist Pflicht (siehe `AGENTS.md`)
+- **Linting/format:** `gofmt`, `go vet`, `shfmt`; language support via gopls
+  (project-local installation).
+- **Tests:** TDD with a failing test first; `go test` for unit and
+  integration tests including property-based tests; Robot Framework with
+  Browser Library only for acceptance/E2E tests under `tests/acceptance/`.
+- **Reviews:** a pull request is mandatory; gates are Test → Judge → Devil →
+  Review → Documentation → Merge.
 
-## 11. Meilensteine
+## 11. Milestones
 
-| Kennung | Meilenstein | Zieltermin | Status |
-|---------|-------------|------------|--------|
-| `{{kennung}}` | `{{meilenstein}}` | `{{zieltermin}}` | `{{status}}` |
-| `{{kennung}}` | `{{meilenstein}}` | `{{zieltermin}}` | `{{status}}` |
+| ID | Milestone | Target date | Status |
+|----|-----------|-------------|--------|
+| M0 | Skeleton | open | `active` |
+| M1 | Walking Skeleton (backend with dispatch seam) | open | `planned` |
+| M2 | Concept and specifications | open | `planned` |
+| M3 | Repository infrastructure | open | `planned` |
+| M4 | Calculation core | open | `planned` |
+| M5 | Services (backend microservices) | open | `planned` |
+| M6 | Database, queue and OTel | open | `planned` |
+| M7 | Acceptance tests | open | `planned` |
+| M8 | Documentation | open | `planned` |
+| M9 | GitHub CI | open | `planned` |
+| M10 | Authentication (Rauthy) | open | `planned` |
+| M11 | Human acceptance | open | `planned` |
 
-Die Kennung folgt dem Muster `M<Zahl>` oder `M<Zahl>.<Zahl>` (zum Beispiel
-`M1` oder `M1.1`). Zulässige Statuswerte sind `geplant`, `aktiv`,
-`abgeschlossen` und `abgebrochen`. Die Regeln für Meilensteine stehen in
-[docs/task-management.md](task-management.md) und
+The ID follows the pattern `M<number>` or `M<number>.<number>`. Milestone
+rules and allowed states are described in
+[docs/task-management.md](task-management.md) and
 [docs/project-start.md](project-start.md).
 
-## 12. Risiken und Annahmen
+## 12. Risks and assumptions
 
-| Risiko | Auswirkung | Maßnahme |
-|--------|------------|----------|
-| `{{risiko}}` | `{{auswirkung}}` | `{{massnahme}}` |
+| Risk | Impact | Measure |
+|------|--------|---------|
+| Hand-written SOAP/XML parsing is error-prone | Security and interoperability defects | Reject DOCTYPE and external entities, 64 KiB request limit, contract tests against the WSDL |
+| Persisting and queueing are two systems | Lost or duplicated work if one step fails | Persist before `XADD`, idempotent stream consumer, integration tests |
+| Single-host deployment | No availability if the host fails | Explicit non-goal, documented in architecture and operations |
+| Browser polling has a fixed window | User sees a timeout instead of a result | Clear `timeout` status and a retry path in the UI |
+| Arbitrary-precision input can be large | Memory and CPU pressure | Maximum 100 digits per operand and a request size limit |
 
-### Annahmen
+### Assumptions
 
-- `{{annahme-1}}`
+- The target environment is one Linux host with rootless Podman and Compose.
+- Until M10 there is exactly one anonymous owner; per-user history starts
+  with Rauthy.
+- Operator services may be simulated by the backend dispatch seam until M5.
+- Container images can be pulled and pinned by digest or tag at deployment.
 
-## 13. Offene Fragen
+## 13. Open questions
 
-- [ ] `{{frage-1}}`
-- [ ] `{{frage-2}}`
+- [x] All clarification questions Q1–Q38 were answered by the human on
+  2026-12-20. New questions receive a sequential `Q` ID and a backlog task
+  assigned to the human.
 
-## 14. Referenzen
+## 14. References
 
-- `README.md` — Einstieg und Setup
-- `AGENTS.md` — Projektrichtlinien und Workflow
-- `docs/` — weiterführende Dokumentation
+- [README.md](../README.md) — entry point and setup
+- [AGENTS.md](../AGENTS.md) — project rules and workflow
+- [docs/index.md](index.md) — documentation index
+- [SPECS.md](SPECS.md) — requirements specification
+- [architecture.md](architecture.md) — architecture
+- [abnahme.md](abnahme.md) — acceptance catalog
+- [pdr/PDR-001-integer-calculator.md](pdr/PDR-001-integer-calculator.md) — product decision
 
-## 15. Änderungshistorie
+## 15. Change history
 
-| Datum | Version | Änderung | Autor |
-|-------|---------|----------|-------|
-| `{{datum}}` | `{{version}}` | Initiales Grundgerüst | `{{autor}}` |
+| Date | Version | Change | Author |
+|------|---------|--------|--------|
+| 2026-12-20 | 0.1.0 | Initial specification package from decisions Q1–Q38 | documenter |
