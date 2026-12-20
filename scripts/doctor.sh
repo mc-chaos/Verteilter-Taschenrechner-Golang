@@ -315,9 +315,9 @@ if [ -n "$repo_root" ]; then
   worktree_paths=()
   while IFS= read -r line; do
     case "$line" in
-      "worktree "*)
-        worktree_paths+=("${line#worktree }")
-        ;;
+    "worktree "*)
+      worktree_paths+=("${line#worktree }")
+      ;;
     esac
   done < <(git worktree list --porcelain)
 
@@ -359,32 +359,32 @@ if [ -f "$lib_path" ]; then
     while IFS= read -r line; do
       [ -n "$line" ] || continue
       case "$line" in
-        "OK "*"(entfaellt:"*)
-          na "Projektstart: $line"
-          ;;
-        "OK "*)
-          ok "Projektstart: ${line#OK }"
-          ;;
-        "FEHLT "*)
-          fail "Projektstart: ${line#FEHLT } (siehe docs/project-start.md)"
-          ;;
-        *)
-          warn "Projektstart: $line"
-          ;;
+      "OK "*"(entfaellt:"*)
+        na "Projektstart: $line"
+        ;;
+      "OK "*)
+        ok "Projektstart: ${line#OK }"
+        ;;
+      "FEHLT "*)
+        fail "Projektstart: ${line#FEHLT } (siehe docs/project-start.md)"
+        ;;
+      *)
+        warn "Projektstart: $line"
+        ;;
       esac
     done < <(project_start_direct_checks "$repo_root")
     while IFS= read -r line; do
       [ -n "$line" ] || continue
       case "$line" in
-        "OK "*)
-          ok "Projektstart: ${line#OK }"
-          ;;
-        "FEHLT "*)
-          fail "Projektstart: ${line#FEHLT } (siehe docs/project-start.md)"
-          ;;
-        *)
-          warn "Projektstart: $line"
-          ;;
+      "OK "*)
+        ok "Projektstart: ${line#OK }"
+        ;;
+      "FEHLT "*)
+        fail "Projektstart: ${line#FEHLT } (siehe docs/project-start.md)"
+        ;;
+      *)
+        warn "Projektstart: $line"
+        ;;
       esac
     done < <(project_start_marker_checks "$repo_root")
   fi
@@ -436,8 +436,8 @@ else
   found_stale=0
   while IFS= read -r line; do
     case "$line" in
-      *TASK-*) ;;
-      *) continue ;;
+    *TASK-*) ;;
+    *) continue ;;
     esac
     task_id="$(printf '%s\n' "$line" | sed -n 's/.*TASK-\([0-9][0-9.]*\).*/\1/p')"
     [ -n "$task_id" ] || continue
@@ -485,13 +485,13 @@ for pr in json.load(sys.stdin):
       found_pr=1
       status="$(backlog task "$task_id" --plain 2>/dev/null | sed -n 's/^Status: //p' | head -n1)"
       case "$status" in
-        *"In Review"*) ;;
-        "")
-          warn "PR #${pr_number}: Task ${task_id} nicht gefunden"
-          ;;
-        *)
-          warn "PR #${pr_number} has task ${task_id} not In Review (Status: ${status})"
-          ;;
+      *"In Review"*) ;;
+      "")
+        warn "PR #${pr_number}: Task ${task_id} nicht gefunden"
+        ;;
+      *)
+        warn "PR #${pr_number} has task ${task_id} not In Review (Status: ${status})"
+        ;;
       esac
     done <<<"$pr_lines"
     [ "$found_pr" -eq 0 ] && ok "keine offenen PRs mit Task-Branch"
