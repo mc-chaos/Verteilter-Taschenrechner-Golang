@@ -28,7 +28,7 @@ requested via a task.
 | `orchestrator` | `AGENTS.md`, `.slim/codemap.json`, `codemap.md`, `*/codemap.md` | `orchestrator` |
 | `governance` | `docs/`, `README.md`, `CHANGELOG.md`, `SECURITY.md`, `.agents/`, `CLAUDE.md` | `chronicler`, `documenter` |
 | `smith` | `src/`, `crates/`, `services/backend/`, `services/frontend/`, `services/webui/`, `pyproject.toml`, `uv.lock`, `Cargo.toml`, `Cargo.lock`, `package.json`, `tsconfig.json`, `tests/Cargo.toml` | `smith` |
-| `prover` | `tests/` | `prover` |
+| `prover` | `tests/`, `internal/*_test.go`, `cmd/*_test.go` | `prover` |
 | `warden` | `podman-compose.yml`, `config/`, `services/db/`, `services/otel/`, `scripts/`, `.githooks/`, `.tools/`, `opencode.jsonc`, `.megalinter.yaml`, `VERSION`, `.yamllint`, `.gitignore`, `.editorconfig`, `.dockerignore`, `.containerignore`, `.opencode/`, `.github/workflows/` | `warden` |
 | `backlog` | `backlog/` | `fast-generic` |
 
@@ -52,6 +52,10 @@ if a commit by `prover` contains such a file under `tests/`, it is rejected.
 - **Smith and Prover do not write into each other's area.** The Prover does
   not touch `src/`, the Smith does not touch `tests/`. This is the technical
   safeguard of TDD: whoever implements cannot weaken a test.
+- `prover` writes Go unit and integration tests as `*_test.go` next to the
+  code under `internal/` and `cmd/`: Go tests live next to the code they
+  test. It still cannot write product code, and `tests/` remains the home of
+  Robot acceptance tests.
 - `docs/` belongs to `governance`. Neither Smith nor Prover write
   documentation; they report the need as a finding.
 - A task spanning several areas is split.
@@ -98,7 +102,7 @@ establishes a responsibility, the field stays empty.
 | --- | --- | --- | --- |
 | `orchestrator` | Project lead: distributes tasks, routes findings, manages branches and worktrees, merges after green gates | Distributes and routes, checks the status and integrates; writes only `AGENTS.md`, the codemap files and the bus store | Checks with `backlog task view` whether all five verdicts are present; transcribes no verdict |
 | `smith` | Implements product code; makes the Prover's red test green without touching it | Product code under `src/`, `crates/` and `services/`; not for tests, documentation or infrastructure | `PASS`, `FAIL` or `BLOCKED` with working directory, commands and exit status, changed files; under 150 words |
-| `prover` | Writes tests before the implementation and delivers the red test with failure evidence | Tests under `tests/`; not for implementing the tested behavior | `PASS`, `FAIL` or `BLOCKED` with working directory, commands and exit status, changed files; under 150 words |
+| `prover` | Writes tests before the implementation and delivers the red test with failure evidence | Tests under `tests/` and Go `*_test.go` next to the code under `internal/` and `cmd/`; not for implementing the tested behavior | `PASS`, `FAIL` or `BLOCKED` with working directory, commands and exit status, changed files; under 150 words |
 | `warden` | Operations surface: Compose, container configuration, database and collector setup, scripts, hooks and tool installation | Not for product code, tests or documentation | `PASS`, `FAIL` or `BLOCKED` with working directory, commands and exit status, changed files; under 150 words |
 | `fixer` | Limited multi-file or mechanical changes | Not for investigation, design decisions, small clear fixes or context-heavy writing tasks | — |
 | `validator` | Checks formatter, linter and tests; delivers commands, exit codes and logs. Does not check whether the acceptance criteria are met | Test gate as the first gate | Verdict itself in the backlog task; reply to the orchestrator with at most 150 words |
@@ -136,8 +140,9 @@ In addition, the use rules from the `description` fields apply:
 
 - `smith` implements product code and makes the Prover's red test green
   without writing tests, documentation or infrastructure.
-- `prover` first writes the red test under `tests/` and delivers it with
-  failure evidence before the implementation exists.
+- `prover` first writes the red test under `tests/` or as `*_test.go` next to
+  the Go code and delivers it with failure evidence before the implementation
+  exists.
 - `warden` is responsible for the operations surface, not for product code,
   tests or documentation.
 - `fast-generic` runs what the orchestrator may not run and cannot write a
