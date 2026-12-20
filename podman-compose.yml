@@ -19,7 +19,7 @@ x-hardening: &hardening
 services:
   postgres:
     <<: *hardening
-    image: postgres:16.4-alpine
+    image: docker.io/library/postgres:16.4-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_DB: ${POSTGRES_DB:-calculations}
@@ -52,7 +52,7 @@ services:
 
   redis:
     <<: *hardening
-    image: redis:7.2.5-alpine
+    image: docker.io/library/redis:7.2.5-alpine
     # Streams only: no persistence, Redis is the transient queue.
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     tmpfs:
@@ -69,7 +69,7 @@ services:
 
   otel-collector:
     <<: *hardening
-    image: otel/opentelemetry-collector-contrib:0.109.0
+    image: docker.io/otel/opentelemetry-collector-contrib:0.109.0
     command: ["--config=/etc/otelcol-contrib/collector.yaml"]
     volumes:
       - ./services/otel/collector.yaml:/etc/otelcol-contrib/collector.yaml:ro,Z
@@ -132,7 +132,7 @@ services:
       - calcnet
 
 # webui (nginx) - placeholder until Q41 is answered (TASK-3).
-# Planned: image nginx:1.27.0-alpine, mount config/nginx.conf,
+# Planned: image docker.io/library/nginx:1.27.0-alpine, mount config/nginx.conf,
 # depends_on backend and frontend, ports "127.0.0.1:8080:8080".
 # The static asset path is still undecided (Q41).
 # Enable once the asset path is decided.
