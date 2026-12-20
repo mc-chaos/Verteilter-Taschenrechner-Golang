@@ -5,11 +5,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -36,6 +38,14 @@ func run() error {
 	addr := envOr("BACKEND_ADDR", ":8081")
 	redisAddr := envOr("REDIS_ADDR", "localhost:6379")
 	streamName := envOr("CALCULATION_STREAM", "calculations")
+	maxConcurrent, err := envInt("BACKEND_MAX_CONCURRENT", backend.DefaultCapacity.MaxConcurrent)
+	if err != nil {
+		return err
+	}
+	maxWaiting, err := envInt("BACKEND_MAX_WAITING", backend.DefaultCapacity.MaxWaiting)
+	if err != nil {
+		return err
+	}
 
 	shutdownTelemetry, telErr := telemetry.Setup(context.Background(), "calc-backend", os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"))
 	if telErr != nil {
@@ -77,10 +87,11 @@ func run() error {
 	handler := backend.New(backend.Deps{
 		Store:     calculationStore{store: store.New(db)},
 		Publisher: streamPublisher{client: streamClient, stream: streamName},
+		Limiter:   &backend.Limiter{MaxConcurrent: maxConcurrent, MaxWaiting: maxWaiting},
 	})
 
-	log.Printf("backend listening on %s (db: %t, redis: %s, stream: %s)", addr, dsn != "", redisAddr, streamName)
-	return serve(addr, handler)
+	log.Printf("backend listening on %s (db: %t, redis: %s, stream: %s, capacity: %d/%d)", addr, dsn != "", redisAddr, streamName, maxConcurrent, maxWaiting)
+	return serve(addr, telemetry.Middleware(handler))
 }
 
 // calculationStore adapts the PostgreSQL store to the backend's Store contract.
@@ -150,4 +161,18 @@ func envOr(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// envInt reads key as an integer, falling back to fallback when unset. An
+// invalid value is an error.
+func envInt(key string, fallback int) (int, error) {
+	raw := os.Getenv(key)
+	if raw == "" {
+		return fallback, nil
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil {
+		return 0, fmt.Errorf("%s: invalid integer %q: %w", key, raw, err)
+	}
+	return n, nil
 }
