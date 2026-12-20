@@ -46,6 +46,7 @@ index and to `docs/PROJECT.md`.
 - [adr.md](templates/adr.md) — ADR prompt template
 - [spec-delta.md](templates/spec-delta.md) — specification change
 - [spec.md](templates/spec.md) — template for a new specification
+- [planung.md](templates/planung.md) — Planning template: milestone → epic → story → task with backlog commands
 
 ## Anchor chain
 

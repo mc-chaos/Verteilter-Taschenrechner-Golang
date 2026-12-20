@@ -118,10 +118,21 @@ is not duplicated here. From project start every branch and worktree belongs
 exactly to one task and follows the
 [branch pattern](workflow.md#1-branch-naming-convention).
 
-A milestone is complete when all assigned tasks are complete,
-gate evidence is linked, its metrics are recorded and a retro has been held.
-Completed and abandoned milestones remain in the table with their status; their
-tasks move to the backlog archive.
+A milestone is complete when **all** epics, stories and tasks under it are
+complete, gate evidence is linked, its metrics are recorded and a retro has
+been held. The check is explicit and not implied by "all tasks":
+
+```bash
+scripts/backlog.sh task list --plain
+scripts/backlog.sh task list --plain -p <epic-id>
+```
+
+Every epic and story is checked individually for open children. A
+`Cancelled` child counts as closed but not as done
+([task-management.md](task-management.md#7-task-status)); it needs its reason
+comment and an explicit note in the milestone. Completed and abandoned
+milestones remain in the table with their status; their tasks move to the
+backlog archive.
 
 ### M1: Walking skeleton
 
@@ -161,7 +172,9 @@ Order: **Test → Judge → Devil → Review → Documentation → Merge.**
   commands, exit codes and logs. Does not check whether the acceptance criteria
   are met.
 - **Judge — skill `judge` (`.agents/skills/judge/`):** checks whether all
-  acceptance criteria are met and all evidence is present. Does not check
+  acceptance criteria are met and all evidence is present. Additionally
+  checks that the status history is plausible: the task was at least once
+  `In Progress`, and there is no `Done` without a merge. Does not check
   code quality. The skill is created by another subagent.
 - **Devil:** before implementation the agent `skeptic` (if installed in the
   host) tries to break the proposal deliberately; for finished changes the
@@ -173,7 +186,9 @@ Order: **Test → Judge → Devil → Review → Documentation → Merge.**
   `fail-mit-Auflagen`.
 - **Documentation — `chronicler`:** updates `CHANGELOG.md`,
   `README.md`, `SECURITY.md` and `docs/*.md`.
-- **Merge — orchestrator:** merges only when all gates are green.
+- **Merge — orchestrator:** merges only when all gates are green. Before
+  merging it checks with `backlog task view <task-id>` that the task is not
+  on `To Do` or `Blocked`.
 
 Every checking agent writes its vote **itself into the backlog task**:
 
@@ -308,6 +323,17 @@ After the merge:
     request.
 2. Verification on the merge result is green.
 3. Evidence linked in the task.
+4. The lane, or `fast-generic`, sets the task to `Done` with a closing
+    comment (PR number, merge commit, evidence path):
+
+    ```bash
+    scripts/backlog.sh task edit <task-id> -s "Done" \
+      --comment "Merged: PR #<number>, merge commit <sha>, evidence docs/nachweise/<task-id>.md" \
+      --comment-author <agent>
+    ```
+
+    This is the order: the merge is done by the orchestrator, the status by
+    the lane. The orchestrator sets no status.
 
 ## 7. Metrics
 
