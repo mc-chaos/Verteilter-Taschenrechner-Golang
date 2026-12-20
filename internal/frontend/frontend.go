@@ -6,6 +6,7 @@ package frontend
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -117,13 +118,47 @@ func (s *StreamResults) Result(ctx context.Context, id string) (api.Result, erro
 		if e.Values["calculation_id"] != id {
 			continue
 		}
+		return resultFromEntry(id, e)
+	}
+	return api.Result{}, api.ErrTimeout
+}
+
+// resultPayload is the JSON document the backend publishes in the payload
+// field of a stream entry.
+type resultPayload struct {
+	Status string `json:"status"`
+	Result string `json:"result"`
+	Error  *struct {
+		Code   string `json:"code"`
+		Detail string `json:"detail"`
+	} `json:"error"`
+}
+
+// resultFromEntry builds the API result from one stream entry. Entries with a
+// payload are decoded as JSON; older entries carry the fields directly.
+func resultFromEntry(id string, e stream.Entry) (api.Result, error) {
+	raw, ok := e.Values["payload"]
+	if !ok {
 		return api.Result{
 			CalculationID: id,
 			Status:        e.Values["status"],
 			Result:        e.Values["result"],
 		}, nil
 	}
-	return api.Result{}, api.ErrTimeout
+
+	var payload resultPayload
+	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+		return api.Result{}, fmt.Errorf("frontend: decode result payload: %w", err)
+	}
+	res := api.Result{
+		CalculationID: id,
+		Status:        payload.Status,
+		Result:        payload.Result,
+	}
+	if payload.Error != nil {
+		res.Error = &api.ResultError{Code: payload.Error.Code, Detail: payload.Error.Detail}
+	}
+	return res, nil
 }
 
 // HistorySource lists retained calculations.
