@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -252,6 +253,81 @@ func TestHealthUnhealthy(t *testing.T) {
 	if err := NewHealth(fakePinger{err: wantErr}, "localhost:6379").Healthy(context.Background()); !errors.Is(err, wantErr) {
 		t.Fatalf("Healthy() error = %v, want %v", err, wantErr)
 	}
+}
+
+func TestSOAPSubmitterClientFaultIsInvalidInput(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fault, err := soap.EncodeFault(soap.Fault{Code: "Client", Message: "division by zero"})
+		if err != nil {
+			t.Errorf("EncodeFault: %v", err)
+			return
+		}
+		w.Header().Set("Content-Type", "text/xml; charset=utf-8")
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write(fault)
+	}))
+	defer srv.Close()
+
+	_, err := NewSOAPSubmitter(srv.URL, srv.Client()).Submit(context.Background(), "/", "1", "0")
+	if err == nil {
+		t.Fatal("Submit() error = nil, want fault error")
+	}
+	var invalid *api.InvalidInputError
+	if !errors.As(err, &invalid) {
+		t.Fatalf("Submit() error = %v, want api.InvalidInputError", err)
+	}
+	if invalid.Detail != "division by zero" {
+		t.Fatalf("InvalidInputError.Detail = %q, want %q", invalid.Detail, "division by zero")
+	}
+}
+
+func TestSOAPSubmitterServerFaultIsUnavailable(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fault, err := soap.EncodeFault(soap.Fault{Code: "Server", Message: "backend exploded"})
+		if err != nil {
+			t.Errorf("EncodeFault: %v", err)
+			return
+		}
+		w.Header().Set("Content-Type", "text/xml; charset=utf-8")
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write(fault)
+	}))
+	defer srv.Close()
+
+	_, err := NewSOAPSubmitter(srv.URL, srv.Client()).Submit(context.Background(), "+", "2", "3")
+	if err == nil {
+		t.Fatal("Submit() error = nil, want fault error")
+	}
+	var invalid *api.InvalidInputError
+	if errors.As(err, &invalid) {
+		t.Fatalf("Submit() error = %v, want a server fault, not api.InvalidInputError", err)
+	}
+
+	h := api.New(api.Deps{Submitter: stubSubmitter{err: err}})
+	req := httptest.NewRequest(http.MethodPost, "/api/calculate",
+		strings.NewReader(`{"operator":"+","left":"2","right":"3"}`))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want %d; body: %s", rec.Code, http.StatusServiceUnavailable, rec.Body.String())
+	}
+	var body struct {
+		Code string `json:"code"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode error body %q: %v", rec.Body.String(), err)
+	}
+	if body.Code != "UNAVAILABLE" {
+		t.Fatalf("code = %q, want %q", body.Code, "UNAVAILABLE")
+	}
+}
+
+// stubSubmitter is a hand-written api.Submitter returning a fixed error.
+type stubSubmitter struct{ err error }
+
+func (s stubSubmitter) Submit(context.Context, string, string, string) (string, error) {
+	return "", s.err
 }
 
 // fakeStreamReader is a hand-written StreamReader.

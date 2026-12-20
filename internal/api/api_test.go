@@ -185,6 +185,32 @@ func TestSubmitInvalidInputReturnsBadRequest(t *testing.T) {
 	}
 }
 
+// wrappedErr proves the mapping unwraps instead of matching a concrete type.
+type wrappedErr struct{ err error }
+
+func (w wrappedErr) Error() string { return "wrapped: " + w.err.Error() }
+func (w wrappedErr) Unwrap() error { return w.err }
+
+func TestSubmitInvalidInputReturnsBadRequestWithDetail(t *testing.T) {
+	f := newFixture()
+	f.sub.err = wrappedErr{&InvalidInputError{Detail: "division by zero"}}
+	h := New(f.deps)
+
+	rec := doJSON(t, h, http.MethodPost, "/api/calculate",
+		`{"operator":"/","left":"1","right":"0"}`)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d; body: %s", rec.Code, http.StatusBadRequest, rec.Body.String())
+	}
+	eb := decodeError(t, rec)
+	if eb.Code != "INVALID_OPERAND" {
+		t.Errorf("code = %q, want %q", eb.Code, "INVALID_OPERAND")
+	}
+	if eb.Detail != "division by zero" {
+		t.Errorf("detail = %q, want %q", eb.Detail, "division by zero")
+	}
+}
+
 func TestSubmitOverloadReturnsServiceUnavailable(t *testing.T) {
 	f := newFixture()
 	f.sub.err = ErrOverload
