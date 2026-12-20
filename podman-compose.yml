@@ -54,10 +54,14 @@ services:
     <<: *hardening
     image: docker.io/library/redis:7.2.5-alpine
     # Streams only: no persistence, Redis is the transient queue.
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    # Bypass the image entrypoint: it chowns /data and drops to redis via
+    # gosu, which needs capabilities we deliberately drop. Running directly
+    # as the redis user needs no capabilities and no writable /data.
+    user: "redis"
+    entrypoint: ["redis-server"]
+    command: ["--save", "", "--appendonly", "no"]
     tmpfs:
       - /tmp
-      - /data
     read_only: true
     healthcheck:
       test: ["CMD", "redis-cli", "PING"]
