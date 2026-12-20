@@ -24,6 +24,8 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_DB: ${POSTGRES_DB:-calculations}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # Consumed by services/db/init/002_readonly_role.sh.
+      PG_READONLY_PASSWORD: ${PG_READONLY_PASSWORD}
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./services/db/init:/docker-entrypoint-initdb.d:ro,Z
@@ -117,6 +119,8 @@ services:
     image: localhost/verteilter-taschenrechner-frontend:0.1.0
     environment:
       PG_DSN: ${PG_DSN}
+      # Read-only role. If empty, the frontend falls back to PG_DSN.
+      PG_DSN_READONLY: ${PG_DSN_READONLY:-}
       FRONTEND_ADDR: ":8080"
       BACKEND_URL: http://backend:8081/ws/calculator
       REDIS_ADDR: redis:6379

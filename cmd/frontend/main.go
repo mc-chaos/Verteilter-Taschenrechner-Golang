@@ -19,6 +19,7 @@ import (
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/frontend"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/store"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/stream"
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/telemetry"
 )
 
 const (
@@ -38,9 +39,28 @@ func run() error {
 	redisAddr := envOr("REDIS_ADDR", "localhost:6379")
 	streamName := envOr("CALCULATION_STREAM", "calculations")
 
-	dsn := os.Getenv("PG_DSN")
+	shutdownTelemetry, telErr := telemetry.Setup(context.Background(), "calc-frontend", os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"))
+	if telErr != nil {
+		log.Printf("calc-frontend: telemetry setup: %v", telErr)
+	} else {
+		defer func() {
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := shutdownTelemetry(shutdownCtx); err != nil {
+				log.Printf("calc-frontend: telemetry shutdown: %v", err)
+			}
+		}()
+	}
+
+	dsn := os.Getenv("PG_DSN_READONLY")
 	if dsn == "" {
-		return errors.New("PG_DSN is required")
+		dsn = os.Getenv("PG_DSN")
+		if dsn != "" {
+			log.Printf("frontend: PG_DSN_READONLY is empty, falling back to PG_DSN")
+		}
+	}
+	if dsn == "" {
+		return errors.New("PG_DSN_READONLY or PG_DSN is required")
 	}
 
 	db, err := sql.Open("pgx", dsn)
