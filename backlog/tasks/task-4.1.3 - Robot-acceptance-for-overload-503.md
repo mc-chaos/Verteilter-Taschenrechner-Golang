@@ -1,0 +1,30 @@
+---
+id: TASK-4.1.3
+title: Robot acceptance for overload 503
+status: To Do
+assignee:
+  - prover
+created_date: '2026-12-20 23:25'
+labels: []
+milestone: m-2
+dependencies:
+  - TASK-4.1.1
+  - TASK-4.1.2
+references:
+  - US-005
+parent_task_id: TASK-4.1
+type: feature
+ordinal: 31000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Robot acceptance case for US-005: overload returns 503 and UI shows retry hint. Write scope: tests/.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 Robot test covers 503 OVERLOADED response with standard error object
+- [ ] #2 Robot test confirms UI shows retry hint on overload
+<!-- AC:END -->
