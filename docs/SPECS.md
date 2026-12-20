@@ -240,7 +240,7 @@ linked from its implementing tasks via `--ref` once those tasks exist.
 | `GET` | `/api/history` | `200` list of entries | `401`/`403` from M10 |
 | `GET` | `/api/health` | `200` dependency status | `503` when unhealthy |
 
-The request body of `POST /api/calculate` contains `operand_a`, `operand_b`
+The request body of `POST /api/calculate` contains `left`, `right`
 and `operator`. Operands are decimal integer strings; the operator is one of
 `+`, `-`, `*`, `/`.
 
@@ -271,7 +271,7 @@ The `calculations` table stores:
 | Column | Meaning |
 |--------|---------|
 | `id` | UUID primary key |
-| `operand_a`, `operand_b` | Exact integer text, never floating point |
+| `left_operand`, `right_operand` | Exact integer text, never floating point |
 | `operator` | One of `+ - * /` |
 | `result` | Exact integer text, nullable until computed |
 | `created_at` | `TIMESTAMPTZ`, only timestamp source |

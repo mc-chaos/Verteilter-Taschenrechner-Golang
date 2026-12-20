@@ -6,6 +6,30 @@
 
 {{One-sentence summary: what is this, and what does it do?}}
 
+## Quickstart
+
+Prerequisites: Go 1.27 and Podman with `podman-compose`.
+
+```bash
+# Unit and integration tests
+go test ./...
+
+# Start the stack (copy the environment template first and fill it in)
+cp config/env.example '.env'
+podman-compose up -d --build
+```
+
+The WebUI is the only published service and listens on the loopback
+interface: <http://localhost:8080>. The REST API is served below `/api/` on
+the same port.
+
+Acceptance tests (Robot Framework; the tooling lives in `config/robot/`):
+
+```bash
+uv sync --project config/robot
+uv run --project config/robot robot -d .tmp/robot tests/acceptance
+```
+
 ## Purpose
 
 {{Why does this project exist? Which problem does it solve, and for whom?}}

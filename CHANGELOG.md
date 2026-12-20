@@ -53,6 +53,24 @@ SemVer is mandatory for every project. Version tags use the format
   with its own agent preset, eight peer epics and the handling
   of findings (blockers as follow-up tasks, every decision as an ADR plus
   backlog task).
+- Go module with the calculator core: exact arbitrary-precision arithmetic
+  via `math/big`, operands limited to 100 digits.
+- SOAP 1.1 codec (hand-written with `encoding/xml`) with DOCTYPE and
+  external-entity protection against XXE.
+- REST API handlers for `/api/calculate`, `/api/results/{id}`, `/api/history`
+  and `/api/health`.
+- Backend SOAP calculation handler that persists the accepted calculation
+  before publishing it to the stream (save-before-publish).
+- PostgreSQL repository for calculations and history.
+- Minimal RESP2 Redis stream client.
+- Frontend adapters: SOAP submitter, stream result reader, history source
+  and health probe.
+- `cmd/frontend` and `cmd/backend` entry points.
+- Bilingual static WebUI (English by default, German toggle).
+- Rootless Podman Compose topology with PostgreSQL, Redis, OTel collector and
+  an nginx edge.
+- Robot acceptance suites and project-local robot tooling under
+  `config/robot/`.
 
 ### Changed
 
@@ -130,6 +148,8 @@ SemVer is mandatory for every project. Version tags use the format
 - The documentation roles `documenter` and `chronicler` (`governance`) may
   additionally run the backlog wrapper `scripts/backlog.sh`, so that
   `backlog` always runs in the main checkout (`docs/agents.md` section 3).
+- Role write scopes extended for the Go source paths and `webui/`.
+- `.editorconfig` aligned with `gofmt` (tabs for Go, final newline).
 
 ### Fixed
 
@@ -143,6 +163,13 @@ SemVer is mandatory for every project. Version tags use the format
   valid package name per PEP 508, causing `uv` to abort on every
   project-reading invocation — also in subprojects such as
   `examples/atdd-pricing`, because it reads the root `pyproject.toml` as well.
+- Redis container starts as the `redis` user without the dropped
+  capabilities the upstream entrypoint would need.
+- SELinux relabel (`:z`) for the nginx mounts so the WebUI assets and the
+  nginx configuration are readable inside the container.
+- WebUI operator click target selected the wrong element.
+- SOAP client faults from the backend are mapped to `INVALID_OPERAND`
+  instead of a generic error.
 
 <!-- The project adds its comparison links here once a remote exists:
     [Unreleased]: https://example.com/compare/v1.0.0...HEAD -->
