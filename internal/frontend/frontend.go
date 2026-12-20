@@ -1,0 +1,186 @@
+// Package frontend adapts the calculator's infrastructure to the
+// browser-facing API interfaces: SOAP submission to the backend, result
+// reading from Redis Streams, history from PostgreSQL and a health probe.
+package frontend
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/api"
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/soap"
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/store"
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/stream"
+)
+
+// submitSOAPAction is the SOAPAction of the SubmitCalculation operation
+// (docs/specs/calculator.wsdl).
+const submitSOAPAction = soap.Namespace + "#SubmitCalculation"
+
+// maxBodyBytes bounds how much of a SOAP answer is read.
+const maxBodyBytes = 64 << 10
+
+// resultsReadCount is the number of stream entries read per XREAD.
+const resultsReadCount = 100
+
+// SOAPSubmitter submits calculations to the backend over SOAP 1.1.
+type SOAPSubmitter struct {
+	endpoint string
+	client   *http.Client
+}
+
+// NewSOAPSubmitter builds a Submitter that posts to endpoint with client.
+func NewSOAPSubmitter(endpoint string, client *http.Client) *SOAPSubmitter {
+	return &SOAPSubmitter{endpoint: endpoint, client: client}
+}
+
+// Submit sends one calculation and returns the backend's calculation ID.
+func (s *SOAPSubmitter) Submit(ctx context.Context, operator, left, right string) (string, error) {
+	body, err := soap.EncodeSubmitRequest(soap.SubmitRequest{Operator: operator, Left: left, Right: right})
+	if err != nil {
+		return "", fmt.Errorf("frontend: submit: %w", err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.endpoint, bytes.NewReader(body))
+	if err != nil {
+		return "", fmt.Errorf("frontend: submit request: %w", err)
+	}
+	req.Header.Set("Content-Type", "text/xml; charset=utf-8")
+	req.Header.Set("SOAPAction", submitSOAPAction)
+
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("frontend: submit: %w", err)
+	}
+	defer resp.Body.Close()
+
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
+	if err != nil {
+		return "", fmt.Errorf("frontend: read submit answer: %w", err)
+	}
+
+	if fault, ferr := soap.DecodeFault(data); ferr == nil {
+		return "", fmt.Errorf("frontend: submit: %w", fault)
+	}
+
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusAccepted {
+		return "", fmt.Errorf("frontend: submit: HTTP %d: %s", resp.StatusCode, excerpt(data))
+	}
+
+	answer, err := soap.DecodeSubmitResponse(data)
+	if err != nil {
+		return "", fmt.Errorf("frontend: decode submit answer: %w", err)
+	}
+	if !answer.Accepted {
+		return "", fmt.Errorf("frontend: submit: calculation not accepted")
+	}
+	return answer.CalculationID, nil
+}
+
+// excerpt shortens a response body for an error message.
+func excerpt(data []byte) string {
+	const max = 200
+	text := strings.TrimSpace(string(data))
+	if len(text) > max {
+		return text[:max] + "…"
+	}
+	return text
+}
+
+// StreamReader reads entries from a Redis stream.
+type StreamReader interface {
+	Read(ctx context.Context, streamName, lastID string, count int) ([]stream.Entry, error)
+}
+
+// StreamResults resolves calculations from the result stream.
+type StreamResults struct {
+	reader     StreamReader
+	streamName string
+}
+
+// NewStreamResults builds a Results reader for streamName.
+func NewStreamResults(r StreamReader, streamName string) *StreamResults {
+	return &StreamResults{reader: r, streamName: streamName}
+}
+
+// Result returns the entry of id, or api.ErrTimeout if it is not present.
+func (s *StreamResults) Result(ctx context.Context, id string) (api.Result, error) {
+	entries, err := s.reader.Read(ctx, s.streamName, "0", resultsReadCount)
+	if err != nil {
+		return api.Result{}, fmt.Errorf("frontend: read results: %w", err)
+	}
+	for _, e := range entries {
+		if e.Values["calculation_id"] != id {
+			continue
+		}
+		return api.Result{
+			CalculationID: id,
+			Status:        e.Values["status"],
+			Result:        e.Values["result"],
+		}, nil
+	}
+	return api.Result{}, api.ErrTimeout
+}
+
+// HistorySource lists retained calculations.
+type HistorySource interface {
+	History(ctx context.Context, limit int) ([]store.Calculation, error)
+}
+
+// History adapts a HistorySource to the API's history entries.
+type History struct {
+	source HistorySource
+}
+
+// NewHistory builds a History adapter for source.
+func NewHistory(source HistorySource) *History {
+	return &History{source: source}
+}
+
+// History returns at most limit calculations as API entries.
+func (h *History) History(ctx context.Context, limit int) ([]api.Entry, error) {
+	calcs, err := h.source.History(ctx, limit)
+	if err != nil {
+		return nil, fmt.Errorf("frontend: history: %w", err)
+	}
+	entries := make([]api.Entry, 0, len(calcs))
+	for _, c := range calcs {
+		entries = append(entries, api.Entry{
+			CalculationID: c.ID,
+			Operator:      c.Operator,
+			Left:          c.Left,
+			Right:         c.Right,
+			Result:        c.Result,
+			CreatedAt:     c.CreatedAt,
+		})
+	}
+	return entries, nil
+}
+
+// Pinger checks a connection and honours the context.
+type Pinger interface {
+	PingContext(ctx context.Context) error
+}
+
+// Health reports the availability of the dependencies.
+type Health struct {
+	pinger  Pinger
+	address string
+}
+
+// NewHealth builds a Health probe for the dependency at address.
+func NewHealth(pinger Pinger, address string) *Health {
+	return &Health{pinger: pinger, address: address}
+}
+
+// Healthy returns nil if the dependency answers, its error otherwise.
+func (h *Health) Healthy(ctx context.Context) error {
+	if err := h.pinger.PingContext(ctx); err != nil {
+		return fmt.Errorf("frontend: health %s: %w", h.address, err)
+	}
+	return nil
+}
