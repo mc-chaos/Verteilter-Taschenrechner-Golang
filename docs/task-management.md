@@ -86,7 +86,8 @@ A task is ready to start when all points are met:
 8. No open question that only the human can answer.
 
 If a task violates a point, it is split. After three unsuccessful splitting
-attempts: `Blocked` and an analysis task.
+attempts: `Blocked` and an analysis task. The split procedure is in
+[section 10](#10-decomposition).
 
 ## 4. Task types and hierarchy
 
@@ -152,14 +153,27 @@ story level is required.
 
 ### Definition of Done per level
 
-- **Epic:** All assigned stories are complete and the epic outcome is
-  proven against its criteria.
-- **Story:** All assigned tasks are complete and the story criteria are
-  proven.
-- **Task and Subtask:** Acceptance criteria are met, tests and evidence
-  exist, changes are reviewed and the backlog status is closed.
+- **Epic:**
+  - [ ] All assigned stories are `Done` and the epic outcome is proven
+        against its criteria.
+  - [ ] Backlog status is `Done`. The epic is only `Done` when all children
+        are `Done` or `Cancelled`; a `Cancelled` child needs its reason and
+        an explicit note in the epic.
+- **Story:**
+  - [ ] All assigned tasks are `Done` and the story criteria are proven.
+  - [ ] Backlog status is `Done`. The story is only `Done` when all children
+        are `Done` or `Cancelled`.
+- **Task and Subtask:**
+  - [ ] Acceptance criteria are met, tests and evidence exist, changes are
+        reviewed.
+  - [ ] Backlog status is `Done` (after the merge, see
+        [section 7](#7-task-status)).
 - **Decision:** The linked record is `accepted` or the decision was
-  rejected there with reasons; the record names the task ID back.
+  rejected there with reasons; the record names the task ID back; backlog
+  status is `Done`.
+
+The general definition of done is in
+[AGENTS.md, section 6](../AGENTS.md#6-definition-of-done).
 
 A `decision` task concerns an architecture or product decision. The
 mandatory field `--doc` points to
@@ -222,8 +236,10 @@ is not duplicated here. The associated branch follows the pattern in
 A new milestone (number greater than 1) is only started once the previous
 milestone is fully complete.
 
-A milestone is `completed` when all assigned tasks are complete, gate evidence
-is linked, milestone metrics are captured and a retrospective has been held.
+A milestone is `completed` when all assigned epics, stories and tasks are
+complete, gate evidence is linked, milestone metrics are captured and a
+retrospective has been held. The explicit check is in
+[project-start.md](project-start.md#2-milestones).
 Completed and abandoned milestones remain in the table with their status;
 their tasks move to the backlog archive.
 
@@ -231,7 +247,34 @@ their tasks move to the backlog archive.
 
 The allowed status values are in `backlog/config.yml`. After
 `backlog init`, `Cancelled` is added there as well; the spelling must match
-the configuration exactly.
+the configuration exactly. A status the CLI does not know is rejected.
+
+**State of this repository:** `backlog/config.yml` currently lists only
+`To Do`, `In Progress` and `Done`. The table below also uses `Blocked`,
+`In Review` and `Cancelled`; these values must exist in the configuration
+with exactly this spelling before they can be set. Maintaining that file is
+outside this document.
+
+### Transitions
+
+| From → To | When | Who | Command |
+| --- | --- | --- | --- |
+| To Do → In Progress | at lane start, before the first change | executing role | `scripts/backlog.sh task edit <task-id> -s "In Progress" --assignee <role> --plan "1. … 2. …"` |
+| any → Blocked | immediately when the task cannot continue; the comment names the reason and who or what blocks it | executing role | `scripts/backlog.sh task edit <task-id> -s "Blocked" --comment "Blocked: <reason>; waiting for <who/what>" --comment-author <agent>` |
+| In Progress → In Review | as soon as the pull request is open, or the gate votes are present | lane | `scripts/backlog.sh task edit <task-id> -s "In Review"` |
+| In Review → Done | only after the merge, on the same workday | lane or `fast-generic` | `scripts/backlog.sh task edit <task-id> -s "Done" --comment "Merged: PR #<number>, merge commit <sha>, evidence docs/nachweise/<task-id>.md" --comment-author <agent>` |
+| any → Cancelled | the task is no longer pursued | role that owns the decision | see below; a reason comment is mandatory |
+
+Example for the lane start:
+
+```bash
+scripts/backlog.sh task edit 123 -s "In Progress" --assignee prover \
+  --plan "1. Read the spec 2. Write the failing test 3. Implement 4. Update the docs"
+```
+
+An `In Progress` without `--plan` and assignee is a finding. A `Blocked`
+without a reason comment is invalid, just like a `Cancelled` without one.
+The orchestrator sets no status; it reads it (section 8).
 
 `Cancelled` applies to tasks that will no longer be done: abandoned spikes,
 outdated or obsolete questions, replaced tasks. It does not apply to finished
@@ -273,6 +316,13 @@ section 9).
   unchanged to `backlog`, for example `scripts/backlog.sh task list --plain`
   or `scripts/backlog.sh task edit 123 -s "In Progress"` (details:
   [workflow.md](workflow.md)).
+- **Hygiene round before the daily commit:** `fast-generic` reconciles the
+  state with `scripts/backlog.sh task list --plain -s "In Progress"` and
+  reports orphaned tasks to the orchestrator, which routes them. A task is
+  orphaned when it is `In Progress` without an open pull request, without an
+  active worktree, or unchanged for more than N days. N is a project
+  parameter; until it is fixed, the report names the age in days for every
+  task.
 - At the end of the workday, at the latest before a handover, `fast-generic`
   creates the daily branch `backlog/<YYYY-MM-DD>` in the main checkout,
   commits the backlog state with the trailer `Role: backlog` and merges it
@@ -288,8 +338,10 @@ section 9).
 - Verdicts of the reviewing role as a **comment in the task**:
   `backlog task edit <task-id> --comment "..." --comment-author <agent>`.
 - The reviewer checks off acceptance criteria with `--check-ac <index>`.
-- The status is set by the subagent that finished the work — not by the
-  orchestrator.
+- The status is maintained by the role that does the work: the lane sets
+  `In Progress`, `Blocked` and `In Review`; after the merge it, or
+  `fast-generic`, sets `Done` with the closing comment (section 7). The
+  orchestrator sets no status; it only reads it.
 - Long evidence is stored as a file under `docs/nachweise/<task-id>.md` and
   linked from the task. A log under `tmp/` is not a durable reference; see
   [Test concept](testing.md#evidence-must-be-versioned).
@@ -314,3 +366,100 @@ section 9).
   project start, the task requirement applies without exception.
 - Task gate evidence:
   [project-start.md](project-start.md#6-task-completion-and-evidence).
+
+## 10. Decomposition
+
+Decomposition runs top-down: milestone → epic → story → task. Every level is
+created before its children; a child receives the ID of its direct parent via
+`--parent` (section 4). Run the CLI in the main checkout via
+`scripts/backlog.sh`. A filled example is in
+[the planning template](templates/planung.md).
+
+### Milestone
+
+1. Derive goal, exit criteria and scope from `docs/SPECS.md`.
+2. List the epics that reach the exit criteria.
+3. Create the milestone:
+   `scripts/backlog.sh milestone create "M<n> <title>"`. The flags are shown
+   by `backlog milestone create --help`.
+4. Read the assigned ID from `backlog milestone list --plain` and use exactly
+   this ID in the `--milestone` of the children. Never pass a guessed name:
+   the CLI silently creates an unknown milestone
+   ([workflow.md](workflow.md#1-branch-naming-convention)).
+
+### Epic
+
+One epic carries one measurable outcome.
+
+```bash
+scripts/backlog.sh task create "[epic] <outcome>" \
+  --type task \
+  --milestone <milestone-id> \
+  --ref docs/SPECS.md#<anchor> \
+  --ac "<measurable outcome>" \
+  --assignee <role>
+```
+
+### Story
+
+Stories are derived from user journeys or spec sections; each names its
+source with `--ref`.
+
+```bash
+scripts/backlog.sh task create "[story] <user-visible outcome>" \
+  --type task \
+  --parent <epic-id> \
+  --milestone <milestone-id> \
+  --ref docs/SPECS.md#<anchor> \
+  --ac "<checkable criterion>" \
+  --assignee <role>
+```
+
+### Task
+
+A task is a vertical slice: a user-visible result plus checkable acceptance
+criteria. Before creating it, run the DoR check (section 3). If a point is
+violated, split further or create a subtask.
+
+```bash
+scripts/backlog.sh task create "<outcome>" \
+  --type feature \
+  --parent <story-id> \
+  --milestone <milestone-id> \
+  --dep <precondition-task-id> \
+  --ref docs/SPECS.md#<anchor> \
+  --doc docs/architecture.md \
+  --ac "<acceptance criterion 1>" \
+  --ac "<acceptance criterion 2>" \
+  --assignee <role>
+```
+
+### Splitting rules
+
+- One executing role and one write scope per task.
+- Finishable in one session.
+- More than one independent outcome → several tasks.
+- A dependency is `--dep`, not prose.
+- Order the tasks as waves: a wave is a set of parallel lanes with disjoint
+  write scopes. This matches the wave gates in
+  [project-start.md](project-start.md#wave-gates).
+
+### Planning gate before a milestone starts
+
+- [ ] Every story has at least one task.
+- [ ] Every task meets the DoR (section 3) and has an assignee.
+- [ ] The dependency graph is acyclic (`--dep` links).
+- [ ] The exit criteria are formulated.
+
+Only then is the milestone activated
+(`backlog milestone edit <milestone-id>`; status values in section 6, the
+flag is shown by `backlog milestone edit --help`).
+
+### Re-planning
+
+If a task stops meeting the DoR while it runs (it grows, the write scopes
+collide), it is split before continuing: stop, create the sibling or
+subtasks, move the open work there and note in the parent what moved. After
+three unsuccessful attempts the task becomes `Blocked` and an analysis task
+is created (section 3). The analysis task names the cause and the proposed
+split.
