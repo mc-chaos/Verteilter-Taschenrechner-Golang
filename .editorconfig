@@ -21,6 +21,12 @@ indent_size = 2
 [*.md]
 trim_trailing_whitespace = false
 max_line_length = off
+# Markdown list continuations use 4 spaces; do not enforce a multiple.
+indent_size = unset
+
+# gofmt indents with tabs.
+[*.go]
+indent_style = tab
 
 [Makefile]
 indent_style = tab
