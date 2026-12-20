@@ -506,6 +506,9 @@ Eine Aufgabe ist erst abgeschlossen, wenn:
       `docs/*.md`),
 - [ ] ein Pull Request gegen `main` geöffnet ist,
 - [ ] der PR gemerged ist,
+- [ ] der Backlog-Task auf Done steht, mit Abschluss-Kommentar (PR-Nummer,
+      Merge-Commit, Nachweis-Pfad) – bei Epic und Story erst, wenn alle
+      Kinder Done oder Cancelled sind,
 - [ ] der Feature-Branch (lokal und remote) aufgeräumt ist.
 
 ## Referenzen
