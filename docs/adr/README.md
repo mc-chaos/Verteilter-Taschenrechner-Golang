@@ -97,6 +97,7 @@ Create a new ADR file based on this template:
 | [ADR-008](ADR-008-opentelemetry-otel-tui.md) | OpenTelemetry from the Start, Displayed with otel-tui | accepted |
 | [ADR-009](ADR-009-idiomatic-go-layout.md) | Idiomatic Go Layout Instead of the Template's src/ | accepted |
 | [ADR-010](ADR-010-robot-playwright-acceptance.md) | Robot Framework and Playwright for Acceptance Tests Only | accepted |
+| [ADR-011](ADR-011-operator-service-split.md) | Four separate operator services in M5 | accepted |
 
 ## Process
 
