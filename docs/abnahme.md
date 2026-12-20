@@ -1,112 +1,134 @@
-# Abnahme-Katalog
+# Acceptance Catalog
 
 [README](../README.md) → [docs/index.md](index.md) → **abnahme.md**
 
-Dieser Katalog ist der generische Abnahme-Katalog für Projekte aus dieser
-Vorlage. Er benennt die Kriterien, an denen ein Projekt abgenommen wird.
-Projektspezifische Werte stehen als Platzhalter `{{…}}` im Text und werden
-in der [Parametertabelle](#projektparameter) am Ende dieses Dokuments mit
-ihrer Bedeutung und einem Beispiel aus der Instanz „Verteilter
-Taschenrechner“ aufgeführt. Die Beispiele sind nur eine Instanz; jedes
-Projekt füllt die Platzhalter mit seinen eigenen Werten aus.
+This catalog defines the acceptance criteria for the Verteilter
+Taschenrechner project. Each criterion names what is checked and how the
+evidence is produced. The [test concept](testing.md) governs test selection
+and evidence, and the [threat model](threat-model.md) covers the security
+view of every architecture component.
 
-Ergänzend gelten das [Testkonzept](testing.md) für Auswahl, Ablauf und
-Nachweise der Tests sowie das [Threat-Model](threat-model.md) für die
-Sicherheitsbetrachtung aller Architektur-Bestandteile.
+Project values used below:
 
-## AB1 – Funktionale End-to-End-Durchläufe
+| Parameter | Value |
+|-----------|-------|
+| Operations | Addition, subtraction, multiplication, division |
+| Runs per operation | 4 |
+| Input range | Signed integers from −100 to 100, excluding 0 |
+| Entry point | WebUI root served by nginx on the loopback port |
+| Component chain | Playwright → nginx → browser JS → frontend → backend → operator service → PostgreSQL/Redis |
+| External systems | Rauthy (M10 acceptance only) |
+| Web UI | WebUI |
+| Trace carrier | `data-trace-id` attribute on the application root element |
+| Health endpoints | `/api/health`, aggregating frontend, backend, PostgreSQL and Redis |
+| Infrastructure | nginx, PostgreSQL, Redis, OTel Collector |
+| Human acceptance scenario | Full stack via rootless Podman + Compose with several calculations, including a negative result and a truncating division |
+| Human check | Trace ID and its connected spans in `otel-tui` |
+| Project-specific documentation | PDR-001, SPECS.md decisions Q1–Q38 |
 
-- **AB1.1** Je Funktion der fachlichen Domäne gibt es einen Durchlauf über
-  Playwright (Beispiel „Verteilter Taschenrechner“: die vier
-  Grundrechenarten). Die Eingaben werden zufällig aus `{{wertebereich}}`
-  gezogen; der Seed wird dokumentiert.
-- **AB1.2** Je Durchlauf: `{{einstiegspunkt}}` abrufen, Operation auslösen,
-  Ergebnis anzeigen, Historie prüfen.
-- **AB1.3** Das Soll-Ergebnis wird unabhängig berechnet und mit dem
-  Ist-Ergebnis verglichen.
-- **AB1.4** Nachweis je Durchlauf: Eingaben, Soll/Ist, TraceID.
+## AB1 – Functional end-to-end runs
 
-## AB2 – Trace- und Kontext-Propagierung
+- **AB1.1** For each operation of the domain there is a run through
+  Playwright. Inputs are drawn randomly from the range above and the seed is
+  documented.
+- **AB1.2** Per run: open the WebUI entry point, trigger the operation, show
+  the result, check the history.
+- **AB1.3** The expected result is computed independently and compared with
+  the actual result.
+- **AB1.4** Evidence per run: inputs, expected/actual, TraceID.
+- **Proof type:** automated Robot Framework + Browser Library test report
+  under `tests/acceptance/`.
 
-- **AB2.1** Genau ein Trace je vollständigem Durchlauf über die Kette
-  `{{komponentenkette}}`, inklusive `{{externe Systeme}}`.
-- **AB2.2** Die TraceID wird am Einstiegspunkt in die HTML-Antwort
-  eingebettet (Tag `{{html-tag}}`) und vom Browser-JS für alle Requests
-  übernommen.
-- **AB2.3** Jeder Request der `{{weboberfläche}}` läuft unter dieser
-  TraceID.
-- **AB2.4** Eine neue fachliche Transaktion löst eine neue TraceID aus –
-  je Session/Tab; danach trägt kein Request mehr die alte ID.
-- **AB2.5** Der Trace ist vollständig: alle Spans sind verbunden, es gibt
-  keine Waisen und keinen Bruch zwischen den Komponenten.
+## AB2 – Trace and context propagation
+
+- **AB2.1** Exactly one trace per complete run across the component chain,
+  including external systems where involved (Rauthy in M10).
+- **AB2.2** The TraceID is embedded in the HTML response as `data-trace-id`
+  and adopted by the browser JS for all requests.
+- **AB2.3** Every request of the WebUI runs under this TraceID.
+- **AB2.4** A new business transaction starts a new TraceID per session or
+  tab; afterwards no request carries the old ID.
+- **AB2.5** The trace is complete: all spans are connected, with no orphans
+  and no break between components.
+- **Proof type:** exported trace plus a written comparison of span IDs.
 
 ## AB3 – Observability
 
-- **AB3.1** Traces, Metriken und Logs werden per OTLP erfasst und
-  übertragen.
-- **AB3.2** Fachdaten-Metriken: Nutzung je Operation, Durchlaufzeiten
-  inklusive p50/p95/p99.
-- **AB3.3** Health-Metriken: `{{health-endpunkte}}` der Services sowie
-  vergleichbare Endpunkte von DB und MQ.
-- **AB3.4** Performance-Metriken der Infrastrukturkomponenten
-  (`{{infrastruktur}}`).
-- **AB3.5** Logs und Metriken sind über die TraceID mit dem Trace
-  korreliert.
+- **AB3.1** Traces, metrics and logs are captured and transported via OTLP.
+- **AB3.2** Business metrics: usage per operation and duration including
+  p50/p95/p99.
+- **AB3.3** Health metrics: the health endpoints of the services plus
+  comparable endpoints of the database and message queue.
+- **AB3.4** Performance metrics of the infrastructure components (nginx,
+  PostgreSQL, Redis, OTel Collector).
+- **AB3.5** Logs and metrics are correlated with the trace via the TraceID.
+- **Proof type:** dashboard or `otel-tui` screenshots and metric queries.
 
-## AB4 – Dokumentation vollständig
+## AB4 – Documentation complete
 
-- **AB4.1** Jede der folgenden Positionen existiert, ist aktuell und aus
-  [docs/index.md](index.md) verlinkt: Ziel, Plan, Konzept, ADR + PDR,
-  Architektur inklusive Zeichnungen (Infrastruktur + Services),
-  Prozess-Beschreibung, Komponenten-Beschreibung, Datenfluss-Diagramm,
-  Security-Architektur, Threat-Model für alle Architektur-Bestandteile.
-- **AB4.2** Jede Position nennt `{{projekt-spezifische Ergänzungen}}`.
-- **AB4.3** Das Threat-Model deckt jede Komponente aus
-  [architecture.md](architecture.md) ab (siehe
-  [threat-model.md](threat-model.md)).
+- **AB4.1** Each of the following positions exists, is current and is linked
+  from [docs/index.md](index.md):
+  - goal: [PROJECT.md](PROJECT.md)
+  - plan: [task-management.md](task-management.md)
+  - concept: [SPECS.md](SPECS.md)
+  - ADR and PDR: [adr/README.md](adr/README.md), [pdr/README.md](pdr/README.md), [PDR-001](pdr/PDR-001-integer-calculator.md)
+  - architecture including drawings: [architecture.md](architecture.md)
+  - process description: [workflow.md](workflow.md)
+  - component description: [architecture.md](architecture.md)
+  - data flow diagram: [architecture.md](architecture.md)
+  - security architecture: [security.md](security.md)
+  - threat model for all architecture components: [threat-model.md](threat-model.md)
+- **AB4.2** Each position names the project-specific additions: PDR-001 and
+  the decisions Q1–Q38 in SPECS.md.
+- **AB4.3** The threat model covers every component from
+  [architecture.md](architecture.md).
+- **Proof type:** documentation review with link check (lychee).
 
-## AB5 – Keine offenen Punkte
+## AB5 – No open points
 
-- **AB5.1** Es gibt keine offenen Befunde, Prüfpunkte oder Auflagen in
-  Reviews und im Backlog.
-- **AB5.2** Abgrenzung als Tabelle:
+- **AB5.1** There are no open findings, check points or conditions in reviews
+  and the backlog.
+- **AB5.2** Delimitation:
 
-  | Zählung | Fälle |
+  | Count | Cases |
   | --- | --- |
-  | Zählt als offen | offener Befund (`F`) aus einem Review; offene Auflage (`A`) aus einem Votum; nicht abgehakte Abnahmekriterien eines Tasks; Task `Blocked` oder mit offener Rückfrage; `TODO`/`FIXME` im produktiven Code ohne verknüpften Task; fehlgeschlagener Check (rote Tests, Lint-Fehler) |
-  | Zählt nicht als offen | nicht-blockierender Linter-Hinweis (Warnung/Stil), der dokumentiert ist; bewusst akzeptierte Ausnahme mit Begründung und Referenz; Idee/Nice-to-have ohne Befund-Status |
+  | Counts as open | open finding (`F`) from a review; open condition (`A`) from a vote; unchecked acceptance criteria of a task; task `Blocked` or with an open question; `TODO`/`FIXME` in production code without a linked task; failed check (red tests, lint error) |
+  | Does not count as open | non-blocking linter hint (warning/style) that is documented; deliberately accepted exception with reason and reference; idea/nice-to-have without finding status |
 
-- **AB5.3** Ein Punkt ist geschlossen, wenn er behoben oder ausdrücklich
-  als akzeptiert dokumentiert ist (wer, warum, Referenz). Stille
-  Ausnahmen zählen nicht.
+- **AB5.3** A point is closed when it is fixed or explicitly documented as
+  accepted (who, why, reference). Silent exceptions do not count.
+- **Proof type:** backlog query and review report.
 
-## AB6 – Council-Bewertung und Freigabe
+## AB6 – Council evaluation and approval
 
-- **AB6.1** Judge, Paladin, Skeptic und `governance` (documenter,
-  chronicler) bewerten AB4; die Freigabe wird als Votum dokumentiert.
+- **AB6.1** Judge, Paladin, Skeptic and `governance` (documenter,
+  chronicler) evaluate AB4; the approval is documented as a vote.
+- **Proof type:** gate vote in the task.
 
-## AB7 – Menschlicher Abnahmetest
+## AB7 – Human acceptance test
 
-- **AB7.1** Ein Mensch führt `{{abnahmeszenario}}` selbst durch.
-- **AB7.2** Er prüft `{{zu prüfende Vorgabe}}` in `{{werkzeug}}`
-  (Beispiel: TraceID-Vorgabe in Otel-TUI).
-- **AB7.3** Das Ergebnis (bestanden / Befunde) wird dokumentiert.
+- **AB7.1** A human performs the acceptance scenario personally: start the
+  stack with rootless Podman and Compose and calculate examples including a
+  negative result and `-7/2 = -3`.
+- **AB7.2** The human checks the TraceID and its connected spans in
+  `otel-tui`.
+- **AB7.3** The result (passed / findings) is documented.
+- **Proof type:** signed acceptance note in the milestone task.
 
-## Projektparameter
+## FR Matrix
 
-| Platzhalter | Bedeutung | Beispiel (Verteilter Taschenrechner) |
-| --- | --- | --- |
-| `{{anzahl}}` | Anzahl der Durchläufe je Funktion bzw. der Operationen | 4 |
-| `{{operationsliste}}` | Liste der fachlichen Operationen | Addition, Subtraktion, Multiplikation, Division |
-| `{{wertebereich}}` | Wertebereich der zufällig gezogenen Eingaben | ganze Zahlen 1–100 |
-| `{{einstiegspunkt}}` | Einstiegspunkt, der je Durchlauf abgerufen wird | `{{einstiegspunkt}}` (projektbezogen auszufüllen) |
-| `{{komponentenkette}}` | Kette der Komponenten je vollständigem Durchlauf | Playwright → Nginx → Browser-JS → Frontend → Backend → Micro-Services → DB/MQ |
-| `{{externe Systeme}}` | In den Durchlauf einbezogene externe Systeme | `{{externe Systeme}}` (projektbezogen auszufüllen) |
-| `{{weboberfläche}}` | Weboberfläche, deren Requests unter der TraceID laufen | WebUI |
-| `{{html-tag}}` | HTML-Tag, in den die TraceID eingebettet wird | `{{html-tag}}` (projektbezogen auszufüllen) |
-| `{{health-endpunkte}}` | Health-Endpunkte der Services | `{{health-endpunkte}}` (projektbezogen auszufüllen) |
-| `{{infrastruktur}}` | Infrastrukturkomponenten mit Performance-Metriken | Nginx, DB, MQ, OTel-Collector |
-| `{{abnahmeszenario}}` | Szenario des menschlichen Abnahmetests | `{{abnahmeszenario}}` (projektbezogen auszufüllen) |
-| `{{zu prüfende Vorgabe}}` | Vorgabe, die der Mensch im Werkzeug prüft | TraceID-Vorgabe |
-| `{{werkzeug}}` | Werkzeug für die menschliche Prüfung | Otel-TUI |
-| `{{projekt-spezifische Ergänzungen}}` | Projektspezifische Ergänzungen je Dokumentationsposition | `{{projekt-spezifische Ergänzungen}}` (projektbezogen auszufüllen) |
+Which acceptance step covers which requirement. `AB5` applies to the whole
+result and is therefore not repeated per requirement.
+
+| Acceptance | Functional requirements | Non-functional requirements | Proof type |
+|------------|-------------------------|-----------------------------|------------|
+| AB1 | FR-001–FR-016, FR-018, FR-019–FR-029, FR-031, FR-035, FR-036 | NFR-001–NFR-004, NFR-008–NFR-011 | Automated E2E + API/integration tests |
+| AB2 | FR-009, FR-011, FR-017, FR-034 | NFR-005 | Trace export and span comparison |
+| AB3 | FR-015, FR-034 | NFR-005 | Metrics, logs and `otel-tui` |
+| AB4 | FR-020, FR-036 | NFR-008 | Documentation review and link check |
+| AB5 | all | all | Backlog and review report |
+| AB6 | AB4 scope | AB4 scope | Gate vote |
+| AB7 | FR-001–FR-009, FR-013–FR-016, FR-026–FR-028, FR-030–FR-034 | NFR-001, NFR-003–NFR-007, NFR-009, NFR-010 | Human walkthrough |
+
+Every requirement `FR-001` to `FR-036` appears in at least one acceptance
+row.
