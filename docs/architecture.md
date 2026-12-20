@@ -135,6 +135,10 @@ further requests receive `503`.
 The SOAP endpoint rejects DOCTYPE declarations and external entities, which
 prevents XXE processing.
 
+Machine-readable contracts: [specs/rest.yaml](specs/rest.yaml) for the WebUI
+REST/JSON API and [specs/calculator.wsdl](specs/calculator.wsdl) for the SOAP
+1.1 interface between frontend and backend.
+
 ## 8. Deployment and operations
 
 - **Environments:** local development and a single-host demonstration

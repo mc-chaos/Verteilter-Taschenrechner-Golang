@@ -1,0 +1,252 @@
+---
+openapi: 3.1.0
+info:
+  title: Verteilter Taschenrechner WebUI API
+  version: 0.1.0
+  summary: REST/JSON API served by the WebUI frontend.
+  description: |
+    Contract for the browser-facing REST/JSON API of the distributed integer
+    calculator. The WebUI frontend serves these endpoints and forwards
+    accepted calculations to the backend over SOAP 1.1
+    (`SubmitCalculation`, see `calculator.wsdl`). Every error response uses
+    the shared error object with a human-readable `detail` and a stable
+    machine-readable `code`.
+  license:
+    name: GPL-3.0
+servers:
+  - url: http://localhost:8080
+    description: Local development and single-host deployment (loopback only).
+tags:
+  - name: calculation
+    description: Submit a calculation and read its result.
+  - name: history
+    description: Read the retained calculation history.
+  - name: health
+    description: Dependency health of the running stack.
+paths:
+  /api/calculate:
+    post:
+      tags: [calculation]
+      operationId: submitCalculation
+      summary: Submit one binary integer calculation.
+      description: |
+        Accepts one operator and two integer operands as decimal strings and
+        returns the UUID of the accepted calculation. Acceptance means the
+        calculation is persisted before it is queued.
+
+        Acceptance criteria:
+        - Valid input returns `202` with `calculation_id` as a UUID.
+        - Invalid input returns `400` with `INVALID_REQUEST`,
+          `INVALID_OPERAND` or `INVALID_OPERATOR` and creates neither a
+          database row nor a queue entry.
+        - Beyond the backpressure limit (16 concurrent and 128 waiting jobs)
+          the endpoint returns `503` with `OVERLOADED`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CalculationRequest'
+      responses:
+        '202':
+          description: Calculation accepted, persisted and queued.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalculationAccepted'
+        '400':
+          description: Invalid request, operand or operator.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Backpressure limit reached.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/results/{calculation_id}:
+    get:
+      tags: [calculation]
+      operationId: getCalculationResult
+      summary: Read the result of a calculation.
+      description: |
+        Returns the current state of an accepted calculation. The UI polls
+        this endpoint every 500 ms for at most 5 s.
+
+        Acceptance criteria:
+        - A finished calculation returns `200` with `status` `done` and a
+          `result`, or `status` `error` or `timeout` with an `error` object.
+        - An unknown ID returns `404` with `NOT_FOUND`.
+        - No result within the waiting window returns `504` with `TIMEOUT`.
+      parameters:
+        - name: calculation_id
+          in: path
+          required: true
+          description: UUID of the accepted calculation.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Result available (done, error or timeout state).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalculationResult'
+        '404':
+          description: Unknown calculation ID.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '504':
+          description: No result within the waiting window.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/history:
+    get:
+      tags: [history]
+      operationId: getHistory
+      summary: List the visible calculation history.
+      description: |
+        Returns the newest entries first, at most 10 per owner.
+
+        Acceptance criteria:
+        - Entries are ordered newest first.
+        - At most 10 entries are returned for the caller's owner.
+        - The list survives a restart of the stack.
+      responses:
+        '200':
+          description: History entries, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 10
+                items:
+                  $ref: '#/components/schemas/HistoryEntry'
+  /api/health:
+    get:
+      tags: [health]
+      operationId: getHealth
+      summary: Report dependency availability.
+      description: |
+        Reports the availability of frontend, backend, PostgreSQL and Redis.
+
+        Acceptance criteria:
+        - All dependencies available returns `200`.
+        - Any unavailable dependency returns `503` with a non-healthy state.
+      responses:
+        '200':
+          description: All dependencies healthy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: At least one dependency unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+components:
+  schemas:
+    Error:
+      type: object
+      description: Shared error object used by every error response.
+      required: [detail, code]
+      properties:
+        detail:
+          type: string
+          description: Human-readable message.
+        code:
+          type: string
+          description: Stable machine-readable code.
+      additionalProperties: false
+    CalculationRequest:
+      type: object
+      required: [operator, left, right]
+      properties:
+        operator:
+          type: string
+          enum: ['+', '-', '*', '/']
+        left:
+          type: string
+          description: >-
+            Decimal integer string, at most 100 digits excluding sign.
+          examples: ['42']
+        right:
+          type: string
+          description: >-
+            Decimal integer string, at most 100 digits excluding sign; never
+            zero.
+          examples: ['-7']
+      additionalProperties: false
+    CalculationAccepted:
+      type: object
+      required: [calculation_id]
+      properties:
+        calculation_id:
+          type: string
+          format: uuid
+      additionalProperties: false
+    CalculationResult:
+      type: object
+      required: [calculation_id, status]
+      properties:
+        calculation_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [done, error, timeout]
+        result:
+          type: string
+          description: Exact integer result; present when status is `done`.
+        error:
+          $ref: '#/components/schemas/ResultError'
+      additionalProperties: false
+    ResultError:
+      type: object
+      required: [code, detail]
+      properties:
+        code:
+          type: string
+        detail:
+          type: string
+      additionalProperties: false
+    HistoryEntry:
+      type: object
+      required: [calculation_id, operator, left, right, result, created_at]
+      properties:
+        calculation_id:
+          type: string
+          format: uuid
+        operator:
+          type: string
+          enum: ['+', '-', '*', '/']
+        left:
+          type: string
+        right:
+          type: string
+        result:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+    Health:
+      type: object
+      required: [status, dependencies]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        dependencies:
+          type: object
+          additionalProperties:
+            type: string

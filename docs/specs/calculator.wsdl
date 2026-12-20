@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Interface contract for the internal SOAP 1.1 service between the WebUI
+  frontend (client) and the calculation backend (server).
+  Endpoint: POST /ws/calculator
+  Security: the XML parser must reject DOCTYPE declarations and external
+  entities (XXE), and the request body is limited to 64 KiB.
+-->
+<definitions
+    name="CalculatorService"
+    targetNamespace="urn:verteilter-taschenrechner:soap:v1"
+    xmlns="http://schemas.xmlsoap.org/wsdl/"
+    xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:tns="urn:verteilter-taschenrechner:soap:v1"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+
+  <documentation>
+    SOAP 1.1 contract of the calculator backend. The single operation
+    SubmitCalculation validates one operator and two integer operands and
+    answers with a pure acceptance confirmation, never with the arithmetic
+    result. Validation errors are returned as a SOAP Fault with faultcode
+    Client; overload (backpressure limit reached) is returned with faultcode
+    Server. Requests are sent to POST /ws/calculator with the SOAPAction
+    header urn:verteilter-taschenrechner:soap:v1#SubmitCalculation.
+  </documentation>
+
+  <types>
+    <xsd:schema
+        targetNamespace="urn:verteilter-taschenrechner:soap:v1"
+        elementFormDefault="qualified">
+
+      <xsd:element name="SubmitCalculationRequest">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="operator" type="xsd:string"/>
+            <xsd:element name="left" type="xsd:string"/>
+            <xsd:element name="right" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="SubmitCalculationResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="accepted" type="xsd:boolean"/>
+            <xsd:element name="calculationId" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+      <xsd:element name="SubmitCalculationFault">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="code" type="xsd:string"/>
+            <xsd:element name="detail" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+
+    </xsd:schema>
+  </types>
+
+  <message name="SubmitCalculationInput">
+    <part name="parameters" element="tns:SubmitCalculationRequest"/>
+  </message>
+
+  <message name="SubmitCalculationOutput">
+    <part name="parameters" element="tns:SubmitCalculationResponse"/>
+  </message>
+
+  <message name="SubmitCalculationFault">
+    <part name="fault" element="tns:SubmitCalculationFault"/>
+  </message>
+
+  <portType name="CalculatorPortType">
+    <operation name="SubmitCalculation">
+      <documentation>
+        Validates operator and operands, persists the accepted calculation and
+        queues it. Returns accepted=true with the calculationId. Invalid input
+        is a Client fault (for example INVALID_OPERAND); a reached
+        backpressure limit is a Server fault (OVERLOADED).
+      </documentation>
+      <input message="tns:SubmitCalculationInput"/>
+      <output message="tns:SubmitCalculationOutput"/>
+      <fault name="ValidationFault" message="tns:SubmitCalculationFault"/>
+      <fault name="OverloadFault" message="tns:SubmitCalculationFault"/>
+    </operation>
+  </portType>
+
+  <binding name="CalculatorBinding" type="tns:CalculatorPortType">
+    <soap:binding style="document"
+        transport="http://schemas.xmlsoap.org/soap/http"/>
+    <operation name="SubmitCalculation">
+      <soap:operation
+          soapAction="urn:verteilter-taschenrechner:soap:v1#SubmitCalculation"/>
+      <input>
+        <soap:body use="literal"/>
+      </input>
+      <output>
+        <soap:body use="literal"/>
+      </output>
+      <fault name="ValidationFault">
+        <soap:fault name="ValidationFault" use="literal"/>
+      </fault>
+      <fault name="OverloadFault">
+        <soap:fault name="OverloadFault" use="literal"/>
+      </fault>
+    </operation>
+  </binding>
+
+  <service name="CalculatorService">
+    <port name="CalculatorPort" binding="tns:CalculatorBinding">
+      <soap:address location="http://localhost:8080/ws/calculator"/>
+    </port>
+  </service>
+
+</definitions>
