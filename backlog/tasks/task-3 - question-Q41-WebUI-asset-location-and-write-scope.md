@@ -1,10 +1,11 @@
 ---
 id: TASK-3
 title: '[question] Q41 WebUI asset location and write scope'
-status: To Do
+status: Done
 assignee:
   - Mensch
 created_date: '2026-12-20 20:32'
+updated_date: '2026-12-20 21:53'
 labels: []
 dependencies: []
 type: task
@@ -19,5 +20,15 @@ Der Hook 060-role-write-scope kennt keinen Pfad für statische WebUI-Dateien (HT
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Antwort auf Q41 ist im Task vermerkt
+- [x] #1 Antwort auf Q41 ist im Task vermerkt
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-20 21:53
+---
+Answered: nginx serves the static assets; they live in webui/ and nginx mounts that directory. Write scope extended accordingly.
+---
+<!-- COMMENTS:END -->
