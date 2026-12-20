@@ -59,10 +59,19 @@ type Publisher interface {
 type Deps struct {
 	Store     Store
 	Publisher Publisher
+	// Limiter bounds concurrency and waiting requests. Nil means
+	// DefaultCapacity.
+	Limiter *Limiter
 }
 
 // New builds the HTTP handler of the SOAP backend.
 func New(deps Deps) http.Handler {
+	if deps.Limiter == nil {
+		deps.Limiter = &Limiter{
+			MaxConcurrent: DefaultCapacity.MaxConcurrent,
+			MaxWaiting:    DefaultCapacity.MaxWaiting,
+		}
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+routePath, func(w http.ResponseWriter, r *http.Request) {
 		handleSubmit(w, r, deps)
@@ -71,6 +80,16 @@ func New(deps Deps) http.Handler {
 }
 
 func handleSubmit(w http.ResponseWriter, r *http.Request, deps Deps) {
+	if err := deps.Limiter.acquire(r.Context()); err != nil {
+		if errors.Is(err, errOverloaded) {
+			writeFault(w, "Server", "OVERLOADED: too many requests")
+		} else {
+			writeFault(w, "Client", "request cancelled while waiting for capacity")
+		}
+		return
+	}
+	defer deps.Limiter.release()
+
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "text/xml" {
 		http.Error(w, "unsupported media type", http.StatusUnsupportedMediaType)
