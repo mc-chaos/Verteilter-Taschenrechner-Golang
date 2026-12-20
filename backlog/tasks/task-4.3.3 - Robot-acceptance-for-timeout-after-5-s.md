@@ -1,10 +1,11 @@
 ---
 id: TASK-4.3.3
 title: Robot acceptance for timeout after 5 s
-status: To Do
+status: In Review
 assignee:
   - prover
 created_date: '2026-12-20 23:24'
+updated_date: '2026-12-20 23:50'
 labels: []
 milestone: m-2
 dependencies:
@@ -28,3 +29,13 @@ Robot acceptance case for US-003: polling stops after 5 s and timeout is shown w
 - [ ] #1 Robot test covers timeout after 5 s with visible timeout message
 - [ ] #2 Robot test confirms result list remains visible after timeout
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-20 23:50
+---
+Degraded acceptance runs with RESULT_WAIT=0 / BACKEND_MAX_CONCURRENT=0 in progress.
+---
+<!-- COMMENTS:END -->

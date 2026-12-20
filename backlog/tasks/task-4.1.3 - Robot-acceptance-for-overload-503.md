@@ -1,10 +1,11 @@
 ---
 id: TASK-4.1.3
 title: Robot acceptance for overload 503
-status: To Do
+status: In Review
 assignee:
   - prover
 created_date: '2026-12-20 23:25'
+updated_date: '2026-12-20 23:50'
 labels: []
 milestone: m-2
 dependencies:
@@ -28,3 +29,13 @@ Robot acceptance case for US-005: overload returns 503 and UI shows retry hint. 
 - [ ] #1 Robot test covers 503 OVERLOADED response with standard error object
 - [ ] #2 Robot test confirms UI shows retry hint on overload
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-20 23:50
+---
+Degraded acceptance runs with RESULT_WAIT=0 / BACKEND_MAX_CONCURRENT=0 in progress.
+---
+<!-- COMMENTS:END -->
