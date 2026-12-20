@@ -2,6 +2,7 @@ package frontend
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -120,6 +121,80 @@ func TestStreamResultsResultMissing(t *testing.T) {
 	_, err := NewStreamResults(r, "results").Result(context.Background(), "calc-1")
 	if !errors.Is(err, api.ErrTimeout) {
 		t.Fatalf("Result() error = %v, want api.ErrTimeout", err)
+	}
+}
+
+func TestStreamResultsResultFromPayload(t *testing.T) {
+	r := &fakeStreamReader{entries: []stream.Entry{
+		{ID: "1-0", Values: map[string]string{"calculation_id": "other", "payload": `{"status":"done","result":"1"}`}},
+		{ID: "2-0", Values: map[string]string{"calculation_id": "calc-1", "payload": `{"status":"done","result":"5"}`}},
+	}}
+
+	got, err := NewStreamResults(r, "results").Result(context.Background(), "calc-1")
+	if err != nil {
+		t.Fatalf("Result() error = %v, want nil", err)
+	}
+	want := api.Result{CalculationID: "calc-1", Status: "done", Result: "5"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Result() = %+v, want %+v", got, want)
+	}
+}
+
+func TestStreamResultsResultFromPayloadError(t *testing.T) {
+	r := &fakeStreamReader{entries: []stream.Entry{
+		{ID: "1-0", Values: map[string]string{
+			"calculation_id": "calc-1",
+			"payload":        `{"status":"error","error":{"code":"DIVISION_BY_ZERO","detail":"right operand must not be zero"}}`,
+		}},
+	}}
+
+	got, err := NewStreamResults(r, "results").Result(context.Background(), "calc-1")
+	if err != nil {
+		t.Fatalf("Result() error = %v, want nil", err)
+	}
+	if got.Status != "error" {
+		t.Fatalf("Result().Status = %q, want %q", got.Status, "error")
+	}
+	raw, err := json.Marshal(got)
+	if err != nil {
+		t.Fatalf("json.Marshal(Result()) error = %v", err)
+	}
+	var body struct {
+		Error struct {
+			Code   string `json:"code"`
+			Detail string `json:"detail"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(raw, &body); err != nil {
+		t.Fatalf("json.Unmarshal(Result()) error = %v", err)
+	}
+	if body.Error.Code != "DIVISION_BY_ZERO" || body.Error.Detail != "right operand must not be zero" {
+		t.Fatalf("Result() error = %+v, want code DIVISION_BY_ZERO and detail %q", body.Error, "right operand must not be zero")
+	}
+}
+
+func TestStreamResultsResultFromPayloadMissing(t *testing.T) {
+	r := &fakeStreamReader{entries: []stream.Entry{
+		{ID: "1-0", Values: map[string]string{"calculation_id": "other", "payload": `{"status":"done","result":"1"}`}},
+	}}
+
+	_, err := NewStreamResults(r, "results").Result(context.Background(), "calc-1")
+	if !errors.Is(err, api.ErrTimeout) {
+		t.Fatalf("Result() error = %v, want api.ErrTimeout", err)
+	}
+}
+
+func TestStreamResultsResultFromPayloadInvalid(t *testing.T) {
+	r := &fakeStreamReader{entries: []stream.Entry{
+		{ID: "1-0", Values: map[string]string{"calculation_id": "calc-1", "payload": `{"status":"done"`}},
+	}}
+
+	_, err := NewStreamResults(r, "results").Result(context.Background(), "calc-1")
+	if err == nil {
+		t.Fatal("Result() error = nil, want an error for malformed payload JSON")
+	}
+	if errors.Is(err, api.ErrTimeout) {
+		t.Fatalf("Result() error = %v, want a parse error, not api.ErrTimeout", err)
 	}
 }
 
