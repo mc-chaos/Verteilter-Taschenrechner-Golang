@@ -1,0 +1,145 @@
+---
+# Rootless Podman Compose topology (ADR-006).
+# Only the WebUI is published, and only on the loopback interface.
+# Runtime values come from the local, Git-ignored environment file that
+# Compose reads from the project root; the template with placeholders is
+# config/env.example. Copy the template to the project root first.
+#
+#   podman-compose config       # validate
+#   podman-compose up -d
+name: verteilter-taschenrechner
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+services:
+  postgres:
+    <<: *hardening
+    image: postgres:16.4-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-calculations}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./services/db/init:/docker-entrypoint-initdb.d:ro,Z
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql
+    read_only: true
+    # The upstream entrypoint starts as root and drops to postgres via
+    # gosu, which needs these capabilities. Everything else is dropped.
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - calcnet
+
+  redis:
+    <<: *hardening
+    image: redis:7.2.5-alpine
+    # Streams only: no persistence, Redis is the transient queue.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    tmpfs:
+      - /tmp
+      - /data
+    read_only: true
+    healthcheck:
+      test: ["CMD", "redis-cli", "PING"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - calcnet
+
+  otel-collector:
+    <<: *hardening
+    image: otel/opentelemetry-collector-contrib:0.109.0
+    command: ["--config=/etc/otelcol-contrib/collector.yaml"]
+    volumes:
+      - ./services/otel/collector.yaml:/etc/otelcol-contrib/collector.yaml:ro,Z
+    tmpfs:
+      - /tmp
+    read_only: true
+    # OTLP 4317/4318 stay internal; nothing is published.
+    networks:
+      - calcnet
+
+  backend:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: config/backend.Containerfile
+    image: localhost/verteilter-taschenrechner-backend:0.1.0
+    environment:
+      PG_DSN: ${PG_DSN}
+      BACKEND_ADDR: ":8081"
+      REDIS_ADDR: redis:6379
+      CALCULATION_STREAM: calculations
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+    tmpfs:
+      - /tmp
+    read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      otel-collector:
+        condition: service_started
+    networks:
+      - calcnet
+
+  frontend:
+    <<: *hardening
+    build:
+      context: .
+      dockerfile: config/frontend.Containerfile
+    image: localhost/verteilter-taschenrechner-frontend:0.1.0
+    environment:
+      PG_DSN: ${PG_DSN}
+      FRONTEND_ADDR: ":8080"
+      BACKEND_URL: http://backend:8081/ws/calculator
+      REDIS_ADDR: redis:6379
+      CALCULATION_STREAM: calculations
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+    tmpfs:
+      - /tmp
+    read_only: true
+    depends_on:
+      backend:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - calcnet
+
+# webui (nginx) - placeholder until Q41 is answered (TASK-3).
+# Planned: image nginx:1.27.0-alpine, mount config/nginx.conf,
+# depends_on backend and frontend, ports "127.0.0.1:8080:8080".
+# The static asset path is still undecided (Q41).
+# Enable once the asset path is decided.
+
+networks:
+  calcnet:
+    driver: bridge
+
+volumes:
+  pgdata:
