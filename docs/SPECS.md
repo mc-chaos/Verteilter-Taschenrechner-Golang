@@ -244,6 +244,8 @@ The request body of `POST /api/calculate` contains `operand_a`, `operand_b`
 and `operator`. Operands are decimal integer strings; the operator is one of
 `+`, `-`, `*`, `/`.
 
+The machine-readable contract is [specs/rest.yaml](specs/rest.yaml).
+
 ### 7.2 Internal SOAP 1.1 interface
 
 - Transport: HTTP/1.1, SOAP 1.1 envelope.
@@ -253,6 +255,7 @@ and `operator`. Operands are decimal integer strings; the operator is one of
 - Response: acceptance confirmation with `accepted` and `calculation_id`;
   never the arithmetic result.
 - Limits: 64 KiB request body; DOCTYPE and external entities are rejected.
+- Contract document: [specs/calculator.wsdl](specs/calculator.wsdl).
 
 ### 7.3 Queue and result stream
 
