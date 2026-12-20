@@ -392,6 +392,112 @@ else
   warn "scripts/lib/project-start-checks.sh fehlt"
 fi
 
+echo "== Backlog-Status =="
+
+# Zwei reine Warnungen: sie erhoehen den Zaehler, aendern aber nie den
+# Exit-Code. Beide Pruefungen ueberspringen sich sauber, wenn die
+# Voraussetzungen (backlog/, backlog-CLI, gh) fehlen.
+stale_days="${STALE_DAYS:-7}"
+if ! [[ "$stale_days" =~ ^[0-9]+$ ]]; then
+  warn "STALE_DAYS ist keine Zahl ('$stale_days'), nutze 7"
+  stale_days=7
+fi
+
+# Datum aus der Frontmatter-Datei eines Tasks lesen (updated_date).
+task_updated_from_file() {
+  local task_id="$1" task_file=""
+  if [ -f "backlog/tasks/task-${task_id}.md" ]; then
+    task_file="backlog/tasks/task-${task_id}.md"
+  else
+    for candidate in backlog/tasks/task-"${task_id}"\ -*.md; do
+      [ -f "$candidate" ] || continue
+      task_file="$candidate"
+      break
+    done
+  fi
+  [ -n "$task_file" ] || return 1
+  sed -n "s/^updated_date: '\\([^']*\\)'.*/\\1/p" "$task_file" | head -n1
+}
+
+# Tage zwischen einem Datum und jetzt; Ausgabe leer, wenn unparsbar.
+age_days() {
+  local stamp="$1" epoch now
+  [ -n "$stamp" ] || return 1
+  epoch="$(date -d "$stamp" +%s 2>/dev/null)" || return 1
+  now="$(date +%s)"
+  echo $(((now - epoch) / 86400))
+}
+
+if [ ! -d backlog ]; then
+  na "In-Progress-Alter: backlog/ fehlt"
+elif ! command -v backlog >/dev/null 2>&1; then
+  na "In-Progress-Alter: backlog-CLI fehlt"
+else
+  found_stale=0
+  while IFS= read -r line; do
+    case "$line" in
+      *TASK-*) ;;
+      *) continue ;;
+    esac
+    task_id="$(printf '%s\n' "$line" | sed -n 's/.*TASK-\([0-9][0-9.]*\).*/\1/p')"
+    [ -n "$task_id" ] || continue
+    # Datum bevorzugt aus der CLI-Ausgabe, sonst aus der Task-Datei.
+    task_date="$(backlog task "$task_id" --plain 2>/dev/null | sed -n 's/^Updated: \([0-9-]* [0-9:]*\).*/\1/p' | head -n1)"
+    if [ -z "$task_date" ]; then
+      task_date="$(task_updated_from_file "$task_id" || true)"
+    fi
+    days="$(age_days "$task_date" || true)"
+    if [ -z "$days" ]; then
+      warn "TASK-${task_id}: Datum nicht ermittelbar"
+    elif [ "$days" -gt "$stale_days" ]; then
+      warn "TASK-${task_id} is In Progress since ${task_date} (${days} Tage)"
+      found_stale=1
+    fi
+  done < <(backlog task list --plain -s "In Progress" 2>/dev/null || true)
+  [ "$found_stale" -eq 0 ] && ok "keine zu alten In-Progress-Tasks (> ${stale_days} Tage)"
+fi
+
+if ! command -v gh >/dev/null 2>&1; then
+  na "Offene PRs: gh fehlt"
+elif [ ! -d backlog ]; then
+  na "Offene PRs: backlog/ fehlt"
+elif ! command -v backlog >/dev/null 2>&1; then
+  na "Offene PRs: backlog-CLI fehlt"
+elif ! pr_json="$(gh pr list --state open --json number,headRefName,title 2>/dev/null)"; then
+  na "Offene PRs: gh pr list nicht möglich (nicht angemeldet?)"
+else
+  pr_lines=""
+  if command -v jq >/dev/null 2>&1; then
+    pr_lines="$(printf '%s' "$pr_json" | jq -r '.[] | "\(.number)\t\(.headRefName)"' 2>/dev/null || true)"
+  elif command -v python3 >/dev/null 2>&1; then
+    pr_lines="$(printf '%s' "$pr_json" | python3 -c 'import json,sys
+for pr in json.load(sys.stdin):
+    print("%s\t%s" % (pr["number"], pr["headRefName"]))' 2>/dev/null || true)"
+  else
+    na "Offene PRs: weder jq noch python3 zum Auswerten"
+  fi
+  if [ -n "$pr_lines" ] || [ -n "$pr_json" ]; then
+    found_pr=0
+    while IFS=$'\t' read -r pr_number pr_branch; do
+      [ -n "$pr_number" ] || continue
+      task_id="$(printf '%s\n' "$pr_branch" | sed -n 's#^M[0-9][0-9.]*/task-\([0-9][0-9.]*\).*#\1#p')"
+      [ -n "$task_id" ] || continue
+      found_pr=1
+      status="$(backlog task "$task_id" --plain 2>/dev/null | sed -n 's/^Status: //p' | head -n1)"
+      case "$status" in
+        *"In Review"*) ;;
+        "")
+          warn "PR #${pr_number}: Task ${task_id} nicht gefunden"
+          ;;
+        *)
+          warn "PR #${pr_number} has task ${task_id} not In Review (Status: ${status})"
+          ;;
+      esac
+    done <<<"$pr_lines"
+    [ "$found_pr" -eq 0 ] && ok "keine offenen PRs mit Task-Branch"
+  fi
+fi
+
 echo "== Ergebnis: ${oks} ok, ${warnings} Warnungen, ${failures} Fehler, ${skipped} nicht anwendbar =="
 if [ "$failures" -ne 0 ]; then
   exit 1
