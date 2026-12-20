@@ -12,9 +12,16 @@ receivers:
 processors:
   batch: {}
 
-# Later switch to otel-tui instead of debug, for example:
-# otlphttp:
-#   endpoint: http://host.containers.internal:4318
+# otel-tui listens on 4317 (gRPC) and 4318 (HTTP). To send traces there
+# instead of (or in addition to) the debug log, enable one exporter and add
+# it to the traces pipeline below:
+# otlp/otel-tui:
+#   endpoint: otel-tui:4317            # compose profile service
+#   tls:
+#     insecure: true
+#   # endpoint: host.containers.internal:4317   # otel-tui on the host
+# otlphttp/otel-tui:
+#   endpoint: http://otel-tui:4318
 exporters:
   # Development view: traces, metrics and logs on stdout.
   debug:

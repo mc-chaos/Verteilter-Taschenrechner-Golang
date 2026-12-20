@@ -185,6 +185,23 @@ services:
     networks:
       - calcnet
 
+  # Optional trace viewer (profile, not started by default):
+  #   podman-compose --profile otel-tui run --rm otel-tui
+  # Collector export target: otel-tui:4317 (see collector.yaml).
+  otel-tui:
+    <<: *hardening
+    image: docker.io/ymtdzzz/otel-tui:v0.7.6
+    profiles: ["otel-tui"]
+    tty: true
+    stdin_open: true
+    environment:
+      HOME: /tmp
+    tmpfs:
+      - /tmp
+    read_only: true
+    networks:
+      - calcnet
+
 networks:
   calcnet:
     driver: bridge

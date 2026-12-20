@@ -21,6 +21,18 @@ var ErrNotFound = errors.New("not found")
 // ErrTimeout reports that no result arrived within the waiting window.
 var ErrTimeout = errors.New("timeout")
 
+// OverloadError reports backpressure together with the backend's detail. It
+// matches ErrOverload.
+type OverloadError struct {
+	Detail string
+}
+
+// Error implements error.
+func (e *OverloadError) Error() string { return e.Detail }
+
+// Is reports an OverloadError as ErrOverload.
+func (e *OverloadError) Is(target error) bool { return target == ErrOverload }
+
 // InvalidInputError reports that the backend rejected the calculation as
 // invalid. The API answers it with 400 and the carried detail.
 type InvalidInputError struct {
@@ -216,7 +228,12 @@ func writeDependencyError(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrTimeout):
 		writeError(w, http.StatusGatewayTimeout, "TIMEOUT", "no result within the waiting window")
 	case errors.Is(err, ErrOverload):
-		writeError(w, http.StatusServiceUnavailable, "OVERLOADED", "backpressure limit reached")
+		detail := "backpressure limit reached"
+		var overload *OverloadError
+		if errors.As(err, &overload) && overload.Detail != "" {
+			detail = overload.Detail
+		}
+		writeError(w, http.StatusServiceUnavailable, "OVERLOADED", detail)
 	default:
 		writeError(w, http.StatusServiceUnavailable, "UNAVAILABLE", "dependency unavailable")
 	}

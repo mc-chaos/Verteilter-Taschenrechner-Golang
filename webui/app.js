@@ -184,11 +184,11 @@
 
   function errorMessage(code) {
     var local = lookup(state.lang, 'errors.' + code);
-    if (typeof local === 'string') {
+    if (typeof local === 'string' && local !== '') {
       return local;
     }
     var fallback = lookup('en', 'errors.' + code);
-    return typeof fallback === 'string' ? fallback : dict('errors.UNKNOWN');
+    return typeof fallback === 'string' && fallback !== '' ? fallback : dict('errors.UNKNOWN');
   }
 
   function applyStaticTranslations() {
@@ -247,6 +247,12 @@
     return left + ' ' + (OPERATOR_GLYPHS[operator] || operator) + ' ' + right;
   }
 
+  /* Reads a translated string and never returns an empty hint. */
+  function nonEmpty(path, fallbackPath) {
+    var value = dict(path);
+    return value === '' ? dict(fallbackPath) : value;
+  }
+
   function renderResult() {
     var result = state.result;
     var value = '\u2014';
@@ -256,16 +262,16 @@
 
     if (result.kind === 'pending') {
       value = '\u2026';
-      hint = dict('result.pending');
+      hint = nonEmpty('result.pending', 'result.failed');
     } else if (result.kind === 'done') {
       value = result.value;
       hint = '';
     } else if (result.kind === 'timeout') {
-      hint = dict('result.timeout');
+      hint = nonEmpty('result.timeout', 'result.failed');
     } else if (result.kind === 'error') {
-      hint = dict('result.failed');
+      hint = nonEmpty('result.failed', 'errors.UNKNOWN');
     } else {
-      hint = dict('result.idleHint');
+      hint = nonEmpty('result.idleHint', 'result.failed');
     }
 
     ui.readoutExpression.textContent = result.expression;
@@ -301,11 +307,13 @@
       kind: 'error',
       expression: state.result.expression,
       value: '',
-      code: code,
-      detail: detail || ''
+      code: typeof code === 'string' && code !== '' ? code : 'UNKNOWN',
+      detail: typeof detail === 'string' ? detail : ''
     });
   }
 
+  /* Timeout state: the readout carries the message in EN and DE, the alert
+   * stays hidden because nothing failed in the sense of a server error. */
   function showTimeout() {
     showResult({
       kind: 'timeout',
@@ -471,10 +479,25 @@
     });
   }
 
+  /* Maps every failed HTTP response onto a visible state. No branch leaves the
+   * hint empty: 504 is the timeout state, OVERLOADED the busy hint, anything
+   * else the server's code and detail or a generic fallback. */
   function showApiError(response) {
-    var body = response.body || {};
-    var code = typeof body.code === 'string' && body.code !== '' ? body.code : 'UNKNOWN';
+    var body = response && response.body && typeof response.body === 'object' ? response.body : {};
+    var code = typeof body.code === 'string' ? body.code : '';
     var detail = typeof body.detail === 'string' ? body.detail : '';
+
+    if (response.status === 504 || code === 'TIMEOUT') {
+      showTimeout();
+      return;
+    }
+    if (code === 'OVERLOADED') {
+      showError('OVERLOADED', detail);
+      return;
+    }
+    if (code === '') {
+      code = response.status === 503 ? 'UNAVAILABLE' : 'UNKNOWN';
+    }
     showError(code, detail);
   }
 
@@ -514,10 +537,6 @@
             return undefined;
           }
           return poll();
-        }
-        if (response.status === 504) {
-          showTimeout();
-          return undefined;
         }
         showApiError(response);
         return undefined;

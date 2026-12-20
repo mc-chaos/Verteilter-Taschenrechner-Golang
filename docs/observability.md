@@ -156,3 +156,146 @@ a permanent reference to the result. The general gate evidence is in
 [Project start](project-start.md#6-task-completion-and-evidence); test
 conventions and test evidence are described in the
 [test concept](testing.md).
+
+## 11. Project application: Verteilter Taschenrechner
+
+This section applies the concept to this project. Architecture and deployment
+context: [architecture.md](architecture.md). Decisions: ADR-006 (deployment),
+ADR-008 (OpenTelemetry with `otel-tui`).
+
+### 11.1 Trace chain of a calculation
+
+The intended chain is nginx → frontend → backend → PostgreSQL/Redis. The
+following is the state that the source files prove today.
+
+| Hop | Span source | State |
+| --- | --- | --- |
+| Browser → nginx | none | nginx is a proxy only and carries no OpenTelemetry instrumentation |
+| nginx → frontend (`/api/`) | `telemetry.Middleware` in `cmd/frontend` | span per HTTP request |
+| frontend → backend (SOAP) | `telemetry.Middleware` in `cmd/backend` | span per HTTP request, not yet a child of the frontend span |
+| backend → PostgreSQL | none | the database client is not instrumented |
+| backend → Redis | none | the queue client is not instrumented |
+| frontend → Redis | none | the queue client is not instrumented |
+
+Each middleware span is a server span named `<method> <path>`, for example
+`POST /api/calculate` or `POST /ws/calculator`. It records
+`http.request.method`, `url.path` and `http.response.status_code`; a response
+status of 500 or higher sets the span status to error. The handler response,
+including error codes, is passed through unchanged.
+
+### 11.2 W3C `traceparent` propagation
+
+`telemetry.Middleware` extracts an incoming W3C trace context from the request
+headers through the global text map propagator and starts the server span as a
+child of it. Without an incoming `traceparent` header the span starts a new
+root trace. Unit tests in `internal/telemetry/middleware_test.go` prove both
+cases with `propagation.TraceContext{}` installed.
+
+Two preconditions are not yet met in the running services:
+
+- No production code calls `otel.SetTextMapPropagator`; the default global
+  propagator is a no-op, so an incoming `traceparent` is currently not read.
+- No outgoing call injects `traceparent`, so the frontend span and the backend
+  span are not connected yet.
+
+### 11.3 Log correlation with `LogAttrs`
+
+`telemetry.LogAttrs(ctx)` returns the slog attributes `trace_id` and `span_id`
+for the span in the context, and `nil` when no valid span exists. A service log
+line written with `logger.InfoContext(ctx, "…", telemetry.LogAttrs(ctx)...)`
+can therefore be matched to its trace. The helper is unit-tested, but no
+service calls it yet, so current logs carry no trace ID.
+
+### 11.4 OTLP endpoint
+
+`OTEL_EXPORTER_OTLP_ENDPOINT` is read at startup by frontend and backend and
+passed to `telemetry.Setup`:
+
+- **Empty:** no exporter is installed. Spans are still recorded in-process by
+  the SDK and are discarded at shutdown; nothing leaves the process.
+- **`host:port`:** the OTLP/HTTP exporter uses this address in plaintext, for
+  example `otel-collector:4318`.
+- **Full URL:** the URL is used as given, for example
+  `http://otel-collector:4318`.
+
+An invalid value stops startup with a configuration error instead of silently
+falling back to no export. In `podman-compose.yml` both services receive
+`http://otel-collector:4318`.
+
+### 11.5 Collector pipeline
+
+`services/otel/collector.yaml` defines:
+
+- an OTLP receiver with gRPC on 4317 and HTTP on 4318,
+- the `batch` processor,
+- the `debug` exporter with `verbosity: detailed` for the traces, metrics and
+  logs pipelines.
+
+The collector ports are not published on the host in `podman-compose.yml`.
+Start the collector with the stack (`podman-compose up -d`) or alone
+(`podman-compose up -d otel-collector`).
+
+### 11.6 Viewing traces in otel-tui
+
+`otel-tui` runs on the host and listens for OTLP on gRPC 4317 and HTTP 4318.
+Install it as described in its README and start it in a terminal:
+
+```bash
+otel-tui
+```
+
+To feed it, the collector must export OTLP to the host instead of (or in
+addition to) the debug exporter. The collector configuration contains the
+intended exporter as a comment:
+
+```yaml
+exporters:
+  otlphttp:
+    endpoint: http://host.containers.internal:4318
+```
+
+With the committed configuration only the debug exporter is active, so traces
+appear in the collector log and not yet in `otel-tui`.
+
+### 11.7 Finding a trace ID and correlating it with a calculation
+
+The debug exporter prints one block per span with a trace ID. Find the
+collector container and search its log:
+
+```bash
+podman ps --format '{{.Names}}' | grep otel
+podman logs <collector-container> 2>&1 | grep -i 'trace id'
+```
+
+To correlate a trace with one calculation, perform a single calculation, then
+filter by the request span name and its timestamp:
+
+```bash
+podman logs <collector-container> 2>&1 | grep -i -E 'trace id|POST /api/calculate'
+```
+
+All spans with the same trace ID belong to that request. The WebUI does not
+expose the trace ID in the page yet, so the timestamp and the span name are
+the current correlation handles.
+
+### 11.8 Acceptance checklist for US-010
+
+US-010 in [SPECS.md](SPECS.md) has three acceptance criteria.
+
+| Criterion | Check | State |
+| --- | --- | --- |
+| One trace with connected spans from nginx to database and queue | manual, trace inspection | open: only frontend and backend create spans; propagation is not configured; nginx, PostgreSQL and Redis are not instrumented |
+| Logs and metrics reference the trace ID | automated unit test for `LogAttrs`, manual check of service logs | partial: the helper is tested, not called in services; no metrics exist yet |
+| The trace is visible in `otel-tui` | manual, see 11.6 | open: the collector exports to the debug exporter only |
+
+Automated checks available today (run in the repository root):
+
+```bash
+go test ./internal/telemetry/...
+```
+
+They cover in-process recording with an empty endpoint, idempotent shutdown,
+the `service.name` resource attribute, rejection of an invalid endpoint,
+`traceparent` continuation and root-trace fallback, `LogAttrs`, and status
+pass-through of the middleware. End-to-end visibility in `otel-tui` remains a
+manual check.
