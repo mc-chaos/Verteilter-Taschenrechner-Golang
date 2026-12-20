@@ -51,9 +51,16 @@ type Deps struct {
 
 // Result is the current state of one calculation.
 type Result struct {
-	CalculationID string `json:"calculation_id"`
-	Status        string `json:"status"`
-	Result        string `json:"result,omitempty"`
+	CalculationID string       `json:"calculation_id"`
+	Status        string       `json:"status"`
+	Result        string       `json:"result,omitempty"`
+	Error         *ResultError `json:"error,omitempty"`
+}
+
+// ResultError describes why a calculation failed.
+type ResultError struct {
+	Code   string `json:"code"`
+	Detail string `json:"detail"`
 }
 
 // Entry is one retained calculation in the history.
