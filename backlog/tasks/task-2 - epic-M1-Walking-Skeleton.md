@@ -1,9 +1,10 @@
 ---
 id: TASK-2
 title: '[epic] M1 Walking Skeleton'
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-20 19:21'
+updated_date: '2026-12-20 20:28'
 labels: []
 milestone: m-1
 dependencies: []

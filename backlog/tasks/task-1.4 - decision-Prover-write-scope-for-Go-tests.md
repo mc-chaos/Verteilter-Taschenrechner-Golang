@@ -1,10 +1,11 @@
 ---
 id: TASK-1.4
 title: '[decision] Prover write scope for Go tests'
-status: To Do
+status: Done
 assignee:
   - Mensch
 created_date: '2026-12-20 19:46'
+updated_date: '2026-12-20 20:28'
 labels: []
 milestone: m-0
 dependencies: []
