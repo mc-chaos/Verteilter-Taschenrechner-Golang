@@ -14,6 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
+
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/api"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/soap"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/store"
@@ -54,6 +57,7 @@ func (s *SOAPSubmitter) Submit(ctx context.Context, operator, left, right string
 	}
 	req.Header.Set("Content-Type", "text/xml; charset=utf-8")
 	req.Header.Set("SOAPAction", submitSOAPAction)
+	otel.GetTextMapPropagator().Inject(ctx, propagation.HeaderCarrier(req.Header))
 
 	resp, err := s.client.Do(req)
 	if err != nil {
@@ -69,6 +73,9 @@ func (s *SOAPSubmitter) Submit(ctx context.Context, operator, left, right string
 	if fault, ferr := soap.DecodeFault(data); ferr == nil {
 		if isClientFault(fault.Code) {
 			return "", fmt.Errorf("frontend: submit: %w", &api.InvalidInputError{Detail: fault.Message})
+		}
+		if isOverloadFault(fault) {
+			return "", fmt.Errorf("frontend: submit: %w", &api.OverloadError{Detail: fault.Message})
 		}
 		return "", fmt.Errorf("frontend: submit: %w", fault)
 	}
@@ -92,6 +99,13 @@ func (s *SOAPSubmitter) Submit(ctx context.Context, operator, left, right string
 // for example "SOAP-ENV:Client".
 func isClientFault(code string) bool {
 	return strings.HasSuffix(code, "Client")
+}
+
+// isOverloadFault reports whether a SOAP fault denotes backpressure. The
+// backend sends the code "Server" and names OVERLOADED in the message; other
+// stacks may carry it in the code instead ("Server.OVERLOADED").
+func isOverloadFault(f soap.Fault) bool {
+	return strings.Contains(strings.ToUpper(f.Code+" "+f.Message), "OVERLOADED")
 }
 
 // excerpt shortens a response body for an error message.
