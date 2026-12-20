@@ -92,7 +92,7 @@ func run() error {
 	})
 
 	log.Printf("frontend listening on %s (db role source: %s, stream: %s, backend: %s)", addr, roleSource, streamName, backendURL)
-	return serve(addr, handler)
+	return serve(addr, telemetry.Middleware(handler))
 }
 
 // serve runs handler on addr until SIGINT or SIGTERM, then shuts it down.
