@@ -1,0 +1,29 @@
+---
+id: TASK-13.2
+title: Conduct human acceptance and record sign-off
+status: To Do
+assignee:
+  - Mensch
+created_date: '2026-12-20 23:42'
+labels: []
+milestone: m-11
+dependencies:
+  - TASK-13.1
+references:
+  - docs/abnahme.md
+parent_task_id: TASK-13
+type: task
+ordinal: 55000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Human walks through acceptance catalog AB1-AB7 on the running stack. Record outcome as comment/decision; blocking issues become tasks. Ref: docs/abnahme.md.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 Human reviews AB1-AB7 against running system
+- [ ] #2 Sign-off or blocking defects are recorded in backlog with task IDs
+<!-- AC:END -->
