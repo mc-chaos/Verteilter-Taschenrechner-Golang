@@ -147,6 +147,8 @@ REST/JSON API and [specs/calculator.wsdl](specs/calculator.wsdl) for the SOAP
   and only on the loopback interface. All other services communicate over
   internal container networks. Images are pinned (PostgreSQL 16, Redis 7,
   OTel Collector, Rauthy 0.38.4, nginx, Go-built service images).
+- **WebUI assets:** the static WebUI assets live under `webui/`; nginx serves
+  them as a mounted volume (decision Q41).
 - **Configuration:** environment variables and local, Git-ignored secret
   files. Documentation shows placeholders such as `<DB_PASSWORD>` and
   `<SESSION_KEY>`, never real values.

@@ -29,7 +29,7 @@ requested via a task.
 | `governance` | `docs/`, `README.md`, `CHANGELOG.md`, `SECURITY.md`, `.agents/`, `CLAUDE.md` | `chronicler`, `documenter` |
 | `smith` | `cmd/`, `internal/`, `go.mod`, `go.sum` | `smith` |
 | `prover` | `tests/`, `internal/*_test.go`, `cmd/*_test.go` | `prover` |
-| `warden` | `podman-compose.yml`, `config/`, `services/db/`, `services/otel/`, `scripts/`, `.githooks/`, `.tools/`, `opencode.jsonc`, `.megalinter.yaml`, `VERSION`, `.yamllint`, `.gitignore`, `.editorconfig`, `.dockerignore`, `.containerignore`, `.opencode/`, `.github/workflows/` | `warden` |
+| `warden` | `podman-compose.yml`, `config/`, `services/db/`, `services/otel/`, `webui/`, `scripts/`, `.githooks/`, `.tools/`, `opencode.jsonc`, `.megalinter.yaml`, `VERSION`, `.yamllint`, `.gitignore`, `.editorconfig`, `.dockerignore`, `.containerignore`, `.opencode/`, `.github/workflows/` | `warden` |
 | `backlog` | `backlog/` | `fast-generic` |
 
 The orchestrator may additionally write the bus store `.bus/**`; it remains

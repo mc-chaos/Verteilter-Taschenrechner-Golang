@@ -73,6 +73,9 @@ Examples:
   Check the assigned IDs with
   `backlog milestone list --plain` before naming a branch.
 - Worktree names follow the branch name exactly.
+- Task branches carry at most two-level task IDs (`M1/task-2.1-<topic>`);
+  three-level subtask IDs such as `task-2.1.7` are not allowed in a branch
+  name.
 - The commit type is in the commit message, not in the branch name.
 
 **Check by the hook:** `pre-push/010` checks the task pattern or the
@@ -276,6 +279,8 @@ Details: [communication.md](communication.md).
 - Project temp: `.tmp/` in the project root, gitignored.
 - Per task `.tmp/{{task-id}}/`; clean up at the end of the task.
 - Never commit `.tmp/`.
+- Lanes (subagents) put their temporary output and logs under `.tmp/` in the
+  project; nothing is written outside the project directory.
 - Do not write to `~`, `/var/tmp` or other project directories.
 - Exception: temp provided by the harness (`{{harness-temp}}`) for
   tool output.
