@@ -13,6 +13,11 @@ import (
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/api"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/soap"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/store"
@@ -323,6 +328,53 @@ func TestSOAPSubmitterServerFaultIsUnavailable(t *testing.T) {
 	}
 }
 
+// TestSOAPSubmitterOverloadedFaultMapsToServiceUnavailable proves the whole
+// chain: a SOAP server fault with code OVERLOADED becomes an api.OverloadError
+// carrying the fault message, and the REST API answers it with 503 and
+// code OVERLOADED plus that message as detail.
+func TestSOAPSubmitterOverloadedFaultMapsToServiceUnavailable(t *testing.T) {
+	const faultMessage = "backend queue is full"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fault, err := soap.EncodeFault(soap.Fault{Code: "OVERLOADED", Message: faultMessage})
+		if err != nil {
+			t.Errorf("EncodeFault: %v", err)
+			return
+		}
+		w.Header().Set("Content-Type", "text/xml; charset=utf-8")
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write(fault)
+	}))
+	defer srv.Close()
+
+	_, err := NewSOAPSubmitter(srv.URL, srv.Client()).Submit(context.Background(), "+", "2", "3")
+	if err == nil {
+		t.Fatal("Submit() error = nil, want overload fault error")
+	}
+
+	h := api.New(api.Deps{Submitter: stubSubmitter{err: err}})
+	req := httptest.NewRequest(http.MethodPost, "/api/calculate",
+		strings.NewReader(`{"operator":"+","left":"2","right":"3"}`))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want %d; body: %s", rec.Code, http.StatusServiceUnavailable, rec.Body.String())
+	}
+	var body struct {
+		Code   string `json:"code"`
+		Detail string `json:"detail"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode error body %q: %v", rec.Body.String(), err)
+	}
+	if body.Code != "OVERLOADED" {
+		t.Errorf("code = %q, want %q", body.Code, "OVERLOADED")
+	}
+	if body.Detail != faultMessage {
+		t.Errorf("detail = %q, want %q", body.Detail, faultMessage)
+	}
+}
+
 // stubSubmitter is a hand-written api.Submitter returning a fixed error.
 type stubSubmitter struct{ err error }
 
@@ -359,6 +411,54 @@ type fakePinger struct {
 
 func (f fakePinger) PingContext(ctx context.Context) error {
 	return f.err
+}
+
+// TestSOAPSubmitterInjectsTraceparent proves that Submit propagates the span
+// in the context: the outgoing HTTP request carries a traceparent header whose
+// trace id and span id are exactly those of the current span.
+func TestSOAPSubmitterInjectsTraceparent(t *testing.T) {
+	prev := otel.GetTextMapPropagator()
+	otel.SetTextMapPropagator(propagation.TraceContext{})
+	t.Cleanup(func() { otel.SetTextMapPropagator(prev) })
+
+	var gotTraceparent string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotTraceparent = r.Header.Get("traceparent")
+		resp, err := soap.EncodeSubmitResponse(soap.SubmitResponse{Accepted: true, CalculationID: "calc-1"})
+		if err != nil {
+			t.Errorf("EncodeSubmitResponse: %v", err)
+			return
+		}
+		w.Header().Set("Content-Type", "text/xml; charset=utf-8")
+		_, _ = w.Write(resp)
+	}))
+	defer srv.Close()
+
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(tracetest.NewSpanRecorder()))
+	defer func() { _ = tp.Shutdown(context.Background()) }()
+
+	ctx, span := tp.Tracer("frontend-test").Start(context.Background(), "submit")
+	defer span.End()
+	wantTraceID := span.SpanContext().TraceID().String()
+	wantSpanID := span.SpanContext().SpanID().String()
+
+	if _, err := NewSOAPSubmitter(srv.URL, srv.Client()).Submit(ctx, "+", "2", "3"); err != nil {
+		t.Fatalf("Submit() error = %v, want nil", err)
+	}
+
+	if gotTraceparent == "" {
+		t.Fatal("HTTP request carried no traceparent header")
+	}
+	parts := strings.Split(gotTraceparent, "-")
+	if len(parts) != 4 {
+		t.Fatalf("traceparent = %q, want the 4-field W3C format", gotTraceparent)
+	}
+	if parts[1] != wantTraceID {
+		t.Errorf("traceparent trace id = %q, want %q", parts[1], wantTraceID)
+	}
+	if parts[2] != wantSpanID {
+		t.Errorf("traceparent span id = %q, want %q", parts[2], wantSpanID)
+	}
 }
 
 func contains(s, sub string) bool {

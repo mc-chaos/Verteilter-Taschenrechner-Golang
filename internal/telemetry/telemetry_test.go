@@ -9,7 +9,9 @@ import (
 	"testing"
 
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/trace"
 
 	telemetry "github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/telemetry"
 )
@@ -117,6 +119,41 @@ func TestSetupAddsServiceNameToResource(t *testing.T) {
 	}
 	if got != serviceName {
 		t.Fatalf("resource service.name = %q, want %q", got, serviceName)
+	}
+}
+
+// TestSetupInstallsTraceContextPropagator proves that Setup installs a global
+// propagator that understands W3C traceparent, so an incoming request context
+// can be extracted and carries the sender's trace id.
+func TestSetupInstallsTraceContextPropagator(t *testing.T) {
+	restoreGlobalProvider(t)
+	prev := otel.GetTextMapPropagator()
+	t.Cleanup(func() { otel.SetTextMapPropagator(prev) })
+	// Start from a fresh process: no propagator installed yet. Only Setup may
+	// install one; the package default would otherwise mask a missing call.
+	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator())
+
+	shutdown, err := telemetry.Setup(context.Background(), "calc-api", "")
+	if err != nil {
+		t.Fatalf("Setup with empty endpoint: unexpected error: %v", err)
+	}
+	if shutdown == nil {
+		t.Fatal("Setup with empty endpoint returned a nil shutdown function")
+	}
+	t.Cleanup(func() { _ = shutdown(context.Background()) })
+
+	const wantTraceID = "4bf92f3577b34da6a3ce929d0e0e4736"
+	carrier := propagation.MapCarrier{
+		"traceparent": "00-" + wantTraceID + "-00f067aa0ba902b7-01",
+	}
+	ctx := otel.GetTextMapPropagator().Extract(context.Background(), carrier)
+
+	sc := trace.SpanContextFromContext(ctx)
+	if !sc.IsValid() {
+		t.Fatal("global propagator did not extract a valid span context from traceparent")
+	}
+	if got := sc.TraceID().String(); got != wantTraceID {
+		t.Fatalf("extracted trace id = %q, want %q", got, wantTraceID)
 	}
 }
 
