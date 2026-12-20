@@ -131,11 +131,44 @@ services:
     networks:
       - calcnet
 
-# webui (nginx) - placeholder until Q41 is answered (TASK-3).
-# Planned: image docker.io/library/nginx:1.27.0-alpine, mount config/nginx.conf,
-# depends_on backend and frontend, ports "127.0.0.1:8080:8080".
-# The static asset path is still undecided (Q41).
-# Enable once the asset path is decided.
+  webui:
+    <<: *hardening
+    image: docker.io/library/nginx:1.27.0-alpine
+    # Q41: nginx serves the static assets from webui/ (read-only) and proxies
+    # /api/ to frontend and /ws/ to backend (see config/nginx.conf).
+    volumes:
+      - ./webui:/usr/share/nginx/html:ro
+      - ./config/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    # Loopback only: the WebUI is the sole published service (ADR-006).
+    ports:
+      - "127.0.0.1:8080:80"
+    # read_only root filesystem: nginx writes pid and caches below these.
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /var/run
+    read_only: true
+    # The master process binds port 80 and hands work to the nginx user.
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - NET_BIND_SERVICE
+      - SETGID
+      - SETUID
+    depends_on:
+      frontend:
+        condition: service_started
+      backend:
+        condition: service_started
+    healthcheck:
+      # wget ships with the alpine base image (busybox).
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    networks:
+      - calcnet
 
 networks:
   calcnet:
