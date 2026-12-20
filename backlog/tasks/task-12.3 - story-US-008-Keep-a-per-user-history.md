@@ -1,0 +1,30 @@
+---
+id: TASK-12.3
+title: '[story] US-008 Keep a per-user history'
+status: To Do
+assignee:
+  - fast-generic
+created_date: '2026-12-20 23:41'
+labels: []
+milestone: m-10
+dependencies: []
+references:
+  - US-008
+  - docs/SPECS.md#6-user-stories
+parent_task_id: TASK-12
+type: task
+ordinal: 46000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+As a signed-in user I see only my own calculations for privacy between users. Ref: docs/SPECS.md US-008 FR-014/025/026/029.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 Each row carries owner_sub and owner_name
+- [ ] #2 A user sees only their own history
+- [ ] #3 Retention applies per owner
+<!-- AC:END -->

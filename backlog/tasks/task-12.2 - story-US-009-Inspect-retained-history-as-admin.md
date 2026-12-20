@@ -1,0 +1,30 @@
+---
+id: TASK-12.2
+title: '[story] US-009 Inspect retained history as admin'
+status: To Do
+assignee:
+  - fast-generic
+created_date: '2026-12-20 23:41'
+labels: []
+milestone: m-10
+dependencies: []
+references:
+  - US-009
+  - docs/SPECS.md#6-user-stories
+parent_task_id: TASK-12
+type: task
+ordinal: 45000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+As an administrator I can see the newest entries of all users to operate and support the system. Ref: docs/SPECS.md US-009 FR-027.
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 The view is the union of the newest 10 rows per user
+- [ ] #2 At most 30 rows are shown
+- [ ] #3 Non-admins receive 403
+<!-- AC:END -->
