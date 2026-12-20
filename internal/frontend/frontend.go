@@ -65,6 +65,9 @@ func (s *SOAPSubmitter) Submit(ctx context.Context, operator, left, right string
 	}
 
 	if fault, ferr := soap.DecodeFault(data); ferr == nil {
+		if isClientFault(fault.Code) {
+			return "", fmt.Errorf("frontend: submit: %w", &api.InvalidInputError{Detail: fault.Message})
+		}
 		return "", fmt.Errorf("frontend: submit: %w", fault)
 	}
 
@@ -80,6 +83,13 @@ func (s *SOAPSubmitter) Submit(ctx context.Context, operator, left, right string
 		return "", fmt.Errorf("frontend: submit: calculation not accepted")
 	}
 	return answer.CalculationID, nil
+}
+
+// isClientFault reports whether a SOAP 1.1 fault code denotes a client
+// (validation) error. The backend sends "Client"; other stacks prefix it,
+// for example "SOAP-ENV:Client".
+func isClientFault(code string) bool {
+	return strings.HasSuffix(code, "Client")
 }
 
 // excerpt shortens a response body for an error message.
