@@ -279,8 +279,10 @@ Der Orchestrator liest davon nichts. Er fragt den Status ab und routet.
 ## Rules for This Agent
 
 - Verbindliche Grundprinzipien: [docs/principles.md](docs/principles.md).
-- **Ablage von Quellcode:** Source-Code wird grundsätzlich unter `src/**`
-  angeordnet, soweit dieses möglich ist.
+- **Ablage von Quellcode:** Es gilt das idiomatische Layout der
+  Programmiersprache. In Go: `go.mod` in der Wurzel, `cmd/<binary>/`,
+  `internal/...`; ein `src/`-Verzeichnis gibt es nicht. Go-Tests liegen als
+  `*_test.go` neben dem Code, Robot-Abnahmetests unter `tests/acceptance/`.
 - Nach jedem Feature `CHANGELOG.md` aktualisieren (Keep a Changelog).
 - Bei inhaltlichem Problem (z. B. falsches Schema, veraltetes Format): **sofort
   und vor dem PR** melden — nie erst nach dem Merge.
