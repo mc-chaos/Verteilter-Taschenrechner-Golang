@@ -1,0 +1,4 @@
+Checked: 2026-12-20 by orchestrator (session Verteilter-Taschenrechner-Golang)
+Decision: gopls is installed project-locally under .tools/bin (via GOBIN); no global installation.
+Evidence: Project-local tooling follows the repository rule that forbids global installs.
+Source: docs/lsp.md, AGENTS.md

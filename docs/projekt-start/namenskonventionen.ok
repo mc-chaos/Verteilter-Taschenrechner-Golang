@@ -1,0 +1,4 @@
+Checked: 2026-12-20 by orchestrator (session Verteilter-Taschenrechner-Golang)
+Decision: English for code, commits and documents; German only in chat with the human; Conventional Commits; branch pattern ^M[0-9]+(\.[0-9]+)?/task-[0-9]+(\.[0-9]+)?(-[a-z0-9-]+)?$.
+Evidence: The branch pattern matches the pre-push hook; commit trailers follow the role convention.
+Source: AGENTS.md, docs/workflow.md

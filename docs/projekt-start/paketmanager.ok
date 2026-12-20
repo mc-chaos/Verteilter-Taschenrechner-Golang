@@ -1,0 +1,4 @@
+Checked: 2026-12-20 by orchestrator (session Verteilter-Taschenrechner-Golang)
+Decision: Go modules for the project; dnf only for the toolchain; container images pinned by tag/digest.
+Evidence: go.mod/go.sum are the dependency source of truth; no vendoring tool chosen.
+Source: docs/SPECS.md (to be written), AGENTS.md

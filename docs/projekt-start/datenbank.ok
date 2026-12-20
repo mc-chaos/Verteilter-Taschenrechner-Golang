@@ -1,0 +1,4 @@
+Checked: 2026-12-20 by orchestrator (session Verteilter-Taschenrechner-Golang)
+Decision: PostgreSQL 16 in a container; the backend writes, the frontend reads read-only; migrations only from the backend.
+Evidence: Read-only access for the frontend is enforced by database roles; schema changes are backend-owned.
+Source: docs/SPECS.md (to be written), AGENTS.md

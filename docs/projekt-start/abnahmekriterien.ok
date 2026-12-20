@@ -1,0 +1,4 @@
+Checked: 2026-12-20 by orchestrator (session Verteilter-Taschenrechner-Golang)
+Decision: Acceptance catalogue in SPECS; Robot E2E test per functional requirement; human acceptance in M11.
+Evidence: Every functional requirement maps to at least one automated acceptance test plus a human sign-off.
+Source: docs/SPECS.md (to be written), docs/testing.md
