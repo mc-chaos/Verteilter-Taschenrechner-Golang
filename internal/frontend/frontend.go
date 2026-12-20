@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
+	"time"
 
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/api"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/soap"
@@ -118,19 +120,59 @@ func NewStreamResults(r StreamReader, streamName string) *StreamResults {
 	return &StreamResults{reader: r, streamName: streamName}
 }
 
-// Result returns the entry of id, or api.ErrTimeout if it is not present.
+// resultPollInterval is the pause between two reads while waiting for a
+// result entry.
+const resultPollInterval = 100 * time.Millisecond
+
+// resultWaitWindow is the default waiting window for a result entry.
+const resultWaitWindow = 5 * time.Second
+
+// resultWait reads the waiting window from RESULT_WAIT, falling back to
+// resultWaitWindow when it is unset or not a valid positive duration.
+func resultWait() time.Duration {
+	raw := os.Getenv("RESULT_WAIT")
+	if raw == "" {
+		return resultWaitWindow
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		return resultWaitWindow
+	}
+	return d
+}
+
+// Result returns the entry of id, or api.ErrTimeout if it does not appear
+// within the waiting window (RESULT_WAIT). It keeps reading the stream in
+// short intervals. A read error ends the wait immediately.
 func (s *StreamResults) Result(ctx context.Context, id string) (api.Result, error) {
-	entries, err := s.reader.Read(ctx, s.streamName, "0", resultsReadCount)
-	if err != nil {
-		return api.Result{}, fmt.Errorf("frontend: read results: %w", err)
-	}
-	for _, e := range entries {
-		if e.Values["calculation_id"] != id {
-			continue
+	deadline := time.Now().Add(resultWait())
+	for {
+		entries, err := s.reader.Read(ctx, s.streamName, "0", resultsReadCount)
+		if err != nil {
+			return api.Result{}, fmt.Errorf("frontend: read results: %w", err)
 		}
-		return resultFromEntry(id, e)
+		for _, e := range entries {
+			if e.Values["calculation_id"] != id {
+				continue
+			}
+			return resultFromEntry(id, e)
+		}
+
+		remaining := time.Until(deadline)
+		if remaining <= 0 {
+			return api.Result{}, api.ErrTimeout
+		}
+		if remaining > resultPollInterval {
+			remaining = resultPollInterval
+		}
+		timer := time.NewTimer(remaining)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return api.Result{}, ctx.Err()
+		case <-timer.C:
+		}
 	}
-	return api.Result{}, api.ErrTimeout
 }
 
 // resultPayload is the JSON document the backend publishes in the payload
