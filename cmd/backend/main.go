@@ -79,6 +79,7 @@ func run() error {
 		Publisher: streamPublisher{client: streamClient, stream: streamName},
 	})
 
+	log.Printf("backend listening on %s (db: %t, redis: %s, stream: %s)", addr, dsn != "", redisAddr, streamName)
 	return serve(addr, handler)
 }
 

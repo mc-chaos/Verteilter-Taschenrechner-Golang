@@ -53,7 +53,9 @@ func run() error {
 	}
 
 	dsn := os.Getenv("PG_DSN_READONLY")
+	roleSource := "readonly"
 	if dsn == "" {
+		roleSource = "fallback"
 		dsn = os.Getenv("PG_DSN")
 		if dsn != "" {
 			log.Printf("frontend: PG_DSN_READONLY is empty, falling back to PG_DSN")
@@ -89,6 +91,7 @@ func run() error {
 		Health:    frontend.NewHealth(db, redisAddr),
 	})
 
+	log.Printf("frontend listening on %s (db role source: %s, stream: %s, backend: %s)", addr, roleSource, streamName, backendURL)
 	return serve(addr, handler)
 }
 
