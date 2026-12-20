@@ -21,6 +21,15 @@ var ErrNotFound = errors.New("not found")
 // ErrTimeout reports that no result arrived within the waiting window.
 var ErrTimeout = errors.New("timeout")
 
+// InvalidInputError reports that the backend rejected the calculation as
+// invalid. The API answers it with 400 and the carried detail.
+type InvalidInputError struct {
+	Detail string
+}
+
+// Error implements error.
+func (e *InvalidInputError) Error() string { return e.Detail }
+
 // Submitter accepts one calculation and returns its ID.
 type Submitter interface {
 	Submit(ctx context.Context, operator, left, right string) (string, error)
@@ -198,7 +207,10 @@ type errorResponse struct {
 }
 
 func writeDependencyError(w http.ResponseWriter, err error) {
+	var invalid *InvalidInputError
 	switch {
+	case errors.As(err, &invalid):
+		writeError(w, http.StatusBadRequest, "INVALID_OPERAND", invalid.Detail)
 	case errors.Is(err, ErrNotFound):
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "calculation not found")
 	case errors.Is(err, ErrTimeout):
