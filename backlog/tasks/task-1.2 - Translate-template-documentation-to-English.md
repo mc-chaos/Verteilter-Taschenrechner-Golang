@@ -1,9 +1,10 @@
 ---
 id: TASK-1.2
 title: Translate template documentation to English
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-20 19:21'
+updated_date: '2026-12-20 20:28'
 labels: []
 milestone: m-0
 dependencies: []

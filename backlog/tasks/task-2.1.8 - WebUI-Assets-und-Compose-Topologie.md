@@ -1,0 +1,25 @@
+---
+id: TASK-2.1.8
+title: WebUI-Assets und Compose-Topologie
+status: To Do
+assignee: []
+created_date: '2026-12-20 20:28'
+labels: []
+dependencies: []
+parent_task_id: TASK-2.1
+type: feature
+ordinal: 16000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+WebUI assets and Docker Compose topology (nginx — PostgreSQL — Redis — OTel-Collector).
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 WebUI serves addition form
+- [ ] #2 Compose brings up nginx PostgreSQL Redis and OTel-Collector
+- [ ] #3 Services are wired via configured endpoints
+<!-- AC:END -->

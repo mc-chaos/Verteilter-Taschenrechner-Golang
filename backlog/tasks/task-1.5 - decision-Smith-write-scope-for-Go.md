@@ -1,10 +1,11 @@
 ---
 id: TASK-1.5
 title: '[decision] Smith write scope for Go'
-status: To Do
+status: Done
 assignee:
   - Mensch
 created_date: '2026-12-20 19:49'
+updated_date: '2026-12-20 20:28'
 labels: []
 milestone: m-0
 dependencies: []
