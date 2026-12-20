@@ -97,6 +97,9 @@ services:
       BACKEND_ADDR: ":8081"
       REDIS_ADDR: redis:6379
       CALCULATION_STREAM: calculations
+      # Backpressure limits; degraded tests set these to 0.
+      BACKEND_MAX_CONCURRENT: ${BACKEND_MAX_CONCURRENT:-16}
+      BACKEND_MAX_WAITING: ${BACKEND_MAX_WAITING:-128}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     tmpfs:
       - /tmp
@@ -125,6 +128,8 @@ services:
       BACKEND_URL: http://backend:8081/ws/calculator
       REDIS_ADDR: redis:6379
       CALCULATION_STREAM: calculations
+      # Result poll timeout; degraded tests set this to 0.
+      RESULT_WAIT: ${RESULT_WAIT:-5s}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     tmpfs:
       - /tmp
