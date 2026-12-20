@@ -193,6 +193,23 @@ Each boundary and its threats are documented in
 - **Configuration:** No secrets in the repository; pinned dependencies;
   configuration is documented per service.
 
+### Error mapping between SOAP and REST
+
+The frontend translates backend answers into the REST error model
+([SPECS.md](SPECS.md) §7.5):
+
+| Backend answer | REST response |
+|----------------|---------------|
+| SOAP fault with a client fault code (`…Client`) | `400` `INVALID_OPERAND`, the fault message as `detail` |
+| SOAP fault with a server fault code | `503` `UNAVAILABLE` |
+| Connection error or undecodable answer | `503` `UNAVAILABLE` |
+
+### Database driver
+
+Both services connect with `pgx/v5` through its `database/sql` adapter
+(`github.com/jackc/pgx/v5/stdlib`, driver name `pgx`), so the `store` package
+depends only on the standard `database/sql` interfaces.
+
 ## 10. Architecture decisions
 
 Architecture decisions are recorded as ADRs:

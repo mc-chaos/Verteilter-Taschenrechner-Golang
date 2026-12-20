@@ -52,6 +52,13 @@ across a real service boundary.
   read-only-role demonstration; the frontend's read path is a deliberate part
   of the architecture.
 
+## Implementation note
+
+The stack uses `pgx/v5` (v5.13.0) through its `database/sql` adapter
+(`github.com/jackc/pgx/v5/stdlib`, driver name `pgx`). This keeps the `store`
+package on the standard `database/sql` interfaces while relying on a
+maintained PostgreSQL driver. It does not change the decision above.
+
 ## References
 
 - [SPECS.md](../SPECS.md) — FR-024 to FR-031, NFR-010
