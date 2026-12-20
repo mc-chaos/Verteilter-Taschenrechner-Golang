@@ -1,0 +1,220 @@
+package frontend
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/api"
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/soap"
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/store"
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/stream"
+)
+
+const submitAction = "urn:verteilter-taschenrechner:soap:v1#SubmitCalculation"
+
+func TestSOAPSubmitterSubmit(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			t.Errorf("method = %s, want POST", r.Method)
+		}
+		if got := r.Header.Get("SOAPAction"); got != submitAction {
+			t.Errorf("SOAPAction = %q, want %q", got, submitAction)
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read request body: %v", err)
+			return
+		}
+		req, err := soap.DecodeSubmitRequest(body)
+		if err != nil {
+			t.Errorf("DecodeSubmitRequest: %v", err)
+			return
+		}
+		if req.Operator != "+" || req.Left != "2" || req.Right != "3" {
+			t.Errorf("request = %+v, want operator + left 2 right 3", req)
+		}
+		resp, err := soap.EncodeSubmitResponse(soap.SubmitResponse{Accepted: true, CalculationID: "calc-1"})
+		if err != nil {
+			t.Errorf("EncodeSubmitResponse: %v", err)
+			return
+		}
+		w.Header().Set("Content-Type", "text/xml; charset=utf-8")
+		_, _ = w.Write(resp)
+	}))
+	defer srv.Close()
+
+	id, err := NewSOAPSubmitter(srv.URL, srv.Client()).Submit(context.Background(), "+", "2", "3")
+	if err != nil {
+		t.Fatalf("Submit() error = %v, want nil", err)
+	}
+	if id != "calc-1" {
+		t.Fatalf("Submit() id = %q, want %q", id, "calc-1")
+	}
+}
+
+func TestSOAPSubmitterSubmitFault(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fault, err := soap.EncodeFault(soap.Fault{Code: "Client", Message: "INVALID_OPERAND: operand must not be empty"})
+		if err != nil {
+			t.Errorf("EncodeFault: %v", err)
+			return
+		}
+		w.Header().Set("Content-Type", "text/xml; charset=utf-8")
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write(fault)
+	}))
+	defer srv.Close()
+
+	_, err := NewSOAPSubmitter(srv.URL, srv.Client()).Submit(context.Background(), "+", "", "3")
+	if err == nil {
+		t.Fatal("Submit() error = nil, want fault error")
+	}
+	if got := err.Error(); !contains(got, "INVALID_OPERAND") || !contains(got, "operand must not be empty") {
+		t.Fatalf("Submit() error = %q, want it to carry the fault text", got)
+	}
+}
+
+func TestSOAPSubmitterSubmitHTTPError(t *testing.T) {
+	for _, status := range []int{http.StatusUnsupportedMediaType, http.StatusInternalServerError} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				http.Error(w, "boom", status)
+			}))
+			defer srv.Close()
+
+			if _, err := NewSOAPSubmitter(srv.URL, srv.Client()).Submit(context.Background(), "+", "2", "3"); err == nil {
+				t.Fatalf("Submit() error = nil, want error for HTTP %d", status)
+			}
+		})
+	}
+}
+
+func TestStreamResultsResult(t *testing.T) {
+	r := &fakeStreamReader{entries: []stream.Entry{
+		{ID: "1-0", Values: map[string]string{"calculation_id": "other", "status": "done", "result": "1"}},
+		{ID: "2-0", Values: map[string]string{"calculation_id": "calc-1", "status": "done", "result": "42"}},
+	}}
+
+	got, err := NewStreamResults(r, "results").Result(context.Background(), "calc-1")
+	if err != nil {
+		t.Fatalf("Result() error = %v, want nil", err)
+	}
+	want := api.Result{CalculationID: "calc-1", Status: "done", Result: "42"}
+	if got != want {
+		t.Fatalf("Result() = %+v, want %+v", got, want)
+	}
+}
+
+func TestStreamResultsResultMissing(t *testing.T) {
+	r := &fakeStreamReader{entries: []stream.Entry{
+		{ID: "1-0", Values: map[string]string{"calculation_id": "other", "status": "done", "result": "1"}},
+	}}
+
+	_, err := NewStreamResults(r, "results").Result(context.Background(), "calc-1")
+	if !errors.Is(err, api.ErrTimeout) {
+		t.Fatalf("Result() error = %v, want api.ErrTimeout", err)
+	}
+}
+
+func TestStreamResultsResultStreamError(t *testing.T) {
+	wantErr := errors.New("redis down")
+	r := &fakeStreamReader{err: wantErr}
+
+	_, err := NewStreamResults(r, "results").Result(context.Background(), "calc-1")
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("Result() error = %v, want %v", err, wantErr)
+	}
+}
+
+func TestHistory(t *testing.T) {
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	src := &fakeHistorySource{calcs: []store.Calculation{
+		{ID: "c-2", Operator: "-", Left: "5", Right: "3", Result: "2", Status: "done", CreatedAt: now},
+		{ID: "c-1", Operator: "+", Left: "1", Right: "2", Result: "3", Status: "done", CreatedAt: now.Add(-time.Minute)},
+	}}
+
+	got, err := NewHistory(src).History(context.Background(), 5)
+	if err != nil {
+		t.Fatalf("History() error = %v, want nil", err)
+	}
+	if src.gotLimit != 5 {
+		t.Fatalf("source limit = %d, want 5", src.gotLimit)
+	}
+	want := []api.Entry{
+		{CalculationID: "c-2", Operator: "-", Left: "5", Right: "3", Result: "2", CreatedAt: now},
+		{CalculationID: "c-1", Operator: "+", Left: "1", Right: "2", Result: "3", CreatedAt: now.Add(-time.Minute)},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("History() = %+v, want %+v", got, want)
+	}
+}
+
+func TestHistoryError(t *testing.T) {
+	wantErr := errors.New("db down")
+	src := &fakeHistorySource{err: wantErr}
+
+	_, err := NewHistory(src).History(context.Background(), 10)
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("History() error = %v, want %v", err, wantErr)
+	}
+}
+
+func TestHealthHealthy(t *testing.T) {
+	if err := NewHealth(fakePinger{}, "localhost:6379").Healthy(context.Background()); err != nil {
+		t.Fatalf("Healthy() error = %v, want nil", err)
+	}
+}
+
+func TestHealthUnhealthy(t *testing.T) {
+	wantErr := errors.New("db down")
+	if err := NewHealth(fakePinger{err: wantErr}, "localhost:6379").Healthy(context.Background()); !errors.Is(err, wantErr) {
+		t.Fatalf("Healthy() error = %v, want %v", err, wantErr)
+	}
+}
+
+// fakeStreamReader is a hand-written StreamReader.
+type fakeStreamReader struct {
+	entries []stream.Entry
+	err     error
+}
+
+func (f *fakeStreamReader) Read(ctx context.Context, streamName, lastID string, count int) ([]stream.Entry, error) {
+	return f.entries, f.err
+}
+
+// fakeHistorySource is a hand-written HistorySource.
+type fakeHistorySource struct {
+	calcs    []store.Calculation
+	err      error
+	gotLimit int
+}
+
+func (f *fakeHistorySource) History(ctx context.Context, limit int) ([]store.Calculation, error) {
+	f.gotLimit = limit
+	return f.calcs, f.err
+}
+
+// fakePinger is a hand-written Pinger.
+type fakePinger struct {
+	err error
+}
+
+func (f fakePinger) PingContext(ctx context.Context) error {
+	return f.err
+}
+
+func contains(s, sub string) bool {
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if s[i:i+len(sub)] == sub {
+			return true
+		}
+	}
+	return false
+}
