@@ -1,117 +1,120 @@
-# Werkzeuge und Bezugsquellen
+# Tools and sources
 
 [README](../README.md) → [docs/index.md](index.md) → **tools.md**
 
-## 1. Zweck und Geltungsbereich
+## 1. Purpose and scope
 
-Diese Datei führt die Bezugsquellen und die Binary-Werkzeuge des Projekts. Sie
-ist die Pflegestelle für alles, was das Projekt von außen bezieht oder als
-Binary bereitstellt: Agent Skills, Language Server, Container-Images und
-Werkzeuge, die die Hooks aufrufen.
+This file lists the sources and binary tools of the project. It is the
+maintenance point for everything the project obtains from outside or provides
+as a binary: agent skills, language servers, container images and tools invoked
+by the hooks.
 
-**Bewusst ohne Versionsnummern.** Hier steht, woher etwas kommt und wie es
-projektlokal beschafft wird — nicht, in welcher Version. Versionsangaben in
-einer Dokumentation veralten schneller, als sie gepflegt werden, und führen
-dazu, dass veraltete Versionen installiert werden. Wo eine Version festgehalten
-werden muss, gehört sie in die Abhängigkeitsdatei des Projekts
-(`package.json`, `pyproject.toml`) oder in `skills-lock.json`, das Commits
-pinnt. Die Hooks pinnen ihre Container-Images im Code; auch diese Datei nennt
-nur die Quelle.
+**Deliberately without version numbers.** It states where something comes from
+and how it is obtained project-locally — not which version. Version information
+in documentation becomes outdated faster than it can be maintained and leads to
+outdated versions being installed. Where a version must be recorded, it belongs
+in the project's dependency file (`package.json`, `pyproject.toml`) or in
+`skills-lock.json`, which pins commits. The hooks pin their container images in
+code; this file also names only the source. The project version is kept in
+`VERSION`.
 
-## 2. Bezugsquellen
+## 2. Sources
 
-| Gegenstand | Quelle | Lizenz | Ablage im Projekt |
+| Item | Source | License | Location in the project |
 | --- | --- | --- | --- |
-| Agent Skills | je Skill in `skills-lock.json` und [suggested_skills.md](suggested_skills.md) | je Quelle, als `LICENSE` im Skill-Verzeichnis | `.agents/skills/<name>/` |
-| Language Server | siehe Abschnitt 3 | je Werkzeug | `.tools/` oder `node_modules/` |
-| Container-Images der Hooks | `ghcr.io/gitleaks/gitleaks`, `docker.io/lycheeverse/lychee` | je Image | werden bei Bedarf geladen, nicht versioniert |
+| Agent skills | per skill in `skills-lock.json` and [suggested_skills.md](suggested_skills.md) | per source, as `LICENSE` in the skill directory | `.agents/skills/<name>/` |
+| Language servers | see Section 3 | per tool | `.tools/` or `node_modules/` |
+| Container images of the hooks | `ghcr.io/gitleaks/gitleaks`, `docker.io/lycheeverse/lychee` | per image | loaded when needed, not versioned |
 
-## 3. Binary-Werkzeuge
+## 3. Binary tools
 
-Alle Werkzeuge werden projektlokal beschafft; globale Installationen sind nicht
-zulässig (siehe [AGENTS.md](../AGENTS.md), Abschnitt 5).
+All tools are obtained project-locally; global installations are not permitted
+(see [AGENTS.md](../AGENTS.md), Section 5). The Go toolchain itself (Go 1.27.5)
+comes from Fedora dnf; `.tools/bin/` holds the project-local binaries such as
+`gopls` and `shfmt`.
 
-| Werkzeug | Zweck | Projektlokale Beschaffung | Aufruf |
+| Tool | Purpose | Project-local acquisition | Invocation |
 | --- | --- | --- | --- |
-| `pyright` | Language Server für Python | `npm install --save-dev pyright` | `npx pyright-langserver --stdio` |
-| `python-lsp-server` | Alternative für Python | `uv add --dev python-lsp-server` | `uv run pylsp` |
-| `typescript-language-server` | Language Server für TypeScript und JavaScript | `npm install --save-dev typescript-language-server typescript` | `npx typescript-language-server --stdio` |
-| `gopls` | Language Server für Go | `go get -tool golang.org/x/tools/gopls@latest` (Go ab 1.24) | `go tool gopls` |
-| `marksman` | Language Server für Markdown | Release-Binary nach `.tools/marksman` legen | `.tools/marksman server` |
-| `vscode-json-languageserver` | Language Server für JSON | `npm install --save-dev vscode-json-languageserver` | `npx vscode-json-languageserver --stdio` |
-| `yaml-language-server` | Language Server für YAML | `npm install --save-dev yaml-language-server` | `npx yaml-language-server --stdio` |
-| `bash-language-server` | Language Server für Bash | `npm install --save-dev bash-language-server` | `npx bash-language-server start` |
-| `dockerfile-language-server-nodejs` | Language Server für Dockerfiles | `npm install --save-dev dockerfile-language-server-nodejs` | `npx docker-langserver --stdio` |
-| `robotframework-lsp` | Language Server für Robot Framework | `uv add --dev robotframework-lsp` | `uv run robotframework_ls` |
-| `rust-analyzer`, `jdtls`, `clangd` | Language Server ohne Paketmanager | Binary nach `.tools/` legen | Pfad in `opencode.jsonc` |
-| `gitleaks` | Secret-Scan im `pre-commit`-Hook | lokal oder als Podman-Image | vom Hook aufgerufen |
-| `lychee` | Markdown-Link-Check im `pre-commit`-Hook | lokal oder als Podman-Image | vom Hook aufgerufen |
-| `markdownlint-cli` | Markdown-Lint im `pre-commit`-Hook, nur Hinweis | `npm install --save-dev markdownlint-cli` | `node_modules/.bin/markdownlint` |
+| `pyright` | Language server for Python | `npm install --save-dev pyright` | `npx pyright-langserver --stdio` |
+| `python-lsp-server` | Alternative for Python | `uv add --dev python-lsp-server` | `uv run pylsp` |
+| `typescript-language-server` | Language server for TypeScript and JavaScript | `npm install --save-dev typescript-language-server typescript` | `npx typescript-language-server --stdio` |
+| `gopls` | Language server for Go | Project-local binary v0.25.0 in `.tools/bin/` | `.tools/bin/gopls` |
+| `shfmt` | Formatter for shell scripts | Project-local binary v3.15.0 in `.tools/bin/` | `.tools/bin/shfmt` |
+| `marksman` | Language server for Markdown | Place the release binary at `.tools/marksman` | `.tools/marksman server` |
+| `vscode-json-languageserver` | Language server for JSON | `npm install --save-dev vscode-json-languageserver` | `npx vscode-json-languageserver --stdio` |
+| `yaml-language-server` | Language server for YAML | `npm install --save-dev yaml-language-server` | `npx yaml-language-server --stdio` |
+| `bash-language-server` | Language server for Bash | `npm install --save-dev bash-language-server` | `npx bash-language-server start` |
+| `dockerfile-language-server-nodejs` | Language server for Dockerfiles | `npm install --save-dev dockerfile-language-server-nodejs` | `npx docker-langserver --stdio` |
+| `robotframework-lsp` | Language server for Robot Framework | `uv add --dev robotframework-lsp` | `uv run robotframework_ls` |
+| `rust-analyzer`, `jdtls`, `clangd` | Language servers without a package manager | Place the binary in `.tools/` | Path in `opencode.jsonc` |
+| `gitleaks` | Secret scan in the `pre-commit` hook | locally or as a Podman image | invoked by the hook |
+| `lychee` | Markdown link check in the `pre-commit` hook | locally or as a Podman image | invoked by the hook |
+| `markdownlint-cli` | Markdown lint in the `pre-commit` hook, notice only | `npm install --save-dev markdownlint-cli` | `node_modules/.bin/markdownlint` |
 
 ### Marksman
 
-Marksman ist ein eigenständiges Binary; die Releases liefern fertige Binaries
-für Linux, macOS und Windows. Nach dem Download umbenennen, ausführbar machen
-und nach `.tools/marksman` legen. `.tools/` ist in der `.gitignore`
-ausgenommen. Auf macOS blockiert die Quarantäne das Binary; dann hilft
-`xattr -d com.apple.quarantine .tools/marksman`.
+Marksman is a standalone binary; the releases provide ready-made binaries for
+Linux, macOS and Windows. After downloading, rename it, make it executable and
+place it at `.tools/marksman`. `.tools/` is excluded in `.gitignore`. On macOS,
+quarantine blocks the binary; in that case `xattr -d com.apple.quarantine
+.tools/marksman` helps.
 
-Marksman braucht einen Projektwurzelordner: Entweder ein Git-Repository oder
-eine `.marksman.toml` im Wurzelverzeichnis. Ohne sie arbeitet der Server im
-Einzeldateimodus und findet keine Verweise über Dateigrenzen hinweg.
+Marksman needs a project root folder: either a Git repository or a
+`.marksman.toml` in the root directory. Without it, the server works in
+single-file mode and finds no references across file boundaries.
 
 ### robotframework-lsp
 
-Das PyPI-Paket heißt `robotframework-lsp`, das Kommando dagegen
-`robotframework_ls` — mit `ls`, nicht `lsp`. Der Server startet ohne Flag über
-stdio; `--tcp`, `--host` und `--port` sind nur für einen TCP-Betrieb gedacht.
-Lizenz: Apache-2.0. Das Paket zieht `robotframework` als Abhängigkeit nach.
+The PyPI package is called `robotframework-lsp`, while the command is
+`robotframework_ls` — with `ls`, not `lsp`. The server starts over stdio without
+a flag; `--tcp`, `--host` and `--port` are intended only for TCP operation.
+License: Apache-2.0. The package pulls in `robotframework` as a dependency.
 
-Die Projektbeschreibung auf PyPI weist darauf hin, dass der Server vorrangig
-für die Kunden von Robocorp und Sema4.ai gepflegt wird und die Unterstützung
-für die neuesten Robot-Framework-Versionen nicht garantiert ist. Ein Projekt
-prüft den Start deshalb mit einem Testaufruf, bevor es sich darauf verlässt.
+The project description on PyPI notes that the server is primarily maintained
+for Robocorp's and Sema4.ai's customers and that support for the latest Robot
+Framework versions is not guaranteed. A project therefore checks the start
+with a test call before relying on it.
 
-### Bekannte Lücke bei den Hook-Werkzeugen
+### Known gap in the hook tools
 
-`markdownlint` löst der Hook projektlokal auf. `ruff`, `yamllint`, `typos` und
-`megalinter` ruft er dagegen weiterhin über den `PATH` auf: Eine projektlokale
-Installation dieser vier Werkzeuge wird vom Hook erst erkannt, wenn sie im
-`PATH` liegt. Die Regel aus [AGENTS.md](../AGENTS.md) Abschnitt 5 ist für sie
-damit noch nicht erfüllt; das Schließen der Lücke ist eine offene Aufgabe.
+`markdownlint` is resolved project-locally by the hook. `ruff`, `yamllint`,
+`typos` and `megalinter`, however, are still invoked via `PATH`: a
+project-local installation of these four tools is only recognized by the hook
+once it is in `PATH`. The rule from [AGENTS.md](../AGENTS.md) Section 5 is
+therefore not yet fulfilled for them; closing the gap is an open task.
 
-Projektlokal beschaffen lassen sie sich so:
+They can be obtained project-locally as follows:
 
-| Werkzeug | Projektlokale Beschaffung | Aufruf |
+| Tool | Project-local acquisition | Invocation |
 | --- | --- | --- |
 | `ruff` | `uv add --dev ruff` | `uv run ruff` |
 | `yamllint` | `uv add --dev yamllint` | `uv run yamllint` |
-| `typos` | Release-Binary nach `.tools/typos` legen | `.tools/typos` |
+| `typos` | Place the release binary at `.tools/typos` | `.tools/typos` |
 | `megalinter` | `uv add --dev megalinter` | `uv run megalinter run --runtimes auto` |
 
-### `uvx` als Ausweichweg zweier Hooks
+### `uvx` as the fallback path of two hooks
 
-Zwei Hooks nutzen `uvx` als Ausweichweg: `commit-msg/010` für
-`conventional-pre-commit` und `pre-push/040` für `commitizen`, jeweils mit
-gepinnter Version. Beide bevorzugen das lokal installierte Werkzeug und fallen
-erst dann auf `uvx` zurück. `uvx` führt ein Werkzeug in einer isolierten
-Cache-Umgebung aus und legt keine Projektabhängigkeit an: Es ist damit kein
-projektlokaler Bezug, aber auch keine globale Installation.
+Two hooks use `uvx` as a fallback path: `commit-msg/010` for
+`conventional-pre-commit` and `pre-push/040` for `commitizen`, each with a
+pinned version. Both prefer the locally installed tool and fall back to `uvx`
+only then. `uvx` runs a tool in an isolated cache environment and does not
+create a project dependency: it is therefore not a project-local acquisition,
+but it is also not a global installation.
 
-## 4. Pflege
+## 4. Maintenance
 
-- Jedes neue Werkzeug und jede neue Bezugsquelle bekommt eine Zeile in
-  Abschnitt 2 oder 3 — ohne Versionsnummer.
-- Wird eine Version gebraucht, gehört sie in die Abhängigkeitsdatei oder in
-  `skills-lock.json`, nicht hierher.
-- Ändert sich die Beschaffung eines Werkzeugs, wird die Zeile angepasst und
-  der Aufruf in `opencode.jsonc` oder im Hook geprüft.
-- Die Konfiguration der Language Server steht in [lsp.md](lsp.md); diese Datei
-  führt nur die Beschaffung.
+- Every new tool and every new source gets a line in Section 2 or 3 — without a
+  version number.
+- If a version is needed, it belongs in the dependency file or in
+  `skills-lock.json`, not here.
+- If a tool's acquisition changes, the line is adjusted and the invocation in
+  `opencode.jsonc` or in the hook is checked.
+- Language server configuration is in [lsp.md](lsp.md); this file only covers
+  acquisition.
 
-## 5. Bezug zu anderen Dokumenten
+## 5. Relation to other documents
 
-- [lsp.md](lsp.md) — wie Language Server konfiguriert werden
-- [suggested_skills.md](suggested_skills.md) — Agent Skills und ihre Quellen
-- `skills-lock.json` — gepinnte Commits der Skills
-- [quality.md](quality.md) — Hooks und Prüfwerkzeuge
+- [lsp.md](lsp.md) — how language servers are configured
+- [suggested_skills.md](suggested_skills.md) — agent skills and their sources
+- `skills-lock.json` — pinned commits of the skills
+- [quality.md](quality.md) — hooks and check tools

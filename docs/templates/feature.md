@@ -1,40 +1,40 @@
-# Feature: {{titel}}
+# Feature: {{title}}
 
-Vor einer Umsetzung erstelle einen Plan im Feld `--plan` des Backlog-Tasks oder
-ergänze ihn direkt im Task. Er umfasst betroffene Dateien, Vorgehen, Risiken und
-Randfälle. Der Plan gehört nicht nach `docs/SPECS.md`. Nur der Haupt-Agent klärt
-offene Fragen mit dem Menschen; Subagenten fragen nicht.
+Before implementation, create a plan in the `--plan` field of the backlog task
+or add it directly in the task. It covers affected files, approach, risks and
+edge cases. The plan does not belong in `docs/SPECS.md`. Only the main agent
+clarifies open questions with the human; subagents do not ask.
 
-> Die eigentlichen Tasks werden im Task-Management-Tool **backlog.md** abgelegt
-> (CLI `backlog`), nicht in diesem Template. Siehe
-> [Task-Management](../task-management.md).
+> The actual tasks are stored in the task management tool **backlog.md**
+> (CLI `backlog`), not in this template. See
+> [Task Management](../task-management.md).
 
-## Kontext / Problem
+## Context / Problem
 
-{{warum-ist-das-feature-noetig}}
+{{why-is-the-feature-needed}}
 
-## Ziel
+## Goal
 
-{{gewuenschtes-ergebnis}}
+{{desired-outcome}}
 
-## Anforderungen
+## Requirements
 
-- {{anforderung-1}}
+- {{requirement-1}}
 
-## Akzeptanzkriterien
+## Acceptance criteria
 
-- [ ] {{messbares-kriterium-1}}
-- [ ] {{messbares-kriterium-2}}
+- [ ] {{measurable-criterion-1}}
+- [ ] {{measurable-criterion-2}}
 
-## Nicht im Scope
+## Out of scope
 
-- {{bewusst-ausgeschlossen}}
+- {{deliberately-excluded}}
 
-## Randbedingungen
+## Constraints
 
-- {{technik-zeit-abhaengigkeiten}}
+- {{technology-time-dependencies}}
 
-## Referenzen
+## References
 
 - `docs/SPECS.md`
 - `docs/architecture.md`

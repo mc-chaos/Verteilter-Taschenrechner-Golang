@@ -1,267 +1,266 @@
-# {{projekt-name}}
+# Verteilter-Taschenrechner-Golang
 
-> **Ausfüllhinweis (nach dem Ausfüllen löschen):** Ersetze alle Platzhalter
-> in doppelten geschweiften Klammern (`{{…}}`). Lösche die Abschnitte, die
-> als optional markiert sind und die dieses Projekt nicht braucht. Entferne
-> danach diesen Hinweis.
+> **Fill-in note (delete once filled in):** Replace all placeholders in double
+> curly braces (`{{…}}`). Delete the sections marked as optional that this
+> project does not need. Then remove this note.
 
-{{Kurzbeschreibung in einem Satz: Was ist das, und was tut es?}}
+{{One-sentence summary: what is this, and what does it do?}}
 
-## Zweck
+## Purpose
 
-{{Warum gibt es dieses Projekt? Welches Problem löst es, und für wen?}}
+{{Why does this project exist? Which problem does it solve, and for whom?}}
 
-## Voraussetzungen
+## Prerequisites
 
 - Git
-- Bash ≥ 4.0 (die Hooks nutzen `mapfile`; macOS liefert standardmäßig 3.2).
-  Die Hooks `pre-commit/020-hygiene` und `pre-commit/060-role-write-scope`
-  verlangen Bash ≥ 4.4 (wegen `mapfile -d`); die übrigen Hooks laufen ab
+- Bash ≥ 4.0 (the hooks use `mapfile`; macOS ships 3.2 by default).
+  The hooks `pre-commit/020-hygiene` and `pre-commit/060-role-write-scope`
+  require Bash ≥ 4.4 (because of `mapfile -d`); the remaining hooks run from
   Bash 4.0.
-- Node.js (nur für den Visual Companion des `brainstorming`-Skills)
-- Python ≥ 3.9 (nur für den Skill `omoslim-free-model-config`)
-- {{weitere Werkzeuge, die dieses Projekt benötigt}}
+- Node.js (only for the Visual Companion of the `brainstorming` skill)
+- Python ≥ 3.9 (only for the `omoslim-free-model-config` skill)
+- Go (toolchain and module version: see `go.mod`)
+- {{further tools this project needs}}
 
 ## Setup
 
-Dieses Verzeichnis ist eine Vorlage. Für ein neues Projekt wird es kopiert und
-ohne die enthaltene Git-Historie neu initialisiert:
+This directory is a template. For a new project it is copied and
+re-initialized without the included Git history:
 
 ```bash
-cp -r _tpl_Project {{projekt-name}}
-cd {{projekt-name}}
+cp -r _tpl_Project Verteilter-Taschenrechner-Golang
+cd Verteilter-Taschenrechner-Golang
 rm -rf .git
 git init -b main
-backlog init "{{projekt-name}}" --agent-instructions none   # optional, wenn das Projekt backlog.md nutzt
+backlog init "Verteilter-Taschenrechner-Golang" --agent-instructions none   # optional, if the project uses backlog.md
 git add .
 git commit -m "chore: initial commit"
-# Repository und Remote anlegen: siehe „Repository über GitHub CLI erzeugen“
+# Create repository and remote: see "Creating the repository via GitHub CLI"
 git push -u origin main
-bash .githooks/autohook.sh install   # erst nach dem ersten Push
+bash .githooks/autohook.sh install   # only after the first push
 ```
 
-Die Hooks werden erst nach dem ersten Push installiert: `pre-push/010`
-blockiert Pushes auf `main`, und ein frisch initialisiertes Repository hat
-noch keinen anderen Branch. Nutzt du im Abschnitt „Repository über GitHub CLI
-erzeugen“ die Variante mit `--push`, entfällt der separate `git push`.
+The hooks are installed only after the first push: `pre-push/010` blocks
+pushes to `main`, and a freshly initialized repository has no other branch yet.
+If you use the variant with `--push` in the "Creating the repository via GitHub
+CLI" section, the separate `git push` is not needed.
 
-`rm -rf .git` ist der entscheidende Schritt: Die mitgelferte Historie, das
-Remote und der Tag `v0.1.0` stammen aus dem Ursprungsprojekt und dürfen nicht
-in das neue Projekt wandern. Nach `git init` beginnt die Historie leer.
+`rm -rf .git` is the decisive step: the included history, the remote and the tag
+`v0.1.0` come from the originating project and must not migrate into the new
+project. After `git init` the history starts empty.
 
-{{weitere Einrichtungsschritte}}
+{{further setup steps}}
 
-## Nutzung
+## Usage
 
 ```bash
-{{die wichtigsten Befehle: starten, testen, bauen}}
+{{the most important commands: start, test, build}}
 ```
 
-## Projektstruktur
+## Project structure
 
-| Pfad | Inhalt |
+| Path | Content |
 | ------ | -------- |
-| `src/` | {{Quellcode}} |
+| `go.mod` | Module definition and dependencies |
+| `cmd/` | Entry points, one directory per binary |
+| `internal/` | Application code that is not exported |
 | `tests/` | {{Tests}} |
-| `docs/` | {{Dokumentation}} |
-| `examples/` | Optionale, eigenständige Beispiele (z. B. `atdd-pricing/`) |
-| `AGENTS.md` | Regeln für Agenten und Mitwirkende |
+| `docs/` | {{Documentation}} |
+| `examples/` | Optional standalone examples (e.g. `atdd-pricing/`) |
+| `AGENTS.md` | Rules for agents and contributors |
 
-## Dokumentation
+## Documentation
 
-Doku-Einstieg: **[docs/index.md](docs/index.md)**
+Documentation entry point: **[docs/index.md](docs/index.md)**
 
-Anker-Kette: [README.md](README.md) → [docs/index.md](docs/index.md) →
+Anchor chain: [README.md](README.md) → [docs/index.md](docs/index.md) →
 [docs/PROJECT.md](docs/PROJECT.md)
 
 Changelog: **[CHANGELOG.md](CHANGELOG.md)**
 
-Sicherheitslücken melden: **[SECURITY.md](SECURITY.md)**
+Report security vulnerabilities: **[SECURITY.md](SECURITY.md)**
 
-Fehlen die Doku-Dateien noch, lege sie an oder entferne die betreffenden Links.
+If the documentation files do not exist yet, create them or remove the
+respective links.
 
-Weitere Themen:
-[Tests](docs/testing.md) · [Abnahme-Katalog](docs/abnahme.md) ·
+Further topics:
+[Tests](docs/testing.md) · [Acceptance catalog](docs/abnahme.md) ·
 [Observability](docs/observability.md) ·
 [Product Decision Records](docs/pdr/README.md) ·
 [Language Server](docs/lsp.md) ·
-[Werkzeuge und Bezugsquellen](docs/tools.md) ·
-[Testautomatisierung mit Robot Framework](docs/robotframework-atdd.md)
+[Tools and sources](docs/tools.md) ·
+[Test automation with Robot Framework](docs/robotframework-atdd.md)
 
-## Mitwirken
+## Contributing
 
-Alle Änderungen laufen über einen Feature-Branch und einen Pull Request gegen
-`main`. Die verbindlichen Regeln stehen in **[AGENTS.md](AGENTS.md)**.
+All changes go through a feature branch and a pull request against `main`.
+The binding rules are in **[AGENTS.md](AGENTS.md)**.
 
-## Task-Hierarchie
+## Task hierarchy
 
-Aufgaben sind hierarchisch als Epic → Story → Task → Subtask organisiert.
+Tasks are organized hierarchically as Epic → Story → Task → Subtask.
 Details: [docs/task-management.md](docs/task-management.md).
 
-## Versionierung
+## Versioning
 
-Semantic Versioning (SemVer) ist für jedes Projekt verbindlich. Details zu
-Versionsquelle, Tag-Regel und Release-Ablauf stehen in
-[docs/workflow.md](docs/workflow.md#5-semver--und-release-regeln).
-Versions-Tags haben das Format `v` gefolgt von der Version, zum Beispiel
+Semantic Versioning (SemVer) is mandatory for every project. Details on the
+version source, tag rule and release process are in
+[docs/workflow.md](docs/workflow.md#5-semver-and-release-rules).
+Version tags have the format `v` followed by the version, for example
 `v{{version}}`.
 
 <!-- ===================================================================== -->
-<!-- Optionale Abschnitte: löschen, wenn das Projekt sie nicht nutzt.      -->
+<!-- Optional sections: delete if the project does not use them.          -->
 <!-- ===================================================================== -->
 
-## Task-Management (backlog.md)
+## Task management (backlog.md)
 
-> **Optional.** Löschen, wenn das Projekt kein Task-Management braucht.
+> **Optional.** Delete if the project does not need task management.
 
-Dieses Repository nutzt **[backlog.md](https://github.com/MrLesk/Backlog.md)**
-(CLI `backlog`) zur Verwaltung von Aufgaben. Tasks liegen unter `backlog/tasks/`.
+This repository uses **[backlog.md](https://github.com/MrLesk/Backlog.md)**
+(CLI `backlog`) to manage tasks. Tasks live under `backlog/tasks/`.
 
 ```bash
-# Backlog initialisieren (einmalig)
-backlog init "{{projekt-name}}" --agent-instructions none
+# Initialize backlog (once)
+backlog init "Verteilter-Taschenrechner-Golang" --agent-instructions none
 
-# Aufgaben auflisten
+# List tasks
 backlog task list --plain
 
-# Neue Aufgabe anlegen
-backlog task create "Titel" -d "Warum" --ac "Kriterium 1" --ac "Kriterium 2"
+# Create a new task
+backlog task create "Title" -d "Why" --ac "Criterion 1" --ac "Criterion 2"
 ```
 
-## Repository über GitHub CLI erzeugen
+## Creating the repository via GitHub CLI
 
-Voraussetzung: `gh` ist installiert und angemeldet.
+Prerequisite: `gh` is installed and signed in.
 
 ```bash
 gh auth login
 ```
 
-Neues Repository anlegen und klonen:
+Create and clone a new repository:
 
 ```bash
-gh repo create "{{projekt-name}}" --{{sichtbarkeit}} --clone
-cd "{{projekt-name}}"
+gh repo create "Verteilter-Taschenrechner-Golang" --{{visibility}} --clone
+cd "Verteilter-Taschenrechner-Golang"
 ```
 
-Ein vorhandenes lokales Verzeichnis als Repository veröffentlichen:
+Publish an existing local directory as a repository:
 
 ```bash
 git init
 git add .
 git commit -m "chore: initial commit"
-gh repo create "{{projekt-name}}" --{{sichtbarkeit}} --source=. --remote=origin --push
+gh repo create "Verteilter-Taschenrechner-Golang" --{{visibility}} --source=. --remote=origin --push
 ```
 
-`{{sichtbarkeit}}` ist `public` oder `private`; die Antwort kommt aus dem
-Projektstart-Interview (siehe [docs/project-start.md](docs/project-start.md)).
+`{{visibility}}` is `public` or `private`; the answer comes from the
+project-start interview (see [docs/project-start.md](docs/project-start.md)).
 
-Installiere die Hooks erst **nach dem ersten Push**. Der `pre-push`-Hook
-blockiert Pushes auf den dynamisch ermittelten Default-Branch sowie auf
-`main`; nach der Installation muss die erste Veröffentlichung daher bereits
-erfolgt sein.
+Install the hooks only **after the first push**. The `pre-push` hook blocks
+pushes to the dynamically determined default branch as well as to `main`; after
+installation, the first publication must therefore already have happened.
 
-## Git-Workflow und Hooks
+## Git workflow and hooks
 
-> **Optional.** Löschen, wenn das Projekt keine Git-Hooks nutzt.
+> **Optional.** Delete if the project does not use Git hooks.
 
-Nach einem frischen Klon sind die Hooks nicht installiert. Installiere sie
-manuell:
+After a fresh clone the hooks are not installed. Install them manually:
 
 ```bash
 bash .githooks/autohook.sh install
 ```
 
-Autohook führt alle zu einem Hook-Typ gehörenden Skripte aus und gibt den
-ersten fehlgeschlagenen Exit-Code zurück. Die zu installierenden Hook-Typen
-lassen sich über `AUTOHOOK_HOOKS` konfigurieren. `post-index-change` und
-`reference-transaction` werden nicht installiert.
+Autohook runs all scripts belonging to a hook type and returns the first failed
+exit code. The hook types to install can be configured via `AUTOHOOK_HOOKS`.
+`post-index-change` and `reference-transaction` are not installed.
 
-Neue Hook-Skripte liegen in `.githooks/hooks/{{hook-typ}}/`. Die dreistellige
-Nummer im Dateinamen legt die Reihenfolge fest; Skripte müssen ausführbar sein.
+New hook scripts live in `.githooks/hooks/{{hook-type}}/`. The three-digit
+number in the file name sets the order; scripts must be executable.
 
-### Hook-Prüfungen
+### Hook checks
 
-Kurzübersicht (Details in [docs/quality.md](docs/quality.md)):
+Short overview (details in [docs/quality.md](docs/quality.md)):
 
-- `pre-commit/010` — Linting und Formatierung (Python, YAML, JSON, Markdown,
+- `pre-commit/010` — linting and formatting (Python, YAML, JSON, Markdown,
   MegaLinter).
-- `pre-commit/020-hygiene` — Konfliktmarker, Case-Duplikate, große Dateien.
-- `pre-commit/030-secret-scan` — Secret-Scan des gestagten Diffs.
-- `pre-commit/040-typos` — Tippfehlerprüfung.
-- `pre-commit/050-markdown-links` — Markdown-Links.
-- `pre-push/010` — geschützte Branches und Branch-Bindung an Tasks.
-- `pre-push/020` — Tags gegen die Projektversion.
+- `pre-commit/020-hygiene` — conflict markers, case duplicates, large files.
+- `pre-commit/030-secret-scan` — secret scan of the staged diff.
+- `pre-commit/040-typos` — typo check.
+- `pre-commit/050-markdown-links` — Markdown links.
+- `pre-push/010` — protected branches and branch-to-task binding.
+- `pre-push/020` — tags against the project version.
 - `pre-push/030` — `uv lock --check`.
-- `pre-push/040` — gepushte Refs gegen `origin/<default-branch>`.
-- `commit-msg/010` — Conventional-Commit-Format.
+- `pre-push/040` — pushed refs against `origin/<default-branch>`.
+- `commit-msg/010` — Conventional Commit format.
 - `post-merge/010`, `post-checkout/010` — `uv sync --frozen`.
 
-Branch-Muster und optionale Prüfwerkzeuge stehen in
-[docs/workflow.md](docs/workflow.md) und [docs/quality.md](docs/quality.md).
+Branch patterns and optional check tools are in
+[docs/workflow.md](docs/workflow.md) and [docs/quality.md](docs/quality.md).
 
-## Startprobe
+## Startup check
 
-> **Optional.** Löschen, wenn das Projekt kein `scripts/doctor.sh` enthält.
+> **Optional.** Delete if the project does not contain `scripts/doctor.sh`.
 
 ```bash
 scripts/doctor.sh
 ```
 
-Die Startprobe prüft die Hooks einschließlich `core.hooksPath` und Symlink-Ziel,
-die Ausführbarkeit der Hook-Skripte, `skills-lock.json` mit `jq` sowie das
-Vorhandensein von `backlog/`. Sie prüft `uv` und ein Lockfile nur, wenn diese
-im Projekt vorhanden sind. Fehlendes `jq` oder `backlog/` wird als Warnung
-gemeldet. Exit 1 gibt es nur bei echten Fehlern; fehlendes Python oder `uv`
-allein lässt die Probe nicht fehlschlagen.
+The startup check verifies the hooks including `core.hooksPath` and symlink
+target, the executability of the hook scripts, `skills-lock.json` with `jq`,
+and the presence of `backlog/`. It checks `uv` and a lockfile only if they exist
+in the project. A missing `jq` or `backlog/` is reported as a warning. Exit 1
+only occurs on real errors; a missing Python or `uv` alone does not make the
+check fail.
 
-Im Auslieferungszustand der Vorlage sind die Hooks nicht installiert. Die
-Startprobe meldet dann fünf fehlende Hooks und endet mit Exit 1 — das ist
-erwartet. Nach `bash .githooks/autohook.sh install` läuft sie fehlerfrei.
+In the template's shipping state the hooks are not installed. The startup check
+then reports five missing hooks and exits with status 1 — that is expected.
+After `bash .githooks/autohook.sh install` it runs without errors.
 
-## Python und Code-Qualität
+## Python and code quality
 
-> **Optional.** Nur behalten, wenn das Projekt `pyproject.toml` und/oder
-> `uv.lock` verwendet. Prüfschritte an die tatsächliche Konfiguration anpassen.
+> **Optional.** Keep only if the project uses `pyproject.toml` and/or
+> `uv.lock`. Adapt the check steps to the actual configuration.
 
-Ein `uv.lock` kann Abhängigkeiten fixieren. Wenn Projekt und Lockfile vorhanden
-sind, richtet `uv sync --frozen` die Umgebung daran aus:
+A `uv.lock` can pin dependencies. If the project and the lockfile exist,
+`uv sync --frozen` aligns the environment with them:
 
 ```bash
 uv sync --frozen
 ```
 
-Die Python-Prüfung im `pre-commit`-Hook läuft nur, wenn `pyproject.toml`
-vorhanden und `ruff` installiert ist. Ohne diese Voraussetzungen gibt sie einen
-Hinweis aus und beendet sich erfolgreich. `pre-push` prüft ein vorhandenes
-Lockfile mit `uv lock --check`; Lifecycle-Hooks führen `uv sync --frozen` nur
-bei vorhandenem Lockfile und `uv` aus.
+The Python check in the `pre-commit` hook runs only if `pyproject.toml` exists
+and `ruff` is installed. Without these prerequisites it prints a note and exits
+successfully. `pre-push` checks an existing lockfile with `uv lock --check`;
+lifecycle hooks run `uv sync --frozen` only if a lockfile and `uv` exist.
 
-## Konfiguration und Secrets
+## Configuration and secrets
 
-> **Optional.** Löschen, wenn das Projekt keine lokale Konfiguration braucht.
+> **Optional.** Delete if the project does not need local configuration.
 
-Die Vorlage für die lokale Konfiguration liegt als `.env.example` im
-Repository. Kopiere sie und trage die lokalen Werte nur in der Kopie ein:
+The template for the local configuration ships as an example file in the
+repository (the name is documented in `.gitignore`). Copy it and enter the
+local values only in the copy:
 
 ```bash
-cp .env.example .env
+cp <example-file> <local-file>
 ```
 
-`.env` ist in `.gitignore` ausgeschlossen und wird nie committet. Secrets
-(Passwörter, Tokens, API-Keys) gehören ausschließlich dorthin, niemals in
-Markdown-Dateien oder ins Git. Die Vorlage enthält nur Platzhalter und
-Kommentare; sie ist die einzige Datei mit Umgebungsvariablen, die versioniert
-wird.
+The local file is excluded in `.gitignore` and is never committed. Secrets
+(passwords, tokens, API keys) belong exclusively there, never in Markdown files
+or in Git. The template contains only placeholders and comments; it is the only
+file with environment variables that is versioned.
 
-## Testautomatisierung (ATDD)
+## Test automation (ATDD)
 
-> **Optional.** Löschen, wenn das Projekt keine Akzeptanztests mit Robot
-> Framework braucht.
+> **Optional.** Delete if the project does not need acceptance tests with Robot
+> Framework.
 
-Ein lauffähiges ATDD-Beispiel liegt unter
-`examples/atdd-pricing/`: fachliche Szenarien, Keywords, Glue-Library und ein
-minimales Demo-Testobjekt, mit eigener `pyproject.toml` und `uv.lock`.
-Dokumentation: **[docs/robotframework-atdd.md](docs/robotframework-atdd.md)**
+A runnable ATDD example is in `examples/atdd-pricing/`: business scenarios,
+keywords, glue library and a minimal demo test object, with its own
+`pyproject.toml` and `uv.lock`.
+Documentation: **[docs/robotframework-atdd.md](docs/robotframework-atdd.md)**
 
 ```bash
 cd examples/atdd-pricing
@@ -269,24 +268,24 @@ uv sync
 uv run robot --pythonpath src -d reports tests/acceptance
 ```
 
-## Architektur der Template-Komponenten
+## Architecture of the template components
 
-> **Optional.** Löschen, wenn das Projekt diese Komponenten nicht übernimmt.
+> **Optional.** Delete if the project does not adopt these components.
 
-| Komponente | Pfad | Zweck |
+| Component | Path | Purpose |
 | --- | --- | --- |
-| Autohook-Dispatcher | `.githooks/autohook.sh` | Installiert Hook-Einstiege und startet die Skripte pro Hook-Typ |
-| Hook-Skripte | `.githooks/hooks/<typ>/` | Enthält die Prüfungen und Abläufe des jeweiligen Hook-Typs |
-| Editor-Konfiguration | `.editorconfig` | Vereinheitlicht Editor-Einstellungen |
-| MegaLinter-Konfiguration | `.megalinter.yaml` | Konfiguriert MegaLinter, sofern das Projekt ihn nutzt |
-| OpenCode-Konfiguration | `opencode.jsonc` | Aktiviert die Language Server; siehe [docs/lsp.md](docs/lsp.md) |
-| Python-Projektkonfiguration | `pyproject.toml` (optional) | Projektmetadaten und gegebenenfalls Python-Werkzeuge |
-| Skill-Lockdatei | `skills-lock.json` | Hält Skill-Metadaten fest, sofern verwendet |
-| Agent Skills | `.agents/skills/` | Ablage portabler Agent Skills |
-| Judge-Skill | `.agents/skills/judge/SKILL.md` | Prüft Task-Abnahmekriterien und Nachweise, nicht die Codequalität |
-| Spec-Delta-Vorlage | `docs/templates/spec-delta.md` | Vorlage für dokumentierte Spezifikationsänderungen |
-| Spec-Vorlage | `docs/templates/spec.md` | Vorlage für Spezifikationen |
+| Autohook dispatcher | `.githooks/autohook.sh` | Installs hook entry points and runs the scripts per hook type |
+| Hook scripts | `.githooks/hooks/<type>/` | Contains the checks and procedures of the respective hook type |
+| Editor configuration | `.editorconfig` | Unifies editor settings |
+| MegaLinter configuration | `.megalinter.yaml` | Configures MegaLinter if the project uses it |
+| OpenCode configuration | `opencode.jsonc` | Enables the language servers; see [docs/lsp.md](docs/lsp.md) |
+| Python project configuration | `pyproject.toml` (optional) | Project metadata and, if applicable, Python tools |
+| Skill lockfile | `skills-lock.json` | Records skill metadata if used |
+| Agent Skills | `.agents/skills/` | Storage for portable agent skills |
+| Judge skill | `.agents/skills/judge/SKILL.md` | Checks task acceptance criteria and evidence, not code quality |
+| Spec delta template | `docs/templates/spec-delta.md` | Template for documented specification changes |
+| Spec template | `docs/templates/spec.md` | Template for specifications |
 
 ---
 
-*Diese README bei relevanten Code- oder Konfigurationsänderungen aktualisieren.*
+*Update this README on relevant code or configuration changes.*

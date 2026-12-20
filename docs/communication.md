@@ -1,70 +1,66 @@
-# Kommunikation und Übergabe
+# Communication and Handover
 
 [README](../README.md) → [docs/index.md](index.md) → **communication.md**
 
-Agent-Bus, Kontextverbrauch und Übergabe bei Kontextverlust.
+Agent bus, context usage and handover on context loss.
 
-## 1. Agent-Bus
+## 1. Agent bus
 
-Der Agent-Bus ist die gemeinsame Ablage für Nachrichten zwischen den
-Orchestrator-Sitzungen (Workroot und Projekte) und für den Austausch von
-Dokumenten. Er ist asynchron: Eine Nachricht wartet, bis die Ziel-Sitzung sie
-liest. Er verbindet Projekte und Workroot, ohne dass eine Sitzung in einer
-anderen gestartet werden muss oder ein Mensch weiterreicht.
+The agent bus is the shared store for messages between the orchestrator
+sessions (workroot and projects) and for exchanging documents. It is
+asynchronous: a message waits until the target session reads it. It connects
+projects and the workroot without a session having to be started in another
+or a human having to pass things along.
 
-Eine Nachricht mit dem Betreff „Ping“ wird immer mit dem Betreff „Pong“
-beantwortet, samt kurzer Bestätigung, dass der Bus erreichbar ist. Ein „Pong“
-wird nicht beantwortet: Der Round-Trip endet mit dem Pong. Der Orchestrator
-prüft den Bus zu Beginn jeder Runde und vor dem Rundenende mit `bus_recv` und
-bearbeitet neue Nachrichten.
+A message with the subject "Ping" is always answered with the subject "Pong",
+including a short confirmation that the bus is reachable. A "Pong" is not
+answered: the round trip ends with the Pong. The orchestrator checks the bus
+at the start of each round and before the end of the round with `bus_recv`
+and handles new messages.
 
-### Bus sparsam nutzen
+### Using the bus sparingly
 
-Nachrichten bleiben kurz: Der Empfänger liest nur Betreff und Kern und
-antwortet knapp. Große Inhalte gehören nicht in die Nachricht, sondern als
-Dokument in das Repository; die Nachricht verweist nur auf den Pfad.
-Bus-Dokumente über `bus_put_doc` liegen als Laufzeitzustand in `.bus/`
-und werden nicht versioniert; für dauerhafte Inhalte ist das Repository
-die Ablage. Rundrufe erreichen alle Sitzungen und belegen alle
-Postfächer, darum werden sie selten eingesetzt. Die verbindliche Regel
-steht in [AGENTS.md](../AGENTS.md) Abschnitt 0, Unterabschnitt
-„Kontext sparsam halten".
+Messages stay short: the recipient reads only subject and core and replies
+briefly. Large content does not belong in the message but as a document in
+the repository; the message only points to the path. Bus documents created
+via `bus_put_doc` live in `.bus/` as runtime state and are not versioned; for
+durable content, the repository is the store. Broadcasts reach all sessions
+and occupy all mailboxes, so they are used rarely. The binding rule is in
+[AGENTS.md](../AGENTS.md) section 0, subsection "Kontext sparsam halten".
 
-### Nachricht an den Menschen
+### Message to the human
 
-Der Mensch ist per `bus_send` mit `to: "Mensch"` erreichbar. Die Nachricht
-landet in `.bus/inbox/Mensch/` und zusätzlich als **ntfy-Benachrichtigung
-auf dem Handy**.
+The human is reachable via `bus_send` with `to: "Mensch"`. The message lands
+in `.bus/inbox/Mensch/` and additionally as an **ntfy notification on the
+phone**.
 
-- **Ticket-ID ist Pflicht**, im `subject` oder im `text` (z. B.
-  „TASK-12: Frage zu …"), bei `kind: task` oder `kind: event` zusätzlich im
-  Feld `task`.
-- **Kurz und entscheidbar** formulieren.
-- **Keine Secrets** – die Benachrichtigung verlässt den Rechner.
+- **Ticket ID is mandatory**, in the `subject` or in the `text` (e.g.
+  "TASK-12: Question about …"), and for `kind: task` or `kind: event`
+  additionally in the `task` field.
+- Formulate **short and decidable**.
+- **No secrets** – the notification leaves the machine.
 
-Nur Nachrichten an „Mensch" werden zugestellt; Rundrufe (`to: "*"`) und
-normale Projekt-Nachrichten lösen keine Benachrichtigung aus.
+Only messages to "Mensch" are delivered; broadcasts (`to: "*"`) and normal
+project messages do not trigger a notification.
 
 ### Council
 
-Steht der Orchestrator vor einer Frage, die sonst der Mensch beantworten
-müsste, kann er die anderen Bus-Sitzungen als Council befragen, statt den
-Menschen zu fragen. Der Rundruf läuft über `bus_send` mit `to: "*"`,
-`kind: message`; ein eigenes Broadcast-Werkzeug gibt es nicht. Die Zustellung
-erfolgt über `inbox/_all/` und das eigene Postfach; den eigenen Rundruf
-überspringt der Absender. Antworten gehen einzeln in das Postfach des
-Fragestellers, mit dem Betreff
-`Re: Council <Frage-ID>: ja|nein|enthaltung`. Rundrufe belegen alle
-Postfächer, darum werden sie sparsam eingesetzt. Die verbindliche Regel
-steht in [AGENTS.md](../AGENTS.md) Abschnitt 4; hier wird nur der
-Bus-Mechanismus beschrieben.
+When the orchestrator faces a question that the human would otherwise have
+to answer, it can consult the other bus sessions as a Council instead of
+asking the human. The broadcast goes via `bus_send` with `to: "*"`,
+`kind: message`; there is no separate broadcast tool. Delivery happens via
+`inbox/_all/` and the sender's own mailbox; the sender skips its own
+broadcast. Replies go individually into the questioner's mailbox, with the
+subject `Re: Council <question ID>: ja|nein|enthaltung`. Broadcasts occupy
+all mailboxes, so they are used sparingly. The binding rule is in
+[AGENTS.md](../AGENTS.md) section 4; only the bus mechanism is described
+here.
 
-### Bus-Automatisierung `Bus-Poll`
+### Bus automation `Bus-Poll`
 
-Wo das Automatisierungswerkzeug verfügbar ist, wird einmal je Projekt eine
-Automatisierung `Bus-Poll` angelegt (Intervall 15 Minuten). Sie führt eine
-Code-Aktion aus, die den Bus abfragt und nur bei neuen Nachrichten einen
-Prompt in die Sitzung schickt:
+Where the automation tool is available, one automation `Bus-Poll` is created
+per project (interval 15 minutes). It runs a code action that polls the bus
+and only sends a prompt into the session when there are new messages:
 
 ```js
 const r = await tools.bus.bus_recv({});
@@ -73,19 +69,18 @@ if (messages.length === 0) return;
 return { send: { prompt: "Der Agent-Bus hat neue Nachrichten (JSON):\n" + JSON.stringify(messages, null, 2) + "\n\nBitte im Kontext bearbeiten und bei Bedarf mit bus_send antworten." } };
 ```
 
-Prompt zum Anlegen: „Lege im aktuellen Projekt die Automatisierung `Bus-Poll`
-an, falls sie fehlt (`automation.list` prüfen): Trigger alle 15 Minuten,
-Aktion Code Mode mit genau dem Skript aus `docs/communication.md`. Automatisierungen
-sind Laufzeitzustand der Sitzung und werden nicht mit dem Projekt kopiert.“
+Prompt to create it: "Create the automation `Bus-Poll` in the current project
+if it is missing (check `automation.list`): trigger every 15 minutes, action
+Code Mode with exactly the script from `docs/communication.md`. Automations
+are runtime state of the session and are not copied with the project."
 
-## 2. Kontext und Übergabe
+## 2. Context and handover
 
-- Nach jedem Epic und jedem Meilenstein führt der Orchestrator ein `compact`
-  durch.
-- Er schätzt seinen Kontextverbrauch mit; an der Grenze arbeitet er nicht
-  weiter, sondern schreibt die Übergabe.
-- Die Übergabe ist `docs/uebergabe.md`, kein Chat-Text: Stand je Task, nächste
-  Schritte, offene Entscheidungen, bekannte Fallen, prüfende Befehle.
-- Er meldet ausdrücklich, dass er übergibt, und beendet die Arbeit.
+- After every epic and every milestone, the orchestrator runs `compact`.
+- It estimates its own context usage; at the limit it does not keep working
+  but writes the handover.
+- The handover is `docs/uebergabe.md`, not chat text: state per task, next
+  steps, open decisions, known pitfalls, verifying commands.
+- It explicitly reports that it is handing over and stops working.
 
-Rückverweis: [AGENTS.md](../AGENTS.md).
+Back reference: [AGENTS.md](../AGENTS.md).

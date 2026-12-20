@@ -1,51 +1,49 @@
-# Language Server (LSP)
+# Language server (LSP)
 
 [README](../README.md) → [docs/index.md](index.md) → **lsp.md**
 
-## 1. Zweck und Geltungsbereich
+## 1. Purpose and scope
 
-Dieses Dokument beschreibt, wie ein Projekt Language Server über OpenCode
-einbindet: was der Schalter `lsp` in OpenCode V2 tatsächlich tut, wie er
-konfiguriert wird, wo die Konfiguration liegt und welche Voraussetzungen
-erfüllt sein müssen.
+This document describes how a project integrates language servers via
+OpenCode: what the `lsp` switch in OpenCode V2 actually does, how it is
+configured, where the configuration lives and which prerequisites must be
+met.
 
-Es richtet sich an Projekte, die mit OpenCode arbeiten. Projekte ohne
-OpenCode können dieses Dokument ignorieren.
+It is aimed at projects that work with OpenCode. Projects without OpenCode
+can ignore this document.
 
-## 2. Was `lsp` tut — und was nicht
+## 2. What `lsp` does — and what it does not
 
-Zwei Dinge werden oft verwechselt:
+Two things are often confused:
 
-- **Das Konfigurationsfeld `lsp`** startet die eingebauten Language Server für
-  die im Projekt erkannten Sprachen. Die Oberfläche zeigt dann Diagnosen:
-  Typfehler, unaufgelöste Symbole, ungenutzte Importe. Der Server stellt
-  außerdem einen Status-Endpunkt bereit.
-- **Der Berechtigungsschlüssel `lsp`** existiert im V2-Berechtigungsobjekt und
-  wird von Agenten-Konfigurationen verwendet; das Plugin dieser Umgebung
-  gewährt ihn zum Beispiel seinen lesenden Agenten. Die veröffentlichte
-  Dokumentation zu Berechtigungen hält gleichzeitig fest, dass `lsp` keine
-  aktuelle V2-Core-Berechtigung ist.
+- **The configuration field `lsp`** starts the built-in language servers for
+  the languages detected in the project. The UI then shows diagnostics: type
+  errors, unresolved symbols, unused imports. The server also provides a
+  status endpoint.
+- **The permission key `lsp`** exists in the V2 permission object and is used
+  by agent configurations; the plugin of this environment, for example,
+  grants it to its read-only agents. At the same time, the published
+  documentation on permissions states that `lsp` is not a current V2 core
+  permission.
 
-Für die Praxis heißt das: Ob ein Agent tatsächlich LSP-Daten nutzen kann, hängt
-von der OpenCode-Version, der Agenten-Konfiguration und dem installierten
-Plugin ab. Der Berechtigungsschlüssel wird wie ein normaler Effekt-Schlüssel
-behandelt (`allow`, `ask`, `deny`); ein Plugin kann ihn seinen lesenden Agenten
-gewähren. In der Umgebung, in der dieses Template entstanden ist, hatte der
-Orchestrator kein LSP-Werkzeug in seiner Werkzeugliste — er arbeitete mit
-Suche, Dateiwerkzeugen und den Prüfwerkzeugen des Projekts. Der verlässliche
-Nutzen von `"lsp": true` liegt beim Client. Ein Projekt prüft am besten mit
-einem Testaufruf, was seinen Agenten tatsächlich zur Verfügung steht.
+In practice this means: whether an agent can actually use LSP data depends on
+the OpenCode version, the agent configuration and the installed plugin. The
+permission key is treated like a normal effect key (`allow`, `ask`, `deny`); a
+plugin can grant it to its read-only agents. In the environment in which this
+template was created, the orchestrator had no LSP tool in its tool list — it
+worked with search, file tools and the project's check tools. The reliable
+benefit of `"lsp": true` is on the client side. A project is best advised to
+use a test call to determine what is actually available to its agents.
 
-## 3. Konfiguration
+## 3. Configuration
 
-Das Feld `lsp` steht in `opencode.json` beziehungsweise `opencode.jsonc`. Es
-kennt zwei Formen:
+The `lsp` field is in `opencode.json` or `opencode.jsonc`. It knows two forms:
 
 ```jsonc
-// Alle eingebauten Language Server aktivieren
+// Enable all built-in language servers
 { "lsp": true }
 
-// Einzelne Server konfigurieren oder abschalten
+// Configure or disable individual servers
 {
   "lsp": {
     "pyright": {
@@ -57,81 +55,82 @@ kennt zwei Formen:
 }
 ```
 
-Felder eines Server-Eintrags:
+Fields of a server entry:
 
-| Feld | Pflicht | Bedeutung |
+| Field | Required | Meaning |
 | --- | --- | --- |
-| `command` | ja | Kommando und Argumente als Array |
-| `extensions` | nein | Dateiendungen, für die der Server gilt. Ob Dateinamen ohne Endung wie `Dockerfile` greifen, prüft das Projekt mit einem Testaufruf. |
-| `env` | nein | Umgebungsvariablen für den Serverprozess |
-| `initialization` | nein | Initialisierungsoptionen |
-| `disabled` | nein | `true` schaltet einen eingebauten Server ab |
+| `command` | yes | Command and arguments as an array |
+| `extensions` | no | File extensions for which the server applies. Whether file names without an extension such as `Dockerfile` are covered is checked by the project with a test call. |
+| `env` | no | Environment variables for the server process |
+| `initialization` | no | Initialization options |
+| `disabled` | no | `true` disables a built-in server |
 
-Ein Eintrag mit `disabled: true` ist die einzige Form, die ohne `command`
-auskommt; sie gilt nur für bereits eingebaute Server.
+An entry with `disabled: true` is the only form that works without `command`;
+it applies only to already built-in servers.
 
-Die mitgelieferte `opencode.jsonc` im Wurzelverzeichnis enthält beide Formen
-als Beispiel: aktiv ist `true`, der Konfigurationsblock ist auskommentiert.
+The bundled `opencode.jsonc` in the root directory contains both forms as an
+example: `true` is active, the configuration block is commented out.
 
-## 4. Ablageort
+## 4. Location
 
-OpenCode liest Projektkonfiguration aus zwei Orten:
+OpenCode reads project configuration from two places:
 
-- `opencode.json` oder `opencode.jsonc` im Projektwurzelverzeichnis
-- `.opencode/opencode.json` oder `.opencode/opencode.jsonc`
+- `opencode.json` or `opencode.jsonc` in the project root directory
+- `.opencode/opencode.json` or `.opencode/opencode.jsonc`
 
-Beide werden zusammengeführt; die Datei unter `.opencode/` hat Vorrang vor der
-Datei im Wurzelverzeichnis.
+Both are merged; the file under `.opencode/` takes precedence over the file in
+the root directory.
 
-Für dieses Template ist die Ablage im Wurzelverzeichnis der richtige Ort:
-`.opencode/` ist bis auf drei Ausnahmen von der Versionierung ausgenommen
-(siehe [AGENTS.md](../AGENTS.md), Abschnitt 3, und
-[security.md](security.md)). Die mitgelieferte `opencode.jsonc` wird deshalb
-versioniert und gehört zum Template.
+For this template, storing it in the root directory is the right place:
+`.opencode/` is excluded from versioning except for three exceptions (see
+[AGENTS.md](../AGENTS.md), Section 3, and [security.md](security.md)). The
+bundled `opencode.jsonc` is therefore versioned and part of the template.
 
-Konfigurationsänderungen gelten ohne Neustart; `opencode reload` auf der
-Kommandozeile erzwingt ein Neuladen.
+Configuration changes take effect without a restart; `opencode reload` on the
+command line forces a reload.
 
-## 5. Voraussetzungen und Installation
+## 5. Prerequisites and installation
 
-`lsp: true` allein genügt nicht: Der Language Server der jeweiligen Sprache
-muss installiert sein.
+`lsp: true` alone is not enough: the language server for the respective
+language must be installed.
 
-**Language Server werden immer projektlokal installiert.** Globale
-Installationen wie `npm install -g`, `pip install --user` oder `go install` in
-ein globales Verzeichnis verändern die Maschine, nicht das Projekt: Sie sind
-nicht reproduzierbar, stehen in keiner Abhängigkeitsdatei und fehlen auf jedem
-anderen Rechner. Ein Projekt installiert seine Server deshalb als
-Entwicklungsabhängigkeit und startet sie über den Paketmanager des Projekts.
+**Language servers are always installed project-locally.** Global
+installations such as `npm install -g`, `pip install --user` or `go install`
+into a global directory change the machine, not the project: they are not
+reproducible, are not in any dependency file and are missing on every other
+machine. A project therefore installs its servers as a development dependency
+and starts them via the project's package manager.
 
-| Sprache | Language Server | Projektlokale Installation | Startbefehl |
+| Language | Language server | Project-local installation | Start command |
 | --- | --- | --- | --- |
 | Python | `pyright` | `npm install --save-dev pyright` | `npx pyright-langserver --stdio` |
-| Python (Alternative) | `python-lsp-server` | `uv add --dev python-lsp-server` | `uv run pylsp` |
+| Python (alternative) | `python-lsp-server` | `uv add --dev python-lsp-server` | `uv run pylsp` |
 | TypeScript, JavaScript | `typescript-language-server` | `npm install --save-dev typescript-language-server typescript` | `npx typescript-language-server --stdio` |
-| Go | `gopls` | `go get -tool golang.org/x/tools/gopls@latest` (Go ab 1.24) | `go tool gopls` |
-| Markdown | `marksman` | Release-Binary nach `.tools/marksman` legen (siehe [tools.md](tools.md)) | `.tools/marksman server` |
+| Go | `gopls` | Project-local binary `gopls` v0.25.0 in `.tools/bin/` | `.tools/bin/gopls` |
+| Markdown | `marksman` | Place the release binary at `.tools/marksman` (see [tools.md](tools.md)) | `.tools/marksman server` |
 | Robot Framework | `robotframework-lsp` | `uv add --dev robotframework-lsp` | `uv run robotframework_ls` |
 
-Für Server ohne Paketmanager — `rust-analyzer`, `jdtls`, `clangd` — legt das
-Projekt das Binary in ein projekteigenes Verzeichnis ab, zum Beispiel
-`.tools/`, und verweist in der Konfiguration darauf. `.tools/` gehört in die
-`.gitignore`. Bezugsquelle und Beschaffung pflegt das Projekt in
-[tools.md](tools.md); eine Version gehört in die Abhängigkeitsdatei des
-Projekts oder in `skills-lock.json`, nicht in die README.
+In this project the Go toolchain is Go 1.27.5 from Fedora dnf; `gopls`
+(v0.25.0) and `shfmt` (v3.15.0) are kept project-locally in `.tools/bin/` and
+are not installed globally.
 
-Die Tabelle nennt Beispiele, keine Pflicht. Ein Projekt trägt seine
-tatsächlichen Server in seine Konfiguration ein und pflegt sie in
-[tools.md](tools.md).
+For servers without a package manager — `rust-analyzer`, `jdtls`, `clangd` —
+the project places the binary in a project-owned directory, for example
+`.tools/`, and points to it in the configuration. `.tools/` belongs in
+`.gitignore`. The project maintains the source and acquisition in
+[tools.md](tools.md); a version belongs in the project's dependency file or in
+`skills-lock.json`, not in the README.
 
-## 6. Beispiele je Dateityp
+The table gives examples, not requirements. A project enters its actual
+servers in its configuration and maintains them in [tools.md](tools.md).
 
-Die folgenden Einträge zeigen die Form für typische Dateitypen. Die Paketnamen
-und Binaries stammen aus unterschiedlichen Quellen: aus der npm-Registry für
-die Node-basierten Server, aus PyPI für die Python-basierten Server, aus den
-GitHub-Releases für `marksman` und aus einer Container-Registry für das
-Podman-Beispiel. Die Startbefehle prüft ein Projekt mit einem Testaufruf, bevor
-es sich darauf verlässt.
+## 6. Examples per file type
+
+The following entries show the form for typical file types. The package names
+and binaries come from different sources: from the npm registry for the
+Node-based servers, from PyPI for the Python-based servers, from the GitHub
+releases for `marksman` and from a container registry for the Podman example.
+A project verifies the start commands with a test call before relying on them.
 
 ```jsonc
 {
@@ -143,7 +142,7 @@ es sich darauf verlässt.
       "extensions": [".json", ".jsonc"]
     },
 
-    // YAML, mit Kubernetes-Schema
+    // YAML, with Kubernetes schema
     "yaml": {
       "command": ["npx", "yaml-language-server", "--stdio"],
       "extensions": [".yml", ".yaml"],
@@ -161,21 +160,21 @@ es sich darauf verlässt.
       "extensions": [".sh", ".bash"]
     },
 
-    // Dockerfile und Containerfile
+    // Dockerfile and Containerfile
     "dockerfile": {
       "command": ["npx", "docker-langserver", "--stdio"],
       "extensions": ["Dockerfile", "Containerfile", ".dockerfile"]
     },
 
-    // Markdown (Marksman, projektlokal unter .tools/)
+    // Markdown (Marksman, project-local under .tools/)
     "markdown": {
       "command": [".tools/marksman", "server"],
       "extensions": [".md", ".markdown"]
     },
 
-    // Language Server im Container (Podman), Projekt schreibgeschützt.
-    // Alternative zu "yaml" oben: Es darf immer nur einer der beiden Einträge
-    // aktiv sein, weil beide dieselben Dateiendungen beanspruchen.
+    // Language server in the container (Podman), project read-only.
+    // Alternative to "yaml" above: only one of the two entries may be
+    // active at a time because both claim the same file extensions.
     // "yaml-container": {
     //   "command": [
     //     "podman", "run", "--rm", "-i", "--userns=keep-id",
@@ -188,75 +187,73 @@ es sich darauf verlässt.
 }
 ```
 
-Zu den Einträgen:
+About the entries:
 
-- **JSON:** `vscode-json-languageserver` ist der Server. Namensähnliche Pakete
-  wie `json-language-server` sind Platzhalter ohne Server und dürfen nicht
-  verwendet werden.
-- **YAML:** `yaml-language-server` bringt den SchemaStore und den
-  Kubernetes-CRD-Store ab Werk mit; beide sind standardmäßig aktiv. Das
-  reservierte Schlüsselwort `kubernetes` in `yaml.schemas` lädt die
-  Kubernetes-Schemata, `yaml.kubernetesVersion` wählt die Version. Ob das Feld
-  `initialization` die Einstellungen als Initialisierungsoptionen erreicht,
-  prüft das Projekt mit einem Testaufruf.
-- **Podman und Docker:** Compose-Dateien sind YAML und fallen unter den
-  YAML-Server. Der auskommentierte Eintrag `yaml-container` zeigt, wie ein
-  Server selbst im Container läuft: `-i` für die Standardeingabe, `--rm` für
-  ein sauberes Ende, `--userns=keep-id` für rootless Podman, damit Dateien dem
-  Benutzer gehören, und `:ro` als Schreibschutz. Braucht der Server
-  Schreibrechte, entfällt `:ro`. Von `yaml` und `yaml-container` darf nur einer
-  aktiv sein. Der Block ist JSONC: Das abschließende Komma nach `markdown`
-  bleibt stehen, damit sich `yaml-container` durch Entfernen der
-  Kommentarzeichen aktivieren lässt.
-- **Dockerfile:** Das Paket heißt `dockerfile-language-server-nodejs`, das
-  Binary `docker-langserver`.
-- **Kubernetes:** Zuständig ist der YAML-Server mit dem Schlüsselwort
-  `kubernetes`; für Custom Resources ist der CRD-Store aktiv. Die Validierung
-  fertiger Manifeste bleibt Aufgabe von `kubeconform` oder `kubectl` — das ist
-  kein Language Server.
-- **Markdown:** Empfohlen wird `marksman` — ein regulärer Language Server mit
-  Completion, Definition, Referenzen, Rename und Diagnosen, der als
-  eigenständiges Binary für macOS, Linux und Windows kommt. Der Pfad in der
-  Konfiguration ist relativ zum Projektwurzelverzeichnis; startet der Server
-  nicht, hilft ein absoluter Pfad. Marksman braucht einen Projektwurzelordner:
-  Entweder ein Git-Repository oder eine `.marksman.toml` im Wurzelverzeichnis.
-  Das npm-Paket `vscode-markdown-languageserver` ist **keine** Alternative: Es
-  hat kein Binary, verlangt mehrere eigene Client-Requests
-  (`markdown/fs/readFile`, Watcher) und ist laut eigenem README noch nicht mit
-  anderen Clients getestet. Der Linter bleibt davon unberührt: `markdownlint`
-  ist im `pre-commit`-Hook bereits als Hinweis eingebunden (siehe
-  [quality.md](quality.md)).
+- **JSON:** `vscode-json-languageserver` is the server. Similarly named
+  packages such as `json-language-server` are placeholders without a server
+  and must not be used.
+- **YAML:** `yaml-language-server` ships the SchemaStore and the Kubernetes CRD
+  store by default; both are active by default. The reserved keyword
+  `kubernetes` in `yaml.schemas` loads the Kubernetes schemas,
+  `yaml.kubernetesVersion` selects the version. Whether the `initialization`
+  field passes the settings as initialization options is checked by the
+  project with a test call.
+- **Podman and Docker:** Compose files are YAML and fall under the YAML
+  server. The commented-out entry `yaml-container` shows how a server runs in a
+  container itself: `-i` for standard input, `--rm` for a clean end,
+  `--userns=keep-id` for rootless Podman so that files belong to the user, and
+  `:ro` for write protection. If the server needs write access, `:ro` is
+  omitted. Only one of `yaml` and `yaml-container` may be active. The block is
+  JSONC: the trailing comma after `markdown` remains so that `yaml-container`
+  can be enabled by removing the comment markers.
+- **Dockerfile:** The package is called `dockerfile-language-server-nodejs`,
+  the binary `docker-langserver`.
+- **Kubernetes:** The YAML server with the keyword `kubernetes` is responsible;
+  the CRD store is active for custom resources. Validating finished manifests
+  remains the job of `kubeconform` or `kubectl` — that is not a language
+  server.
+- **Markdown:** `marksman` is recommended — a regular language server with
+  completion, definition, references, rename and diagnostics, delivered as a
+  standalone binary for macOS, Linux and Windows. The path in the
+  configuration is relative to the project root directory; if the server does
+  not start, an absolute path helps. Marksman needs a project root folder:
+  either a Git repository or a `.marksman.toml` in the root directory. The npm
+  package `vscode-markdown-languageserver` is **not** an alternative: it has no
+  binary, requires several custom client requests (`markdown/fs/readFile`,
+  watchers) and, according to its own README, has not yet been tested with
+  other clients. The linter is unaffected: `markdownlint` is already
+  integrated as a notice in the `pre-commit` hook (see [quality.md](quality.md)).
 
-## 7. Zusammenspiel mit den Hooks
+## 7. Interaction with the hooks
 
-- Der `pre-commit`-Hook validiert gestagte `*.json`-Dateien. `*.jsonc` ist
-  davon ausgenommen, damit Kommentare in `opencode.jsonc` zulässig bleiben.
-- Die Linter-Konfiguration des Projekts (`.editorconfig`, `.markdownlint.yaml`,
-  `.megalinter.yaml`) gilt unverändert; `opencode.jsonc` ist eine
-  Konfigurationsdatei wie jede andere.
-- Diagnosen aus Language Servern ersetzen keine Tests und keinen Hook. Sie
-  zeigen Fehler früh, ersetzen aber keinen Nachweis im Gate.
+- The `pre-commit` hook validates staged `*.json` files. `*.jsonc` is excluded
+  so that comments in `opencode.jsonc` remain allowed.
+- The project's linter configuration (`.editorconfig`, `.markdownlint.yaml`,
+  `.megalinter.yaml`) applies unchanged; `opencode.jsonc` is a configuration
+  file like any other.
+- Diagnostics from language servers do not replace tests or a hook. They show
+  errors early but do not replace evidence in the gate.
 
-## 8. Agentenseitiger Weg
+## 8. The agent-side path
 
-Für Agenten gibt es zwei Wege; keiner davon ist Teil dieses Templates:
+For agents there are two paths; neither is part of this template:
 
-- **Nativ über Berechtigungen:** Der Berechtigungsschlüssel `lsp` ist im
-  V2-Berechtigungsobjekt vorhanden. Ob er einem Agenten LSP-Daten verschafft,
-  hängt von Version, Agenten-Konfiguration und Plugin ab; die veröffentlichte
-  Dokumentation stuft ihn derzeit nicht als aktuelle V2-Core-Berechtigung ein.
-  Ein Projekt prüft das am besten mit einem Testaufruf, statt es anzunehmen.
-- **Über einen MCP-Server**, der LSP-Funktionen als Werkzeuge anbietet —
-  Definitionen aufsuchen, Referenzen finden, Typen lesen, Diagnosen nach einer
-  Änderung prüfen. Das ist ein eigener Baustein, unabhängig vom Feld `lsp`.
+- **Natively via permissions:** The permission key `lsp` exists in the V2
+  permission object. Whether it provides LSP data to an agent depends on the
+  version, agent configuration and plugin; the published documentation
+  currently does not classify it as a current V2 core permission. A project is
+  best advised to check this with a test call instead of assuming it.
+- **Via an MCP server** that offers LSP functions as tools — looking up
+  definitions, finding references, reading types, checking diagnostics after a
+  change. That is a separate building block, independent of the `lsp` field.
 
-Die Vorteile liegen in der Präzision: Eine Suche nach einem Symbolnamen
-liefert auch Kommentare, Zeichenketten und gleichnamige Symbole; ein Language
-Server liefert die tatsächlichen Aufrufer. Grenzen bleiben: Ein Language
-Server ersetzt weder Tests noch eine Architekturprüfung.
+The advantages lie in precision: a search for a symbol name also returns
+comments, strings and symbols with the same name; a language server returns
+the actual callers. Limits remain: a language server replaces neither tests
+nor an architecture check.
 
-## 9. Bezug zu Tests und Gates
+## 9. Relation to tests and gates
 
-Diagnosen sind ein Hinweis, kein Nachweis. Was vor einem Merge nachgewiesen
-werden muss, steht in [testing.md](testing.md) und
+Diagnostics are an indication, not evidence. What must be evidenced before a
+merge is described in [testing.md](testing.md) and
 [project-start.md](project-start.md).

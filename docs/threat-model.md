@@ -1,177 +1,171 @@
-# Threat-Model
+# Threat model
 
 [README](../README.md) → [docs/index.md](index.md) → **threat-model.md**
 
-Grundgerüst für das Threat-Model eines Projekts aus dieser Vorlage.
-Anleitungstext und Platzhalter `{{…}}` werden durch die projektspezifischen
-Angaben ersetzt; die Abschnittsstruktur bleibt erhalten. Dieses Dokument
-deckt jede Komponente aus [architecture.md](architecture.md) ab (Kriterium
-AB4.3 in [abnahme.md](abnahme.md)).
+Skeleton for a project's threat model from this template. The guidance text
+and the placeholder `{{…}}` are replaced by the project-specific information;
+the section structure is retained. This document covers every component from
+[architecture.md](architecture.md) (criterion AB4.3 in [abnahme.md](abnahme.md)).
 
-## 1. Zweck und Systemgrenze
+## 1. Purpose and system boundary
 
-Dieses Dokument benennt die Bedrohungen der Architektur und ihre
-Gegenmaßnahmen. Es legt fest, was im Modell liegt und was nicht:
+This document names the architecture's threats and their countermeasures. It
+defines what is inside the model and what is not:
 
-- **Im Modell:** `{{im-modell}}` – alle Komponenten, Datenflüsse und
-  Vertrauensgrenzen aus [architecture.md](architecture.md).
-- **Nicht im Modell:** `{{nicht-im-modell}}` – ausdrücklich ausgegrenzte
-  Bereiche mit Begründung.
+- **In the model:** `{{im-modell}}` – all components, data flows and trust
+  boundaries from [architecture.md](architecture.md).
+- **Not in the model:** `{{nicht-im-modell}}` – explicitly excluded areas with
+  justification.
 
-Die Systemgrenze folgt der Architektur in
-[architecture.md](architecture.md); ändert sich diese, wird dieses Modell
-mitgeändert (siehe Abschnitt 9).
+The system boundary follows the architecture in
+[architecture.md](architecture.md); if that changes, this model changes with
+it (see Section 9).
 
 ## 2. Assets
 
-Zu schützende Werte des Projekts `{{projektname}}`, zum Beispiel:
+Values of the project `Verteilter-Taschenrechner-Golang` that must be
+protected, for example:
 
-- Secrets und Zugangsdaten: `{{secrets}}`
-- Daten in der Datenbank: `{{db-daten}}`
-- Nachrichten in der Message Queue: `{{mq-nachrichten}}`
-- Agenten- und Berechtigungskonfiguration: `{{agenten-konfiguration}}`
-- Build- und CI-Umgebung: `{{build-ci}}`
-- Nutzerdaten: `{{nutzerdaten}}`
+- Secrets and credentials: `{{secrets}}`
+- Data in the database: `{{db-daten}}`
+- Messages in the message queue: `{{mq-nachrichten}}`
+- Agent and permission configuration: `{{agenten-konfiguration}}`
+- Build and CI environment: `{{build-ci}}`
+- User data: `{{nutzerdaten}}`
 
-Je Asset werden Schutzbedarf und die Stelle dokumentiert, an der es
-verarbeitet wird: `{{asset-schutzbedarf}}`.
+For each asset, its protection need and the place where it is processed are
+documented: `{{asset-schutzbedarf}}`.
 
-## 3. Akteure und Angreifermodell
+## 3. Actors and attacker model
 
-Berücksichtigte Akteure, zum Beispiel:
+Considered actors, for example:
 
-- unauthentifizierter Nutzer
-- authentifizierter Nutzer
-- böswilliger oder fehlgeleiteter Agent
-- kompromittierter Fremd-Skill
-- Insider
-- Lieferkette (Abhängigkeiten, Werkzeuge, Artefakte)
-- lokaler Angreifer
+- unauthenticated user
+- authenticated user
+- malicious or misguided agent
+- compromised third-party skill
+- insider
+- supply chain (dependencies, tools, artifacts)
+- local attacker
 
-Je Akteur werden Zugriff, Fähigkeiten und Annahmen festgehalten:
+For each actor, access, capabilities and assumptions are recorded:
 `{{akteur-annahmen}}`.
 
-## 4. Datenfluss-Diagramm mit Trust Boundaries
+## 4. Data flow diagram with trust boundaries
 
-Das Datenfluss-Diagramm steht in [architecture.md](architecture.md) und
-wird von hier aus referenziert; es wird nicht dupliziert.
+The data flow diagram is in [architecture.md](architecture.md) and is
+referenced from here; it is not duplicated.
 
-Trust Boundaries, zum Beispiel:
+Trust boundaries, for example:
 
-- Browser
-- Reverse Proxy
-- App-Netz
-- Datenbank (DB)
-- Message Queue (MQ)
-- OTel-Collector
-- Agenten-Runtime
-- Hooks/CI
-- Agent-Bus
+- browser
+- reverse proxy
+- app network
+- database (DB)
+- message queue (MQ)
+- OTel collector
+- agent runtime
+- hooks/CI
+- agent bus
 
-Projektspezifische Grenzen ergänzen: `{{trust-boundaries}}`. Für jeden
-Datenfluss über eine Grenze werden Richtung, Datenart und Schutzmaßnahme
-an der Grenze dokumentiert: `{{datenfluss-schutz}}`.
+Add project-specific boundaries: `{{trust-boundaries}}`. For every data flow
+across a boundary, direction, data type and protective measure at the boundary
+are documented: `{{datenfluss-schutz}}`.
 
-## 5. Komponentenliste
+## 5. Component list
 
-Jede Komponente aus [architecture.md](architecture.md) muss hier
-erscheinen; ein Fehlen ist ein Befund nach AB4.3 in
+Every component from [architecture.md](architecture.md) must appear here; a
+missing one is a finding according to AB4.3 in
 [abnahme.md](abnahme.md).
 
-| Komponente | Verantwortung | In [architecture.md](architecture.md) |
+| Component | Responsibility | In [architecture.md](architecture.md) |
 | --- | --- | --- |
 | `{{komponente}}` | `{{verantwortung}}` | `{{referenz}}` |
 
-## 6. Bedrohungen je Komponente (STRIDE)
+## 6. Threats per component (STRIDE)
 
-STRIDE-Kategorien, ausgeschrieben:
+STRIDE categories, spelled out:
 
-- **S**poofing – Identitätsvortäuschung
-- **T**ampering – Manipulation von Daten
-- **R**epudiation – Abstreiten einer Handlung
-- **I**nformation Disclosure – Offenlegung von Informationen
-- **D**enial of Service – Verfügbarkeitsangriff
-- **E**levation of Privilege – Rechteausweitung
+- **S**poofing – pretending to be another identity
+- **T**ampering – manipulation of data
+- **R**epudiation – denying an action
+- **I**nformation disclosure – exposing information
+- **D**enial of service – availability attack
+- **E**levation of privilege – gaining higher rights
 
-Hinweis: Enthält das System personenbezogene Daten, ist LINDDUN
-ergänzend zu STRIDE sinnvoll.
+Note: if the system contains personal data, LINDDUN is a useful complement to
+STRIDE.
 
-Die IDs `T1`, `T2`, … sind stabil und werden nie wiederverwendet; eine ID
-bezeichnet genau eine Bedrohung und ist in Findings und Tasks
-referenzierbar. Die Spalte `Zieltyp/Ziel` nennt einen der Typen
-Komponente, Datenfluss, Zone/Boundary oder Gesamtsystem mit dem
-konkreten Namen, zum Beispiel `Datenfluss: {{datenfluss}}`. Die
-Referenz verweist auf den Backlog-Task oder das Finding, das die
-Bedrohung behandelt; die Spalte `Gegenmaßnahme` verweist auf die
-IDs der folgenden Tabelle „Gegenmaßnahmen“.
+The IDs `T1`, `T2`, … are stable and never reused; an ID designates exactly one
+threat and can be referenced in findings and tasks. The column `Target type/Target`
+names one of the types component, data flow, zone/boundary or overall system
+with the concrete name, for example `Data flow: {{datenfluss}}`. The reference
+points to the backlog task or the finding that addresses the threat; the
+column `Countermeasure` refers to the IDs of the following "Countermeasures"
+table.
 
-| ID | Komponente | Zieltyp/Ziel | STRIDE | Bedrohung | Auswirkung | Gegenmaßnahme | Triage | Begründung | Status | Referenz |
+| ID | Component | Target type/Target | STRIDE | Threat | Impact | Countermeasure | Triage | Justification | Status | Reference |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `T1` | `{{komponente}}` | `{{zieltyp}}: {{ziel}}` | `{{stride-kategorie}}` | `{{bedrohung}}` | `{{auswirkung}}` | `{{C-ID}}` | `{{triage}}` | `{{begruendung}}` | `{{status}}` | `{{finding-oder-task}}` |
 
-### Gegenmaßnahmen
+### Countermeasures
 
-Die IDs `C1`, `C2`, … sind stabil und werden nie wiederverwendet; sie
-sind in Findings und Tasks referenzierbar. Eine Maßnahme darf mehrere
-Bedrohungen nennen, und eine Bedrohung darf mehrere Maßnahmen haben.
-Die `Art` ist `präventiv` (verhindert die Bedrohung), `detektiv`
-(erkennt sie) oder `korrigierend` (behebt sie). Der `Status` ist
-`geplant`, `umgesetzt`, `verifiziert` oder `verzichtet`.
+The IDs `C1`, `C2`, … are stable and never reused; they can be referenced in
+findings and tasks. A measure may name several threats, and a threat may have
+several measures. The `Type` is `preventive` (prevents the threat), `detective`
+(detects it) or `corrective` (remediates it). The `Status` is `planned`,
+`implemented`, `verified` or `waived`.
 
-| ID | Bedrohung (Tx) | Maßnahme | Art | Status | Owner | Nachweis |
+| ID | Threat (Tx) | Measure | Type | Status | Owner | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
 | `C1` | `T1` | `{{massnahme}}` | `{{art}}` | `{{status}}` | `{{owner}}` | `{{nachweis}}` |
 
-Statuswerte:
+Status values:
 
-- `behandelt` – Gegenmaßnahme umgesetzt und nachgewiesen
-- `akzeptiert` – Risiko bewusst akzeptiert (siehe Abschnitt 7)
-- `offen` – noch keine Gegenmaßnahme umgesetzt
+- `handled` – countermeasure implemented and evidenced
+- `accepted` – risk consciously accepted (see Section 7)
+- `open` – no countermeasure implemented yet
 
-Triagewerte:
+Triage values:
 
-- `offen` – Entscheidung steht noch aus
-- `akzeptieren` – Risiko bewusst akzeptiert
-- `mindern` – durch eine Gegenmaßnahme reduzieren
-- `delegieren` – Verantwortung an einen anderen Bereich übertragen
-- `eliminieren` – Bedrohung durch Entfernen der Angriffsfläche beseitigen
+- `open` – decision still pending
+- `accept` – risk consciously accepted
+- `mitigate` – reduce through a countermeasure
+- `delegate` – transfer responsibility to another area
+- `eliminate` – remove the threat by removing the attack surface
 
-Die `Begründung` ist Pflicht, sobald die Triage `akzeptieren`,
-`delegieren` oder `eliminieren` ist.
+The `Justification` is mandatory as soon as the triage is `accept`,
+`delegate` or `eliminate`.
 
-## 7. Restrisiken und akzeptierte Risiken
+## 7. Residual risks and accepted risks
 
-Für jedes akzeptierte Risiko werden Begründung, Auswirkungen und
-Verantwortlicher dokumentiert. Die `Restbewertung` ist `niedrig`,
-`mittel` oder `hoch`; die `Entscheidung` ist `akzeptieren`,
-`übertragen`, `vermeiden` oder `mindern`. Das `Review-Datum` legt fest,
-bis wann die Entscheidung erneut geprüft wird.
+For each accepted risk, justification, impact and responsible person are
+documented. The `Residual assessment` is `low`, `medium` or `high`; the
+`Decision` is `accept`, `transfer`, `avoid` or `mitigate`. The `Review date`
+defines until when the decision is reviewed again.
 
-| Risiko | Restbewertung | Entscheidung | Begründung | Verantwortlicher | Review-Datum | Referenz |
+| Risk | Residual assessment | Decision | Justification | Responsible | Review date | Reference |
 | --- | --- | --- | --- | --- | --- | --- |
 | `{{restrisiko}}` | `{{restbewertung}}` | `{{entscheidung}}` | `{{begruendung}}` | `{{verantwortlicher}}` | `{{review-datum}}` | `{{referenz}}` |
 
-## 8. Annahmen
+## 8. Assumptions
 
-Akzeptierte Risiken beruhen oft auf Annahmen; diese Tabelle macht die
-Annahmen sichtbar, damit ihr Wegfall erkannt und neu bewertet werden
-kann.
+Accepted risks often rest on assumptions; this table makes the assumptions
+visible so that their loss can be recognized and reassessed.
 
-| Annahme | Gültigkeit | Auswirkung bei Wegfall | Owner |
+| Assumption | Validity | Impact if lost | Owner |
 | --- | --- | --- | --- |
 | `{{annahme}}` | `{{gueltigkeit}}` | `{{auswirkung-bei-wegfall}}` | `{{owner}}` |
 
-## 9. Pflege
+## 9. Maintenance
 
-Dieses Dokument wird bei jeder Architektur- oder Datenflussänderung
-aktualisiert, spätestens wenn sich Komponenten, Trust Boundaries oder
-Assets in [architecture.md](architecture.md) ändern. Bei jeder Änderung
-wird geprüft:
+This document is updated with every architecture or data flow change, at the
+latest when components, trust boundaries or assets in
+[architecture.md](architecture.md) change. On every change, check:
 
-- Erscheint jede Komponente aus [architecture.md](architecture.md) in
-  Abschnitt 5?
-- Sind neue Bedrohungen in Abschnitt 6 aufgenommen und bewertet?
-- Sind Restrisiken in Abschnitt 7 begründet, verantwortet und mit
-  Review-Datum versehen?
-- Sind die Annahmen in Abschnitt 8 weiterhin gültig und ist ihre
-  Auswirkung bei Wegfall dokumentiert?
+- Does every component from [architecture.md](architecture.md) appear in
+  Section 5?
+- Are new threats included and assessed in Section 6?
+- Are residual risks in Section 7 justified, owned and given a review date?
+- Are the assumptions in Section 8 still valid, and is their impact if lost
+  documented?

@@ -1,19 +1,19 @@
 # CLAUDE.md
 
-Dieses Projekt wird über eine zentrale Anweisungsdatei gesteuert:
+This project is governed by a central instruction file:
 **[AGENTS.md](AGENTS.md)**.
 
-Bitte lies zuerst `AGENTS.md` und befolge alle dort definierten Regeln. Besonders
-wichtig:
+Please read `AGENTS.md` first and follow all rules defined there. Especially
+important:
 
-- Jede Arbeit in einem eigenen Feature-Branch; Merge ausschließlich über einen
-  Pull Request nach `main`.
-- Direkte Pushes auf `main` sind nicht erlaubt (zusätzlich durch den
-  `pre-push`-Hook blockiert).
-- Agents und Agent Skills nur unter `.agents/` ablegen (siehe `AGENTS.md`,
-  Abschnitt 3).
-- LLM-spezifische Konfiguration (`.claude/`, `.opencode/`) bleibt lokal und ist
-  in `.gitignore` eingetragen.
+- Every piece of work in its own feature branch; merge exclusively via a
+  pull request to `main`.
+- Direct pushes to `main` are not allowed (additionally blocked by the
+  `pre-push` hook).
+- Place agents and agent skills only under `.agents/` (see `AGENTS.md`,
+  section 3).
+- LLM-specific configuration (`.claude/`, `.opencode/`) stays local and is
+  listed in `.gitignore`.
 
-`AGENTS.md` ist die **Single Source of Truth**. Diese Datei ist bewusst ein
-schlanker Einstiegspunkt für Claude und dupliziert keine Regeln.
+`AGENTS.md` is the **Single Source of Truth**. This file is deliberately a
+lean entry point for Claude and does not duplicate any rules.

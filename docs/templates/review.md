@@ -1,54 +1,51 @@
-# Review: {{titel}}
+# Review: {{title}}
 
-## Auftrag und Umfang
+## Assignment and scope
 
-Prüfe {{task-id}} und den zugehörigen Diff: {{dateien-branch-oder-pr}}.
-Lies neben dem Diff auch den berührten Code, Aufrufer, Tests und relevante
-Dokumentation. Verfolge den tatsächlichen Datenfluss und berücksichtige die
-im Projekt belegte erwartete Last.
+Review {{task-id}} and the associated diff: {{files-branch-or-pr}}.
+Besides the diff, read the touched code, callers, tests and relevant
+documentation. Follow the actual data flow and take into account the
+expected load documented in the project.
 
-## Prüfkategorien
+## Review categories
 
-- **Bug:** falsches Ergebnis, Absturz, Randfall oder beschädigter Aufrufer.
-- **Risk:** Sicherheitslücke, Datenverlust oder fragile Fehlerbehandlung.
-- **Scale:** Fehler unter der erwarteten Last, etwa Rennen oder ungebremstes
-  Wachstum.
-- **Missing Test:** riskante neue Logik ohne Test, der einen Fehler aufdeckt.
-- **Speed:** relevante Verlangsamung oder belegbarer Aufwand in einem heißen
-  Pfad.
-- **Lean:** unnötiger Code, vorhandene Wiederverwendung oder unbegründete
-  Abstraktion.
+- **Bug:** wrong result, crash, edge case or corrupted caller.
+- **Risk:** security vulnerability, data loss or fragile error handling.
+- **Scale:** failure under the expected load, such as races or unchecked
+  growth.
+- **Missing Test:** risky new logic without a test that exposes a defect.
+- **Speed:** relevant slowdown or demonstrable cost in a hot path.
+- **Lean:** unnecessary code, existing reuse or unfounded abstraction.
 
-## Prüfregeln
+## Review rules
 
-- Jeder Befund braucht einen konkreten Fall: Diese Eingabe oder Situation führt
-  zu diesem falschen Ergebnis. Ohne belegbaren Fall kein Befund.
-- Lies vor dem Bericht die betroffenen Zeilen erneut und prüfe Aufrufer,
-  Randbedingungen und Belege gegen den tatsächlichen Code.
-- Ein `shortcut:`-Kommentar mit benannter Grenze und Zeitpunkt zur Eskalation
-  ist eine dokumentierte Entscheidung, kein Befund. Nur wenn die erwartete
-  Nutzung die Grenze bereits überschreitet, ist das relevant.
-- Schlage den kleinsten funktionierenden Fix vor. Keine vagen Aufforderungen
-  wie „Refactoring erwägen“.
-- Formuliere kompakt: ein Befund pro Zeile oder klar getrenntem Block. Keine
-  Einleitungen wie „Mir ist aufgefallen, dass …“, kein Hedging und keine
-  Wiederholung dessen, was der Diff bereits zeigt.
-- Verwende exakte Zeilennummern und schreibe Symbolnamen in Backticks. Bei
-  Unsicherheit stelle eine echte Frage statt eines als Vorschlag verkleideten
-  Befunds.
-- Jeder Befund enthält vier Teile: **Was ist das?**, **Problem**, **Fix** und
-  **Was passiert, wenn wir es lassen?**
+- Every finding needs a concrete case: this input or situation leads to
+  this wrong result. No finding without a demonstrable case.
+- Before the report, re-read the affected lines and check callers,
+  boundary conditions and evidence against the actual code.
+- A `shortcut:` comment with a named limit and escalation date is a
+  documented decision, not a finding. Only if the expected use already
+  exceeds the limit is it relevant.
+- Propose the smallest working fix. No vague requests like "consider
+  refactoring".
+- Write compactly: one finding per line or clearly separated block. No
+  introductions like "I noticed that …", no hedging and no repetition of
+  what the diff already shows.
+- Use exact line numbers and write symbol names in backticks. When unsure,
+  ask a real question instead of a finding disguised as a suggestion.
+- Every finding has four parts: **What is it?**, **Problem**, **Fix** and
+  **What happens if we leave it?**
 
-## Ergebnis und Ablage
+## Result and storage
 
-Lege das Votum unter `review/{{gate}}/{{task-id}}.md` ab. Verwende ausschließlich
-das Projektschema:
+Store the verdict under `review/{{gate}}/{{task-id}}.md`. Use only the
+project schema:
 
-- `pass` — keine blockierenden Befunde.
-- `fail` — mindestens ein konkret belegter, noch offener Mangel; mit Datei,
-  Zeile und Nachweis.
-- `fail-mit-Auflagen` — Freigabe mit einzeln prüfbaren Auflagen.
+- `pass` — no blocking findings.
+- `fail` — at least one concretely evidenced, still open defect; with file,
+  line and proof.
+- `fail-mit-Auflagen` — approval with individually checkable conditions.
 
-Führe die Prüfkategorien und Befunde kompakt auf. Übernimm kein abweichendes
-Verdict-Schema. Wenn etwas Relevantes nicht geprüft werden konnte, nenne es
-ausdrücklich.
+List the review categories and findings compactly. Do not adopt a deviating
+verdict schema. If something relevant could not be checked, state it
+explicitly.

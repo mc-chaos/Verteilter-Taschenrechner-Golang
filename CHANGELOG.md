@@ -1,149 +1,148 @@
 # Changelog
 
-Alle nennenswerten Änderungen an diesem Projekt werden hier dokumentiert.
-Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
-die Versionierung [Semantic Versioning](https://semver.org/lang/de/).
-SemVer ist für jedes Projekt verbindlich. Versions-Tags verwenden das Format
-`v` gefolgt von der Version, zum Beispiel `v{{version}}`.
+All notable changes to this project are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and versioning follows [Semantic Versioning](https://semver.org/).
+SemVer is mandatory for every project. Version tags use the format
+`v` followed by the version, for example `v{{version}}`.
 
 ## [Unreleased]
 
 ### Added
 
-- Sicherheitsregel für Proxy und Client-Adresse (`docs/security.md`
-  Abschnitt 7): Der Edge-Proxy überschreibt `X-Forwarded-For`, das Frontend
-  vertraut dem Header nur vom eigenen Proxy, Spoofing-Tests sind Pflicht.
-- Menschen-Kontakt per Agent-Bus dokumentiert: `bus_send` mit `to: "Mensch"`
-  stellt in `.bus/inbox/Mensch/` zu und verschickt zusätzlich eine
-  ntfy-Benachrichtigung aufs Handy; Ticket-ID im `subject` oder `text` sowie
-  kurze, secretfreie Formulierung sind Pflicht (`docs/communication.md`,
+- Security rule for proxy and client address (`docs/security.md`
+  section 7): the edge proxy overwrites `X-Forwarded-For`, the frontend
+  trusts the header only from its own proxy, spoofing tests are mandatory.
+- Human contact via the agent bus documented: `bus_send` with `to: "Mensch"`
+  delivers to `.bus/inbox/Mensch/` and additionally sends an ntfy
+  notification to the phone; a ticket ID in `subject` or `text` as well as a
+  short, secret-free wording are mandatory (`docs/communication.md`,
   `.agents/skills/agent-bus/SKILL.md`).
-- Abnahme-Katalog `docs/abnahme.md` (generisch, mit Projektparametern) und
-  Threat-Model-Grundgerüst `docs/threat-model.md` (STRIDE je Komponente)
-  angelegt und verlinkt.
-- Jede Frage, Entscheidung oder Ausnahme an den Menschen wird zusätzlich zum
-  Chat als Backlog-Task mit Assignee `Mensch` angelegt (ID im Titel,
-  Antwort im Task, danach geschlossen); Details in
-  `docs/task-management.md` Abschnitt 9.
-- Klärungspflicht vor dem Projektstart: Fragen zu Werkzeugen und Versionen
-  werden gestellt statt angenommen; fehlende Werkzeuge werden gemeldet statt
-  ersetzt, und offene Fragen blockieren den Start.
-- ATDD-Testautomatisierung mit Robot Framework als eigenständiges Beispiel
-  unter `examples/atdd-pricing/`: fachliche `.robot`-Szenarien, Keywords und
-  Glue-Library, Demo-Testobjekt `pricing_demo`, eigene `pyproject.toml` und
-  `uv.lock`; Doku unter `docs/robotframework-atdd.md`.
-- Projektstart-Hook `.githooks/hooks/pre-commit/070-project-start` mit
-  gemeinsamer Prüflogik in `scripts/lib/project-start-checks.sh`: direkte
-  Prüfpunkte (Git-Repository, `backlog/`, Milestone `M1`, `gh`-Anbindung,
-  LSP- und MCP-Konfiguration in `opencode.jsonc`) und Marker-Pflicht für
-  nicht prüfbare Punkte unter `docs/projekt-start/`; `scripts/doctor.sh`
-  meldet denselben Stand im Abschnitt `== Projektstart ==`; Doku in
-  `docs/project-start.md` Abschnitt 1.
-- Wrapper `scripts/backlog.sh`, der `backlog` stets im Haupt-Checkout ausführt,
-  und Hook `pre-commit/080-backlog-worktree`, der Commits ablehnt, die
-  `backlog/` aus einem verknüpften Worktree stagen; Doctor-Hinweis dazu.
-- `SECURITY.md` mit Meldeweg für Sicherheitslücken angelegt; die Rollen
-  `documenter` und `chronicler` (Rolle `governance`) pflegen sie.
-- Votum-Vorlage `docs/templates/votum.md` ergänzt, auf die der Judge-Skill
-  verweist; im Index und in der Anker-Kette verlinkt.
-- Eingeschränkte Shell für `documenter` und `chronicler` (nur `git add` und
-  `git commit`) in `docs/agents.md` Abschnitt 3 dokumentiert.
-- Meilenstein-Abschluss als eigenes Verfahren dokumentiert:
-  `docs/post-finish.md` beschreibt den automatischen Abschlusslauf ab M2
-  mit eigenem Agenten-Preset, acht gleichrangigen Epics und der Behandlung
-  von Befunden (Blocker als Nachtrag-Task, jede Entscheidung als ADR plus
-  Backlog-Task).
+- Acceptance catalog `docs/abnahme.md` (generic, with project parameters) and
+  threat-model skeleton `docs/threat-model.md` (STRIDE per component)
+  created and linked.
+- Every question, decision or exception for the human is created in addition
+  to the chat as a backlog task with assignee `Mensch` (ID in the title,
+  answer in the task, closed afterwards); details in
+  `docs/task-management.md` section 9.
+- Clarification duty before project start: questions about tools and versions
+  are asked instead of assumed; missing tools are reported instead of
+  replaced, and open questions block the start.
+- ATDD test automation with Robot Framework as a standalone example
+  under `examples/atdd-pricing/`: business `.robot` scenarios, keywords and
+  glue library, demo test object `pricing_demo`, own `pyproject.toml` and
+  `uv.lock`; documentation in `docs/robotframework-atdd.md`.
+- Project-start hook `.githooks/hooks/pre-commit/070-project-start` with
+  shared check logic in `scripts/lib/project-start-checks.sh`: directly
+  checked points (Git repository, `backlog/`, milestone `M1`, `gh` connection,
+  LSP and MCP configuration in `opencode.jsonc`) and marker obligation for
+  points that cannot be checked under `docs/projekt-start/`; `scripts/doctor.sh`
+  reports the same state in the section `== Projektstart ==`; documentation in
+  `docs/project-start.md` section 1.
+- Wrapper `scripts/backlog.sh` that always runs `backlog` in the main checkout,
+  and hook `pre-commit/080-backlog-worktree` that rejects commits staging
+  `backlog/` from a linked worktree; doctor hint about it.
+- `SECURITY.md` with a reporting channel for security vulnerabilities created;
+  the roles `documenter` and `chronicler` (role `governance`) maintain it.
+- Vote template `docs/templates/votum.md` added, referenced by the judge skill;
+  linked in the index and in the anchor chain.
+- Restricted shell for `documenter` and `chronicler` (only `git add` and
+  `git commit`) documented in `docs/agents.md` section 3.
+- Milestone completion documented as its own procedure:
+  `docs/post-finish.md` describes the automatic completion run from M2
+  with its own agent preset, eight peer epics and the handling
+  of findings (blockers as follow-up tasks, every decision as an ADR plus
+  backlog task).
 
 ### Changed
 
-- Kontext-Disziplin des Orchestrators in `AGENTS.md` §0 verankert
-  (kleine Ausgaben, Delegation, externes Gedächtnis, knapper Bus) und
-  in `docs/communication.md` Abschnitt 1 beschrieben.
-- Council in `AGENTS.md` verankert und in `docs/communication.md`,
-  `.agents/skills/agent-bus/SKILL.md` und `docs/agents.md` beschrieben.
-- Council-Votum auf Mehrheit umgestellt: ein Mehrheits-Votum gilt als
-  Antwort des Menschen; bei Gleichstand oder 0 Voten entscheidet der
-  Mensch (`AGENTS.md` Abschnitt 4, `docs/agents.md`).
-- Hooks gehärtet: Bash-4.4-Gate für `020-hygiene` und `060-role-write-scope`,
-  temporäre Dateien unter `.tmp/`, Sicherung fremder Hooks vor dem Ersetzen,
-  Ableitung der Hook-Typen aus vorhandenen Verzeichnissen und Prüfung der
-  installierten Einträge.
-- Schreibpfade von `smith` und `warden` erweitert und das Schreiben von
-  Manifesten unter `tests/` durch `prover` gesperrt; `pre-push/010` lässt
-  zusätzlich `backlog/<JJJJ-MM-TT>` als Branch-Muster zu.
-- Hook-Dokumentation korrigiert und den Backlog-Ablauf über den täglichen
-  Branch in Workflow- und Task-Management-Dokumentation ergänzt.
-- Doku präzisiert: `backlog`-CLI löst das Projekt per Aufwärtssuche vom
-  cwd auf; Worktree-Falle und Verweis auf `scripts/backlog.sh` in
-  `docs/workflow.md` und `docs/task-management.md`.
-- `scripts/backlog.sh` im Backlog-Skill und in `docs/task-management.md`
-  Abschnitt 8 beschrieben: Aufruf über den Wrapper, damit `backlog` immer im
-  Haupt-Checkout läuft.
-- AGENTS.md: Orchestrator darf ausschließlich Git-Befehle ausführen;
-  `.bus/**` als Schreibbereich (Laufzeitzustand); Terminologie
-  Votum/Subagent/Meilenstein; Bus-Details verweisen auf
+- Context discipline of the orchestrator anchored in `AGENTS.md` §0
+  (small outputs, delegation, external memory, concise bus) and
+  described in `docs/communication.md` section 1.
+- Council anchored in `AGENTS.md` and described in `docs/communication.md`,
+  `.agents/skills/agent-bus/SKILL.md` and `docs/agents.md`.
+- Council vote switched to majority: a majority vote counts as the
+  human's answer; on a tie or 0 votes the human decides
+  (`AGENTS.md` section 4, `docs/agents.md`).
+- Hooks hardened: Bash 4.4 gate for `020-hygiene` and `060-role-write-scope`,
+  temporary files under `.tmp/`, backup of foreign hooks before replacement,
+  derivation of hook types from existing directories and checking of the
+  installed entries.
+- Write paths of `smith` and `warden` extended, and writing manifests under
+  `tests/` locked for `prover`; `pre-push/010` additionally allows
+  `backlog/<YYYY-MM-DD>` as a branch pattern.
+- Hook documentation corrected and the backlog process via the daily
+  branch added to the workflow and task-management documentation.
+- Documentation clarified: the `backlog` CLI resolves the project by searching
+  upwards from the cwd; worktree pitfall and reference to `scripts/backlog.sh`
+  in `docs/workflow.md` and `docs/task-management.md`.
+- `scripts/backlog.sh` described in the backlog skill and in
+  `docs/task-management.md` section 8: invoke via the wrapper so that `backlog`
+  always runs in the main checkout.
+- AGENTS.md: orchestrator may only run Git commands;
+  `.bus/**` as write scope (runtime state); terminology
+  vote/subagent/milestone; bus details refer to
   `docs/communication.md`.
-- Doku: Gate-Kette mit Dokumentations-Gate angeglichen; Terminologie
-  vereinheitlicht; `docs/communication.md` neu; README-Hook-Texte gestrafft;
-  SemVer nur noch in `docs/workflow.md` normativ.
-- `warden` darf `.github/workflows/` schreiben (Berechtigung und
-  Rollen-Hook); die Tabelle in `docs/workflow.md` Abschnitt 7 ergänzt das.
-- `governance` darf `CLAUDE.md` schreiben.
-- `VERSION` wird jetzt von `warden` gepflegt statt von `smith`; die
-  Rollen-Tabelle in `docs/agents.md` Abschnitt 2 ist angepasst.
-- `orchestrator` darf zusätzlich die Codemap-Dateien `.slim/codemap.json`,
-  `codemap.md` und `*/codemap.md` schreiben (Host-Berechtigungen und
-  Rollen-Hook); die Tabelle in `docs/workflow.md` Abschnitt 7 ergänzt das.
-- `orchestrator` darf in der Shell neben Git-Befehlen das Codemap-Skript
-  (`codemap.mjs`) ausführen, damit die Codemap autonomer aktualisiert werden
-  kann; die Schreibhoheit für die Codemap-Dateien bleibt unverändert.
-- Agenten-Übersicht `docs/agents.md` angelegt, Rollen-Tabelle aus
-  `docs/workflow.md` §7 dorthin migriert, Verweise nachgezogen.
-- Threat-Model-Grundgerüst `docs/threat-model.md` um Zieltyp/Ziel,
-  Triage und Begründung in der STRIDE-Tabelle, eine Tabelle
-  „Gegenmaßnahmen“ mit stabilen `C`-IDs, Restbewertung, Entscheidung und
-  Review-Datum bei den Restrisiken sowie einen Abschnitt „Annahmen“
-  ergänzt (Anlehnung an precogly).
-- Agenten-Katalog in `docs/agents.md` um die Beschreibungen von `fixer`,
-  `explorer`, `oracle`, `observer` und `designer` aus der
-  Host-Agentenkonfiguration ergänzt.
-- Task-Status-Vokabular um `Cancelled` ergänzt (`docs/task-management.md`
-  Abschnitt 7): gilt für abgebrochene Spikes, überholte Fragen und ersetzte
-  Tasks, verlangt einen Begründungskommentar und zählt nicht als erledigt;
-  die Statusliste wird nach `backlog init` in `backlog/config.yml` gepflegt.
-- Spikes werden immer geschlossen: `Done` mit beantworteter Ausgangsfrage und
-  festgehaltener Decision oder `Cancelled` bei fehlender brauchbarer Antwort,
-  überschrittener Zeitbox oder überholter Frage.
-- GitHub ist Pflicht: `main` liegt auf GitHub, jeder Pull Request gegen `main`
-  läuft über GitHub (`gh pr create` / `gh pr merge`); die
-  Repository-Sichtbarkeit (öffentlich oder privat) wird beim Projektstart
-  erfragt.
-- PR-Ablauf in `docs/workflow.md` vervollständigt: `gh pr checks --watch`
-  wartet die Checks vor dem Merge ab, und das Nachziehen von `main` nutzt
+- Documentation: gate chain aligned with the documentation gate; terminology
+  unified; `docs/communication.md` new; README hook texts streamlined;
+  SemVer only normative in `docs/workflow.md`.
+- `warden` may write `.github/workflows/` (permission and role hook); the
+  table in `docs/workflow.md` section 7 reflects this.
+- `governance` may write `CLAUDE.md`.
+- `VERSION` is now maintained by `warden` instead of `smith`; the role
+  table in `docs/agents.md` section 2 is adjusted.
+- `orchestrator` may additionally write the codemap files `.slim/codemap.json`,
+  `codemap.md` and `*/codemap.md` (host permissions and role hook); the table
+  in `docs/workflow.md` section 7 reflects this.
+- `orchestrator` may run the codemap script (`codemap.mjs`) in the shell in
+  addition to Git commands, so the codemap can be updated more autonomously;
+  write authority for the codemap files remains unchanged.
+- Agent overview `docs/agents.md` created, role table migrated there from
+  `docs/workflow.md` §7, references updated.
+- Threat-model skeleton `docs/threat-model.md` extended with target type/target,
+  triage and rationale in the STRIDE table, a table
+  "Countermeasures" with stable `C` IDs, residual assessment, decision and
+  review date for the residual risks, and a section "Assumptions"
+  (modelled on precogly).
+- Agent catalog in `docs/agents.md` extended with the descriptions of `fixer`,
+  `explorer`, `oracle`, `observer` and `designer` from the
+  host agent configuration.
+- Task status vocabulary extended with `Cancelled` (`docs/task-management.md`
+  section 7): applies to abandoned spikes, superseded questions and replaced
+  tasks, requires a justification comment and does not count as done;
+  the status list is maintained in `backlog/config.yml` after `backlog init`.
+- Spikes are always closed: `Done` with the initial question answered and
+  the decision recorded, or `Cancelled` when no usable answer exists, the
+  timebox is exceeded or the question is superseded.
+- GitHub is mandatory: `main` lives on GitHub, every pull request against `main`
+  runs via GitHub (`gh pr create` / `gh pr merge`); the
+  repository visibility (public or private) is asked at project start.
+- PR flow completed in `docs/workflow.md`: `gh pr checks --watch`
+  waits for the checks before the merge, and updating `main` uses
   `git pull --ff-only`.
-- Troubleshooting-Hinweis in `docs/quality.md`: Bei einem MegaLinter-
-  Cache-Fehler den Commit genau einmal wiederholen; wiederholtes Scheitern
-  ist ein echter Befund.
-- `git add` und `git commit` für `smith`, `prover` und `warden` freigegeben;
-  alle übrigen Git-Schreibbefehle (`push`, `merge`, `rebase`, `reset`,
-  `restore`, `stash`, `checkout`, `apply`, `worktree`, `branch`) bleiben
-  gesperrt (`docs/agents.md` Abschnitt 3).
-- Die Doku-Rollen `documenter` und `chronicler` (`governance`) dürfen
-  zusätzlich den Backlog-Wrapper `scripts/backlog.sh` ausführen, damit
-  `backlog` immer im Haupt-Checkout läuft (`docs/agents.md` Abschnitt 3).
+- Troubleshooting hint in `docs/quality.md`: on a MegaLinter
+  cache error, repeat the commit exactly once; repeated failure
+  is a real finding.
+- `git add` and `git commit` enabled for `smith`, `prover` and `warden`;
+  all other Git write commands (`push`, `merge`, `rebase`, `reset`,
+  `restore`, `stash`, `checkout`, `apply`, `worktree`, `branch`) remain
+  blocked (`docs/agents.md` section 3).
+- The documentation roles `documenter` and `chronicler` (`governance`) may
+  additionally run the backlog wrapper `scripts/backlog.sh`, so that
+  `backlog` always runs in the main checkout (`docs/agents.md` section 3).
 
 ### Fixed
 
-- Der Modellkonfigurations-Validator berücksichtigt jetzt auch Marketplace-
-  und benutzerdefinierte Agents. Agents ohne Modell werden als Warnung
-  ausgegeben; `--strict` beendet den Validator nur dann mit Status 1, wenn
-  ein Agent kein Modell hat. Andere Warnungen blockieren nicht; ohne
-  `--strict` bleibt der Status 0.
-- `pyproject.toml` der Wurzel trägt als Paketnamen einen gültigen Platzhalter
-  (`projektname`) statt `{{project_name}}`. Der bisherige Wert war kein
-  gültiger Paketname nach PEP 508, sodass `uv` bei jedem projektlesenden
-  Aufruf abbrach — auch in Unterprojekten wie `examples/atdd-pricing`, weil es
-  die Wurzel-`pyproject.toml` mitliest.
+- The model configuration validator now also covers marketplace
+  and custom agents. Agents without a model are reported as a warning;
+  `--strict` exits the validator with status 1 only if
+  an agent has no model. Other warnings do not block; without
+  `--strict` the status remains 0.
+- The root `pyproject.toml` uses a valid placeholder as package name
+  (`projektname`) instead of `{{project_name}}`. The previous value was not a
+  valid package name per PEP 508, causing `uv` to abort on every
+  project-reading invocation — also in subprojects such as
+  `examples/atdd-pricing`, because it reads the root `pyproject.toml` as well.
 
-<!-- Das Projekt ergänzt hier seine Vergleichslinks, sobald es ein Remote gibt:
+<!-- The project adds its comparison links here once a remote exists:
     [Unreleased]: https://example.com/compare/v1.0.0...HEAD -->
