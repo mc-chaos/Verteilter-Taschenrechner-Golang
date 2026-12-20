@@ -1,0 +1,27 @@
+# Podman build context for the Go service images
+# (config/backend.Containerfile, config/frontend.Containerfile).
+# Secrets and non-build inputs stay out of the context.
+.git/
+worktrees/
+.tmp/
+tmp/
+.tools/
+.bus/
+backlog/
+docs/
+tests/
+examples/
+.github/
+.githooks/
+.agents/
+.claude/
+.opencode/
+megalinter-reports/
+review/
+reports/
+.ruff_cache/
+skills-lock.json
+[.][e]nv*
+*.md
+*.log
+podman-compose.yml
