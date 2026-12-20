@@ -1,0 +1,4 @@
+Checked: 2026-12-20 by orchestrator (session Verteilter-Taschenrechner-Golang)
+Decision: Static WebUI served behind nginx, bilingual (English default, German switch), talking REST/JSON.
+Evidence: The UI is a static frontend; no server-side rendering framework is required.
+Source: docs/SPECS.md (to be written), AGENTS.md
