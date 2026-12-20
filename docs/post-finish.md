@@ -1,121 +1,115 @@
-# Meilenstein-Abschluss (Post-Finish)
+# Milestone Completion (Post-Finish)
 
 [README](../README.md) → [docs/index.md](index.md) → **post-finish.md**
 
-Dieses Dokument ist die Anweisungs-Vorlage für den Abschluss eines
-Meilensteins. Es beschreibt, wann der Lauf startet, mit welchem Preset er
-arbeitet, wie seine Tasks aufgebaut sind und wie Befunde behandelt werden.
+This document is the instruction template for completing a milestone. It
+describes when the run starts, which preset it uses, how its tasks are
+structured and how findings are handled.
 
-## 1. Zweck
+## 1. Purpose
 
-Nachdem alle Tasks eines Meilensteins geschlossen sind (Done oder
-Cancelled), die Metriken erfasst und die Retro durchgeführt ist, wird der
-Stand neu bewertet. Der Lauf prüft Architektur,
-Sicherheits-Einstellungen, Dokumentation, Threat-Model, Observability,
-DB-Design und API-Design und schlägt Vereinfachungen und Beschleunigungen
-vor.
+After all tasks of a milestone are closed (Done or Cancelled), the metrics
+captured and the retrospective held, the state is reassessed. The run checks
+architecture, security settings, documentation, threat model, observability,
+DB design and API design and proposes simplifications and accelerations.
 
-Ziel ist eine echte Neubewertung, nicht die Bestätigung der Annahmen aus
-der Entwicklung. Ein Lauf, der nur bestätigt, was gebaut wurde, hat seinen
-Zweck verfehlt.
+The goal is a genuine reassessment, not confirmation of the assumptions from
+development. A run that only confirms what was built has missed its purpose.
 
-## 2. Geltung
+## 2. Applicability
 
-- Der Lauf gilt erst ab Meilenstein M2. M1 (Walking Skeleton) ist eine
-  dünne erste Stufe und hat keinen Abschlusslauf.
-- Der Lauf startet **automatisch**, sobald der Orchestrator den
-  Meilenstein als abgeschlossen sieht. Der Mensch gibt ihn nicht frei.
-- Ein Meilenstein gilt nach
-  [project-start.md](project-start.md#2-meilensteine) als abgeschlossen,
-  wenn alle Tasks abgeschlossen, die Nachweise verlinkt, die Metriken
-  erfasst und die Retro durchgeführt sind.
+- The run applies only from milestone M2. M1 (Walking Skeleton) is a thin
+  first stage and has no completion run.
+- The run starts **automatically** as soon as the orchestrator considers the
+  milestone complete. The human does not approve it.
+- A milestone counts as complete according to
+  [project-start.md](project-start.md#2-milestones) when all tasks are
+  complete, the evidence is linked, the metrics captured and the
+  retrospective held.
 
-## 3. Eigenes Preset
+## 3. Own preset
 
-Der Abschlusslauf nutzt ein **anderes Agenten-Preset** als die
-Entwicklung, zum Beispiel `opencode-test` statt des Entwicklungs-Presets
-(`free` oder `openrouter-free`). Das verwendete Preset je Phase wird im
-Ergebnis festgehalten.
+The completion run uses a **different agent preset** than development, for
+example `opencode-test` instead of the development preset (`free` or
+`openrouter-free`). The preset used per phase is recorded in the result.
 
-Der Grund ist der Bestätigungsfehler: Prüfen dieselben Modelle und Rollen,
-die den Code geschrieben haben, ihr eigenes Werk, bestätigen sie eher die
-Entwicklungsannahmen. Andere Modelle und Rollen erzwingen eine zweite,
-unabhängige Sicht.
+The reason is confirmation bias: if the same models and roles that wrote the
+code check their own work, they tend to confirm the development assumptions.
+Different models and roles force a second, independent view.
 
-## 4. Anweisungs-Vorlage
+## 4. Instruction template
 
-Der folgende Block ist der Auftrag an die Abschlussrunde. Er wird
-wortgetreu übergeben; `{{meilenstein}}` wird ersetzt.
+The following block is the assignment to the completion round. It is passed
+verbatim; `{{meilenstein}}` is replaced.
 
 ```text
-Führe den Meilenstein-Abschluss für M{{meilenstein}} durch. Validiere
-Architektur, Sicherheits-Einstellungen, Dokumentation, Threat-Model,
-Observability, DB-Design und API-Design und schlage Vereinfachungen und
-Beschleunigungen vor, ohne einzelne Services zu verlieren (Services
-werden nicht zusammengelegt oder entfernt). Lege für jeden Punkt einen
-gleichrangigen Haupt-Task ([epic]) an und zerlege ihn in Sub- und
-SubSub-Tasks nach den Vorgaben zur möglichst kleinteiligen
-Task-Erstellung (task-management.md Abschnitte 3 und 4). Arbeite alle
-Epics inklusive Stories und Tasks vollständig autonom ab. Bei Fragen
-stelle per Bus eine Frage an alle (Council) und folge dem
-Mehrheits-Votum. Der Workroot kennt die genauen Vorgaben und das
-Vorgehen.
+Carry out the milestone completion for M{{meilenstein}}. Validate
+architecture, security settings, documentation, threat model,
+observability, DB design and API design and propose simplifications and
+accelerations without losing individual services (services are not
+merged or removed). Create an equal-ranking main task ([epic]) for each
+point and break it down into sub- and sub-sub-tasks according to the
+guidelines for the most fine-grained task creation (task-management.md
+sections 3 and 4). Work through all epics including stories and tasks
+fully autonomously. If you have questions, ask everyone via the bus
+(Council) and follow the majority verdict. The workroot knows the exact
+requirements and the procedure.
 ```
 
-## 5. Task-Struktur
+## 5. Task structure
 
-Es entstehen acht gleichrangige Haupt-Tasks ohne gemeinsame Wurzel. Jeder
-trägt `[epic]` im Titel; darunter liegen `[story]`, dann Tasks und
-Subtasks. Die Verknüpfung `--parent` trägt die Hierarchie, wie in
-[task-management.md](task-management.md#4-task-typen-und-hierarchie)
-beschrieben. Jeder Leaf erfüllt die
+Eight equal-ranking main tasks without a common root are created. Each
+carries `[epic]` in the title; below it are `[story]`, then tasks and
+subtasks. The `--parent` link carries the hierarchy, as described in
+[task-management.md](task-management.md#4-task-types-and-hierarchy). Each
+leaf meets the
 [Definition of Ready](task-management.md#3-definition-of-ready-leaf).
 
-| Punkt | Zuständige Rolle | Erwarteter Nachweis |
+| Point | Responsible role | Expected evidence |
 | --- | --- | --- |
-| Architektur | `oracle` (+ `explorer`) | Bewertung, Soll-Skizze, ADR-Entwurf |
-| Sicherheits-Einstellungen | `paladin` (+ `warden`) | Prüfbericht, Konfigurationsdiff |
-| Dokumentation | `chronicler` | Lückenliste, aktualisierte Docs |
-| Threat-Model | `paladin` (+ `skeptic`) | aktualisiertes Threat-Model |
-| Observability | `warden` + `oracle` | Metrik- und Trace-Befund |
-| DB-Design | `oracle` | Schema-Bewertung, Migrationsvorschlag |
-| API-Design | `oracle` | API-Bewertung, Vertragsentwurf |
-| Vereinfachung/Beschleunigung | `oracle` | Vorschlagsliste mit Aufwand und Nutzen |
+| Architecture | `oracle` (+ `explorer`) | Assessment, target sketch, ADR draft |
+| Security settings | `paladin` (+ `warden`) | Review report, configuration diff |
+| Documentation | `chronicler` | Gap list, updated docs |
+| Threat model | `paladin` (+ `skeptic`) | Updated threat model |
+| Observability | `warden` + `oracle` | Metric and trace finding |
+| DB design | `oracle` | Schema assessment, migration proposal |
+| API design | `oracle` | API assessment, contract draft |
+| Simplification/acceleration | `oracle` | Proposal list with effort and benefit |
 
-## 6. Autonomie und Council
+## 6. Autonomy and Council
 
-- Die Abschlussrunde arbeitet alle Epics vollständig autonom ab,
-  einschließlich Stories und Tasks.
-- Fragen stellt sie per `bus_send` an `"*"` nach
-  [AGENTS.md](../AGENTS.md) Abschnitt 4; die Bus-Mechanik steht in
+- The completion round works through all epics fully autonomously,
+  including stories and tasks.
+- It asks questions via `bus_send` to `"*"` according to
+  [AGENTS.md](../AGENTS.md) section 4; the bus mechanism is described in
   [communication.md](communication.md).
-- Die Auswertung folgt der Mehrheit der fristgerecht eingegangenen
-  Voten. Bei Gleichstand oder 0 Voten entscheidet der Mensch.
-- Der Workroot ist Teilnehmer und kennt das Vorgehen.
+- The evaluation follows the majority of verdicts received on time. On a tie
+  or 0 verdicts, the human decides.
+- The workroot is a participant and knows the procedure.
 
-## 7. Befunde und Abschluss
+## 7. Findings and completion
 
-Jeder Befund wird einer Klasse zugeordnet:
+Each finding is assigned to a class:
 
-| Klasse | Bedeutung | Folge |
+| Class | Meaning | Consequence |
 | --- | --- | --- |
-| Blocker | verhindert den sicheren oder korrekten Betrieb | Nachtrag-Task im Backlog (Pflicht) |
-| Verbesserung | behebbare Schwäche ohne akuten Zwang | normaler Task |
-| Idee | mögliche Vereinfachung oder Beschleunigung | normaler Task, nachrangig |
+| Blocker | prevents safe or correct operation | follow-up task in the backlog (mandatory) |
+| Improvement | fixable weakness without acute pressure | normal task |
+| Idea | possible simplification or acceleration | normal task, lower priority |
 
-Nur Blocker sind verpflichtend. Da der Meilenstein bereits abgeschlossen
-ist, wird ein Blocker als **Nachtrag-Task** im Backlog angelegt statt den
-Meilenstein wieder zu öffnen. Nicht-Blocker werden als normale Tasks
-festgehalten, blockieren aber nicht.
+Only blockers are mandatory. Since the milestone is already complete, a
+blocker is created as a **follow-up task** in the backlog instead of
+reopening the milestone. Non-blockers are recorded as normal tasks but do
+not block.
 
-Jede Entscheidung aus dem Lauf wird als **ADR** dokumentiert und mit einem
-**Backlog-Task** verknüpft: ADR plus Backlog-Task. Der ADR nennt die
-auslösende Task-ID, der Task verweist per `--doc` auf den ADR (siehe
-[task-management.md](task-management.md#4-task-typen-und-hierarchie)).
+Every decision from the run is documented as an **ADR** and linked with a
+**backlog task**: ADR plus backlog task. The ADR names the triggering task
+ID, the task points to the ADR via `--doc` (see
+[task-management.md](task-management.md#4-task-types-and-hierarchy)).
 
-## 8. Abgrenzung
+## 8. Scope
 
-Die allgemeine Definition of Done in
-[AGENTS.md](../AGENTS.md#6-definition-of-done) bleibt unverändert.
-Post-Finish ist eine zusätzliche Ebene pro Meilenstein, kein Ersatz für
-den normalen Task-Ablauf.
+The general Definition of Done in
+[AGENTS.md](../AGENTS.md#6-definition-of-done) remains unchanged.
+Post-finish is an additional layer per milestone, not a replacement for the
+normal task flow.

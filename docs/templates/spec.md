@@ -1,34 +1,34 @@
-# Neue Spezifikation: Ablage in `docs/SPECS.md` oder `docs/`
+# New specification: stored in `docs/SPECS.md` or `docs/`
 
-## {{bereich}}
+## {{area}}
 
-## Zweck
+## Purpose
 
-{{zweck}}
+{{purpose}}
 
-## Abgrenzung
+## Scope
 
-- **Enthalten:** {{enthalten}}
-- **Nicht enthalten:** {{nicht-enthalten}}
+- **Included:** {{included}}
+- **Not included:** {{not-included}}
 
-## Begriffe
+## Terms
 
-| Begriff | Bedeutung |
+| Term | Meaning |
 |---------|-----------|
-| `{{begriff}}` | {{bedeutung}} |
+| `{{term}}` | {{meaning}} |
 
-## User Stories
+## User stories
 
-### US-001: {{titel}}
+### US-001: {{title}}
 
-- **Akteur:** {{akteur}}
-- **Ziel:** {{ziel}}
-- **Nutzen:** {{nutzen}}
-- **Abnahmekriterien:**
-  - [ ] {{abnahmekriterium}}
-- **Funktionale Anforderungen:**
-  {{funktionale-anforderungen}}
-- **Nicht-funktionale Anforderungen:**
-  {{nicht-funktionale-anforderungen}}
-- **Offene Fragen:** {{offene-fragen-oder-keine}}
-- **Task-ID des auslösenden Tasks:** `{{task-id}}`
+- **Actor:** {{actor}}
+- **Goal:** {{goal}}
+- **Benefit:** {{benefit}}
+- **Acceptance criteria:**
+  - [ ] {{acceptance-criterion}}
+- **Functional requirements:**
+  {{functional-requirements}}
+- **Non-functional requirements:**
+  {{non-functional-requirements}}
+- **Open questions:** {{open-questions-or-none}}
+- **Task ID of the triggering task:** `{{task-id}}`

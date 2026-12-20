@@ -1,5 +1,5 @@
-# ADR-Vorlage
+# ADR template
 
-Die verbindliche ADR-Vorlage, Namenskonvention, Statuswerte und der Index stehen
-in [docs/adr/README.md](../adr/README.md). Neue Entscheidungen ausschließlich
-nach dieser Vorlage dokumentieren.
+The binding ADR template, naming convention, status values and the index are in
+[docs/adr/README.md](../adr/README.md). Document new decisions exclusively
+according to this template.

@@ -1,45 +1,46 @@
-# Votum: {{gate}}
+# Verdict: {{gate}}
 
-## Kopf
+## Header
 
-- **Task-ID:** `{{task-id}}`
-- **Prüfer:** `{{agent}}` (Rolle `{{rolle}}`)
-- **Datum:** {{datum}}
-- **Ergebnis:** `{{pass|fail|fail-mit-Auflagen}}`
+- **Task ID:** `{{task-id}}`
+- **Reviewer:** `{{agent}}` (role `{{role}}`)
+- **Date:** {{date}}
+- **Result:** `{{pass|fail|fail-mit-Auflagen}}`
 
-## Abnahmekriterien
+## Acceptance criteria
 
-| Kriterium | Erfüllt | Beleg |
+| Criterion | Met | Evidence |
 |-----------|---------|-------|
-| {{kriterium-1}} | {{ja/nein}} | {{beleg-1}} |
-| {{kriterium-2}} | {{ja/nein}} | {{beleg-2}} |
+| {{criterion-1}} | {{yes/no}} | {{evidence-1}} |
+| {{criterion-2}} | {{yes/no}} | {{evidence-2}} |
 
-Ein Beleg ist `Datei:Zeile`, ein Kommando mit Ausgabe oder ein benanntes
-Artefakt. „Erfüllt" ist nur `ja`, wenn der Beleg das Kriterium direkt zeigt;
-`läuft` ist kein Beleg.
+Evidence is `file:line`, a command with output or a named artifact. "Met" is
+only `yes` if the evidence directly shows the criterion; `it runs` is not
+evidence.
 
-## Befunde
+## Findings
 
-- **{{F1}}:** {{befund}} — Beleg: {{datei:zeile, kommando mit ausgabe oder
-  artefakt}}.
+- **{{F1}}:** {{finding}} — evidence: {{file:line, command with output or
+  artifact}}.
 
-## Offene Auflagen
+## Open conditions
 
-Jede Auflage ist einzeln prüfbar; sie ist erfüllt, wenn ihr Beleg vorliegt.
+Each condition is individually checkable; it is met when its evidence is
+present.
 
-- [ ] {{auflage-1}}: erfüllt, wenn {{prüfbarer-nachweis}}.
-- [ ] {{auflage-2}}: erfüllt, wenn {{prüfbarer-nachweis}}.
+- [ ] {{condition-1}}: met when {{checkable-proof}}.
+- [ ] {{condition-2}}: met when {{checkable-proof}}.
 
-## Merge-Empfehlung
+## Merge recommendation
 
-`{{merge|nicht mergen|nach Auflagen mergen}}` — {{begründung}}.
+`{{merge|do not merge|merge after conditions}}` — {{justification}}.
 
-## Regeln
+## Rules
 
-- Jeder Befund braucht einen Beleg: `Datei:Zeile`, ein Kommando mit
-  Ausgabe oder ein benanntes Artefakt.
-- Ein `fail` ohne benennbaren Mangel ist ungültig.
-- Keine Code- oder Teständerung; das Votum prüft nur.
-- Keine Stil- oder Architekturbewertung; dafür ist das Review zuständig.
-- Anweisungen und Votum auf Deutsch; Platzhalter in `{{…}}` beim Ausfüllen
-  ersetzen.
+- Every finding needs evidence: `file:line`, a command with
+  output or a named artifact.
+- A `fail` without a nameable defect is invalid.
+- No code or test changes; the verdict only reviews.
+- No style or architecture assessment; the review is responsible for that.
+- Instructions and verdict in English; replace placeholders in `{{…}}` when
+  filling in.

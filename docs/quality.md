@@ -1,177 +1,169 @@
-# Qualität
+# Quality
 
 [README](../README.md) → [docs/index.md](index.md) → **quality.md**
 
-Sprachneutrale Übersicht über Hook-Verträge und Qualitätsprüfungen. Rückverweis:
+Language-neutral overview of hook contracts and quality checks. Back-reference:
 [AGENTS.md](../AGENTS.md).
 
-## 1. Hooks installieren und ausführen
+## 1. Installing and running hooks
 
-Hooks liegen unter `.githooks/hooks/{{hook-typ}}/{{laufnummer}}-{{name}}`.
-Nach einem frischen
-Klon sind sie nicht installiert. Installation ist manuell erforderlich:
+Hooks live under `.githooks/hooks/{{hook-typ}}/{{laufnummer}}-{{name}}`.
+After a fresh clone they are not installed. Installation is required manually:
 
 ```bash
 bash .githooks/autohook.sh install
 ```
 
-`autohook.sh` führt alle Skripte des jeweiligen Hook-Typs aus und liefert den
-ersten fehlgeschlagenen Exit-Code zurück. Beim Install leitet es die zu
-installierenden Typen aus den Verzeichnissen unter `.githooks/hooks/` ab;
-`AUTOHOOK_HOOKS` (kommasepariert) überschreibt diese Auswahl.
-`post-index-change` und `reference-transaction` werden nicht installiert.
+`autohook.sh` runs all scripts of the respective hook type and returns the
+first failed exit code. On install it derives the types to install from the
+directories under `.githooks/hooks/`; `AUTOHOOK_HOOKS` (comma-separated)
+overrides this selection. `post-index-change` and `reference-transaction` are
+not installed.
 
-Für Hooks, die `stdin` lesen, legt `autohook.sh` eine temporäre Datei unter
-`<repo_root>/.tmp/` an und entfernt sie beim Beenden. Vorhandene fremde Hooks
-werden vor dem Ersetzen nach `<ziel>.pre-autohook.bak` verschoben und die
-Sicherung wird gemeldet. Existiert dieses Backup bereits, bricht die
-Installation mit einem Exit-Code ungleich 0 ab, statt den Hook zu überschreiben.
-Nach dem Install prüft `autohook.sh`, dass jeder konfigurierte Eintrag existiert
-und ausführbar ist.
+For hooks that read `stdin`, `autohook.sh` creates a temporary file under
+`<repo_root>/.tmp/` and removes it on exit. Existing foreign hooks are moved to
+`<ziel>.pre-autohook.bak` before replacement, and the backup is reported. If
+this backup already exists, the installation aborts with a non-zero exit code
+instead of overwriting the hook. After installation, `autohook.sh` checks that
+every configured entry exists and is executable.
 
-## 2. Prüfungen vor dem Commit
+## 2. Checks before the commit
 
-`pre-commit` prüft ausschließlich gestagte Dateien, nicht den gesamten Baum.
-Einzige Ausnahme ist MegaLinter, das den gesamten Baum prüft, weil diese
-Version keine Dateiliste annehmen kann.
+`pre-commit` checks only staged files, not the entire tree. The only exception
+is MegaLinter, which checks the entire tree because this version cannot accept
+a file list.
 
-| Hook | Prüfung | Verhalten |
+| Hook | Check | Behavior |
 |------|---------|-----------|
-| `pre-commit/010-lint-and-format` | Python: nur bei vorhandenem `pyproject.toml` und installiertem `ruff` | Fehlt Voraussetzung oder Werkzeug: Hinweis, Exit 0; sonst Ruff-Lint und Formatprüfung |
-| `pre-commit/010-lint-and-format` | YAML: gestagte `*.yml` und `*.yaml` mit `yamllint` | Fehlt `yamllint`: Hinweis, kein Blocker |
-| `pre-commit/010-lint-and-format` | JSON: gestagte `*.json` mit `python3 -m json.tool`, ohne `tsconfig*.json` | `*.jsonc` ausgeschlossen; fehlt `python3`: Hinweis, kein Blocker |
-| `pre-commit/010-lint-and-format` | Markdown: `markdownlint` | Nur Hinweis, kein Blocker |
-| `pre-commit/010-lint-and-format` | MegaLinter über den gesamten Baum (einzige Ausnahme von der Beschränkung auf gestagte Dateien) | Nur wenn installiert; fehlt es: Hinweis |
-| `pre-commit/020-hygiene` | Konfliktmarker, Case-Duplikate gegen den Index und Dateien über 1 MiB, jeweils für gestagte Dateien | Blockiert den Commit |
-| `pre-commit/030-secret-scan` | Gestagter Diff | Lokales `gitleaks git --staged`, dann Podman-Image, dann Minimal-Fallback auf dem Diff |
-| `pre-commit/040-typos` | Gestagte Textdateien vieler Erweiterungen | Nur Hinweis, kein Blocker |
-| `pre-commit/050-markdown-links` | Markdown-Links | Lokal `lychee`, dann Podman-Image, andernfalls klare Meldung „übersprungen“ |
-| `pre-commit/080-backlog-worktree` | Backlog nur im Haupt-Checkout ändern | Blockiert, wenn in einem verknüpften Worktree Pfade unter `backlog/` gestaged sind; im Haupt-Checkout keine Wirkung |
+| `pre-commit/010-lint-and-format` | Python: only when `pyproject.toml` exists and `ruff` is installed | Missing prerequisite or tool: notice, exit 0; otherwise Ruff lint and format check |
+| `pre-commit/010-lint-and-format` | YAML: staged `*.yml` and `*.yaml` with `yamllint` | Missing `yamllint`: notice, not a blocker |
+| `pre-commit/010-lint-and-format` | JSON: staged `*.json` with `python3 -m json.tool`, excluding `tsconfig*.json` | `*.jsonc` excluded; missing `python3`: notice, not a blocker |
+| `pre-commit/010-lint-and-format` | Markdown: `markdownlint` | Notice only, not a blocker |
+| `pre-commit/010-lint-and-format` | MegaLinter over the entire tree (only exception to the restriction to staged files) | Only if installed; if missing: notice |
+| `pre-commit/020-hygiene` | Conflict markers, case duplicates against the index and files over 1 MiB, each for staged files | Blocks the commit |
+| `pre-commit/030-secret-scan` | Staged diff | Local `gitleaks git --staged`, then Podman image, then a minimal fallback on the diff |
+| `pre-commit/040-typos` | Staged text files of many extensions | Notice only, not a blocker |
+| `pre-commit/050-markdown-links` | Markdown links | Local `lychee`, then Podman image, otherwise a clear "skipped" message |
+| `pre-commit/080-backlog-worktree` | Change the backlog only in the main checkout | Blocks when paths under `backlog/` are staged in a linked worktree; no effect in the main checkout |
 
-`pre-commit/020-hygiene` und `pre-commit/060-role-write-scope` verlangen Bash
-4.4 oder neuer, weil sie `mapfile -d` verwenden. Die übrigen Hooks mit
-`mapfile` — `010-lint-and-format`, `040-typos` und `050-markdown-links` —
-verwenden `mapfile -t` und laufen ab Bash 4.0.
+`pre-commit/020-hygiene` and `pre-commit/060-role-write-scope` require Bash 4.4
+or newer because they use `mapfile -d`. The other hooks using `mapfile` —
+`010-lint-and-format`, `040-typos` and `050-markdown-links` — use `mapfile -t`
+and run from Bash 4.0.
 
-Der Secret-Scan verwendet als gepinnte Container-Version
-`ghcr.io/gitleaks/gitleaks:v8.30.1`; die Linkprüfung verwendet
-`docker.io/lycheeverse/lychee:0.24.2`. Beide Pins sind bei Bedarf anzupassen.
-Im Worktree ist der Podman-Pfad für den Secret-Scan nicht nutzbar; der Hook
-meldet dies ausdrücklich, statt stillschweigend Erfolg zu melden.
+The secret scan uses `ghcr.io/gitleaks/gitleaks:v8.30.1` as the pinned container
+version; the link check uses `docker.io/lycheeverse/lychee:0.24.2`. Both pins must
+be adjusted if needed. In a worktree the Podman path for the secret scan is not
+usable; the hook reports this explicitly instead of silently reporting success.
 
-Ohne `gitleaks` erkennt der Fallback nur bekannte Muster (OpenAI, Stripe,
-Slack-Webhooks, JWTs, Datenbank-URLs mit Zugangsdaten und generische
-Zuweisungen wie `password=`), aber keine beliebigen Zugangsdaten. `gitleaks`
-ist die empfohlene Voraussetzung; ohne das Werkzeug ist der Scan eine
-Stichprobe und kein vollständiger Schutz.
+Without `gitleaks`, the fallback only detects known patterns (OpenAI, Stripe,
+Slack webhooks, JWTs, database URLs with credentials and generic assignments
+such as `password=`), but not arbitrary credentials. `gitleaks` is the
+recommended prerequisite; without the tool the scan is a sample, not complete
+protection.
 
-Schlägt der Commit-Hook wegen eines MegaLinter-Cache-Fehlers fehl, den Commit
-**genau einmal** wiederholen; der zweite Lauf baut den Cache neu auf.
-Scheitert der Commit danach erneut, ist das ein echter Befund und keine
-Cache-Störung: dann den gemeldeten Linter-Fehler beheben, statt den Commit
-erneut zu wiederholen.
+If the commit hook fails because of a MegaLinter cache error, repeat the commit
+**exactly once**; the second run rebuilds the cache. If the commit fails again
+after that, it is a real finding and not a cache problem: fix the reported
+linter error instead of repeating the commit.
 
-## 3. Push- und Commit-Prüfungen
+## 3. Push and commit checks
 
-| Hook | Prüfung | Verhalten |
+| Hook | Check | Behavior |
 |------|---------|-----------|
-| `pre-push/010` | Geschützte Branches und Branch-Bindung an Tasks | Blockiert `main` und den dynamisch ermittelten Default-Branch; `PROTECTED_BRANCHES` ergänzt weitere Branches, `main` bleibt immer geschützt. Mit vorhandenem `backlog/` muss jeder gepushte, nicht geschützte Branch dem Task-Muster `M<Zahl>/task-<ID>` oder `backlog/<JJJJ-MM-TT>` entsprechen; `BRANCH_PATTERN` ersetzt das Muster (POSIX-ERE), `BRANCH_CHECK=off` deaktiviert die Branch-Prüfung. Ohne `backlog/`: keine Branch-Prüfung |
-| `pre-push/020` | Push von Tags gegen die Projektversion | Nur bei tatsächlich gepushten `refs/tags/v*`. Versionsquelle wie in [workflow.md](workflow.md#5-semver--und-release-regeln) beschrieben (erste vorhandene Datei aus `pyproject.toml`, `package.json`, `VERSION`); der Tag muss exakt `v` plus Version sein; fehlt die Quelle oder das nötige Werkzeug: Hinweis und Exit 0 |
-| `pre-push/030` | `uv lock --check` | Wird ohne `uv.lock` oder `uv` übersprungen |
-| `pre-push/040` | Tatsächlich gepushte Refs gegen `origin/<default-branch>` | Fehlt der Remote-Default-Branch oder `cz`/`uvx`: Hinweis und Exit 0 |
-| `commit-msg/010` | Conventional-Commit-Format | `conventional-pre-commit`, danach `uvx` mit Version `conventional-pre-commit==4.5.0`, danach eingebaute Bash-Regel; Formatverstöße blockieren auch ohne externe Abhängigkeit |
-| `post-merge/010`, `post-checkout/010` | `uv sync --frozen` | No-Op ohne `uv.lock` oder `uv` |
+| `pre-push/010` | Protected branches and branch binding to tasks | Blocks `main` and the dynamically determined default branch; `PROTECTED_BRANCHES` adds further branches, `main` always stays protected. With an existing `backlog/`, every pushed non-protected branch must match the task pattern `M<Zahl>/task-<ID>` or `backlog/<JJJJ-MM-TT>`; `BRANCH_PATTERN` replaces the pattern (POSIX ERE), `BRANCH_CHECK=off` disables the branch check. Without `backlog/`: no branch check |
+| `pre-push/020` | Pushing tags against the project version | Only for actually pushed `refs/tags/v*`. Version source is the `VERSION` file (see [workflow.md](workflow.md#5-semver-and-release-rules)); the tag must be exactly `v` plus the version; if the source or the required tool is missing: notice and exit 0 |
+| `pre-push/030` | `uv lock --check` | Skipped without `uv.lock` or `uv` |
+| `pre-push/040` | Actually pushed refs against `origin/<default-branch>` | Missing remote default branch or `cz`/`uvx`: notice and exit 0 |
+| `commit-msg/010` | Conventional commit format | `conventional-pre-commit`, then `uvx` with version `conventional-pre-commit==4.5.0`, then the built-in Bash rule; format violations block even without an external dependency |
+| `post-merge/010`, `post-checkout/010` | `uv sync --frozen` | No-op without `uv.lock` or `uv` |
 
-Für den Commit-Nachrichten-Check ist `conventional-pre-commit==4.5.0`
-gepinnt und bei Bedarf anzupassen. `commitizen==4.20.1` ist ebenfalls gepinnt.
-`typos` wird vom Hook als lokales Werkzeug ohne Versionsbindung aufgerufen;
-eine gepinnte Version gibt es dafür nicht.
+For the commit message check, `conventional-pre-commit==4.5.0` is pinned and
+must be adjusted if needed. `commitizen==4.20.1` is also pinned. `typos` is
+invoked by the hook as a local tool without a version pin; there is no pinned
+version for it.
 
-## 4. Optionale Python- und uv-Prüfungen
+## 4. Optional Python and uv checks
 
-Die folgenden Regeln gelten nur, wenn die jeweils genannten Projektdateien
-existieren:
+The following rules apply only if the respective project files exist:
 
-- **Python (optional; `pyproject.toml`):** Ruff wird nur ausgeführt, wenn
-  zusätzlich `ruff` installiert ist. Ohne Ruff gibt es einen Hinweis und Exit 0.
-- **uv (optional; `uv.lock`):** `pre-push/030` prüft das Lockfile mit
-  `uv lock --check`; `post-merge` und `post-checkout` führen `uv sync --frozen`
-  nur mit vorhandenem `uv.lock` und installiertem `uv` aus.
-- Der Tag-Abgleich liest die Version nur bei einem tatsächlichen Tag-Push und
-  aus der ersten vorhandenen Quelle (`pyproject.toml`, `package.json`,
-  `VERSION`).
+- **Python (optional; `pyproject.toml`):** Ruff runs only if `ruff` is also
+  installed. Without Ruff there is a notice and exit 0.
+- **uv (optional; `uv.lock`):** `pre-push/030` checks the lockfile with
+  `uv lock --check`; `post-merge` and `post-checkout` run `uv sync --frozen`
+  only with an existing `uv.lock` and an installed `uv`.
+- The tag comparison reads the version only on an actual tag push and from the
+  `VERSION` file.
 
-## 5. Startprobe
+## 5. Startup check
 
-`scripts/doctor.sh` prüft die Hooks einschließlich `core.hooksPath` und
-Symlink-Ziel sowie die Ausführbarkeit der Hook-Skripte. `uv`/`python3` werden
-geprüft, wenn `pyproject.toml` oder `uv.lock` vorhanden ist; die
-Lockfile-Prüfung läuft nur bei vorhandenem `uv.lock`. `skills-lock.json` wird
-mit `jq`, ersatzweise mit `python3`, validiert; fehlen beide Werkzeuge, gibt es
-eine Warnung. Ein fehlendes `backlog/` wird ebenfalls als Warnung gemeldet.
-Zusätzlich prüft die Startprobe die Versionsquelle und – bei vorhandenem
-`backlog/` – den aktuellen Branch gegen das Task-Muster (Verstoß: Warnung).
-Einträge in `skills-lock.json` mit `skillPathScope: "project"` werden gegen die
-tatsächlich vorhandene Datei geprüft; fehlt sie, gibt es eine Warnung mit den
-betroffenen Pfaden. Einträge mit `skillPathScope: "upstream"` verweisen auf das
-Upstream-Repository und werden nicht geprüft.
-Exit 1 wird nur bei echten Fehlern zurückgegeben.
+`scripts/doctor.sh` checks the hooks, including `core.hooksPath` and the symlink
+target, as well as the executability of the hook scripts. `uv`/`python3` are
+checked when `pyproject.toml` or `uv.lock` exists; the lockfile check runs only
+with an existing `uv.lock`. `skills-lock.json` is validated with `jq`, or with
+`python3` as a fallback; if both tools are missing, there is a warning. A
+missing `backlog/` is also reported as a warning. In addition, the startup check
+verifies the version source and — with an existing `backlog/` — the current
+branch against the task pattern (violation: warning). Entries in
+`skills-lock.json` with `skillPathScope: "project"` are checked against the
+file that actually exists; if it is missing, there is a warning with the
+affected paths. Entries with `skillPathScope: "upstream"` refer to the upstream
+repository and are not checked. Exit 1 is returned only for real errors.
 
-Im Auslieferungszustand der Vorlage sind die Hooks nicht installiert. Die
-Startprobe leitet fünf erwartete Hook-Typen aus den Verzeichnissen unter
-`.githooks/hooks/` ab und meldet die fünf fehlenden Typen als Fehler; insgesamt
-liegen dort 13 Hook-Skripte. Sie endet mit Exit 1.
-Das ist erwartet und kein Mangel der Vorlage; nach
-`bash .githooks/autohook.sh install` läuft sie fehlerfrei.
+In the template's as-delivered state, the hooks are not installed. The startup
+check derives five expected hook types from the directories under
+`.githooks/hooks/` and reports the five missing types as errors; there are 13
+hook scripts in total. It ends with exit 1. This is expected and not a defect
+of the template; after `bash .githooks/autohook.sh install` it runs without
+errors.
 
-## 6. Markdown-Einrückung normalisieren
+## 6. Normalizing Markdown indentation
 
-Der `EDITORCONFIG_EDITORCONFIG_CHECKER` weist jede Zeile zurück, deren
-führende Leerzeichen kein Vielfaches von `indent_size` sind. Agenten, die
-Voten und Nachweise schreiben, rücken Fortsetzungszeilen unter nummerierten
-Listen häufig mit drei oder fünf Leerzeichen ein — bei `indent_size = 2` ist
-das ein Gate-Befund.
+`EDITORCONFIG_EDITORCONFIG_CHECKER` rejects every line whose leading spaces are
+not a multiple of `indent_size`. Agents writing votes and evidence often indent
+continuation lines under numbered lists with three or five spaces — with
+`indent_size = 2` that is a gate finding.
 
-`scripts/normalize-markdown.sh` korrigiert das vor dem Commit:
+`scripts/normalize-markdown.sh` corrects this before the commit:
 
 ```bash
-scripts/normalize-markdown.sh docs/nachweise/  # ein Verzeichnis
-scripts/normalize-markdown.sh                  # alle versionierten Markdown-Dateien
+scripts/normalize-markdown.sh docs/nachweise/  # a directory
+scripts/normalize-markdown.sh                  # all versioned Markdown files
 ```
 
-Das Skript ändert ausschließlich die Einrückung, lässt Inhalte in
-Codeblöcken unangetastet und verändert weder Text noch Struktur.
+The script changes only the indentation, leaves content in code blocks
+untouched, and changes neither text nor structure.
 
-## 7. Schreibhoheit der Rollen
+## 7. Role write authority
 
-`.githooks/hooks/pre-commit/060-role-write-scope` setzt die Tabelle aus
-[agents.md](agents.md) technisch durch. Der Hook liest den
-`Role:`-Trailer der Commit-Nachricht und lehnt jeden Commit ab, dessen
-gestagte Pfade außerhalb der Schreibhoheit dieser Rolle liegen.
+`.githooks/hooks/pre-commit/060-role-write-scope` enforces the table from
+[agents.md](agents.md) technically. The hook reads the `Role:` trailer of the
+commit message and rejects every commit whose staged paths lie outside this
+role's write authority.
 
-`Role: orchestrator` darf `AGENTS.md` und die Codemap-Dateien
-(`.slim/codemap.json`, `codemap.md`, `*/codemap.md`) schreiben. Ein Commit
-mit dieser Rolle, der einen anderen Pfad stagt, wird abgelehnt. Siehe
-[AGENTS.md, Abschnitt 0](../AGENTS.md#0-der-orchestrator-macht-nichts-selbst).
+`Role: orchestrator` may write `AGENTS.md` and the codemap files
+(`.slim/codemap.json`, `codemap.md`, `*/codemap.md`). A commit with this role
+that stages another path is rejected. See
+[AGENTS.md, Section 0](../AGENTS.md#0-der-orchestrator-macht-nichts-selbst).
 
-Der Hook ersetzt keine Host-Berechtigungen. Die harte Schranke ist `deny` auf
-alle Schreibwerkzeuge des Orchestrators im Host, ausgenommen `edit` und
-`write` auf `AGENTS.md` und die Codemap-Dateien, und `deny` auf jede Shell;
-sie muss in der Umgebung eingerichtet werden, nicht im Projekt.
+The hook does not replace host permissions. The hard limit is `deny` on all
+write tools of the orchestrator in the host, except `edit` and `write` on
+`AGENTS.md` and the codemap files, and `deny` on every shell; it must be
+configured in the environment, not in the project.
 
-## 8. Dokumentation
+## 8. Documentation
 
-- Dokumentation im selben Task aktualisieren, vor dem Merge.
-- Veraltete oder falsche Dokumentation löschen, nicht kommentieren.
-- Dokumentation beschreibt den bestätigten Ist-Zustand, nicht eine Absicht.
-- Ein Thema pro Datei; sprechende Dateinamen.
-- Kommentare erklären das Warum, nicht das Was.
+- Update documentation in the same task, before the merge.
+- Delete outdated or wrong documentation instead of commenting on it.
+- Documentation describes the confirmed current state, not an intention.
+- One topic per file; descriptive file names.
+- Comments explain the why, not the what.
 
-## 9. Weiterführende Dokumente
+## 9. Further documents
 
-- [Testkonzept](testing.md)
-- [Observability-Konzept](observability.md)
-- [Testautomatisierung mit Robot Framework](robotframework-atdd.md) — optionales
-  ATDD-Beispiel unter `examples/atdd-pricing/` mit eigener `pyproject.toml`
-  und `uv.lock`; die Wurzel-`pyproject.toml` bekommt dafür keine
-  Robot-Abhängigkeit.
+- [Test concept](testing.md)
+- [Observability concept](observability.md)
+- [Test automation with Robot Framework](robotframework-atdd.md) — optional
+  ATDD example under `examples/atdd-pricing/` with its own `pyproject.toml`
+  and `uv.lock`; the root `pyproject.toml` does not get a Robot dependency
+  for it.

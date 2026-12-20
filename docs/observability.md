@@ -1,169 +1,158 @@
-# Observability-Konzept
+# Observability concept
 
 [README](../README.md) → [docs/index.md](index.md) → **observability.md**
 
-## 1. Zweck und Geltungsbereich
+## 1. Purpose and scope
 
-Dieses Dokument legt verbindlich fest, wie ein Projekt Laufzeitverhalten
-beobachtbar macht und Telemetrie für Betrieb, Fehlersuche und Tests nutzt.
-Es ergänzt den [Dokumentations-Index](index.md). Die konkrete Auswahl von
-Signalen, Exportweg, Backend und Verantwortlichen wird in der
-[Architekturdokumentation](architecture.md) festgehalten.
+This document bindingly defines how a project makes runtime behavior
+observable and uses telemetry for operations, debugging and tests. It
+complements the [documentation index](index.md). The concrete selection of
+signals, export path, backend and owners is recorded in the
+[architecture documentation](architecture.md).
 
-## 2. Die drei Signale
+## 2. The three signals
 
 ### Traces
 
-Traces beantworten, welche Schritte ein Ablauf durchlaufen hat, wie sie
-zusammenhängen und wo Zeit oder Fehler angefallen sind. Traces sind Pflicht,
-wenn ein relevanter Ablauf mehrere Komponenten oder externe Schnittstellen
-durchquert und ohne Ablaufzusammenhang nicht zuverlässig untersucht werden
-kann.
+Traces answer which steps a flow went through, how they are connected and
+where time or errors occurred. Traces are mandatory when a relevant flow
+crosses several components or external interfaces and cannot be investigated
+reliably without the flow context.
 
-### Metriken
+### Metrics
 
-Metriken beantworten, wie sich Mengen, Raten und Laufzeiten über die Zeit
-entwickeln. Beispiele sind Fehlerhäufigkeit und Antwortdauer.
-Sie sind Pflicht, wenn ein Projekt Verfügbarkeit, Kapazität oder vereinbarte
-Serviceziele beurteilen oder zeitnah auf relevante Abweichungen reagieren muss.
+Metrics answer how quantities, rates and durations develop over time.
+Examples are error frequency and response time. They are mandatory when a
+project must assess availability, capacity or agreed service objectives, or
+react promptly to relevant deviations.
 
 ### Logs
 
-Logs beantworten, welches konkrete Ereignis oder welcher Fehler aufgetreten
-ist und welche zulässigen Kontextinformationen dafür relevant sind.
-Strukturierte Logs sind Pflicht für Komponenten mit Laufzeitverhalten, das
-Betrieb oder Fehlersuche nachvollziehen müssen.
+Logs answer which concrete event or error occurred and which permitted context
+information is relevant for it. Structured logs are mandatory for components
+with runtime behavior that operations or debugging must understand.
 
-Die Projektentscheidung kann Signale ergänzen oder begründet einschränken.
-Pflichtsignale und Zuständigkeiten müssen nachvollziehbar festgehalten sein;
-die Signalarten ersetzen einander nicht.
+The project decision may add signals or restrict them with reasons. Mandatory
+signals and responsibilities must be recorded traceably; the signal types do
+not replace each other.
 
-## 3. Instrumentierungspflicht
+## 3. Instrumentation obligation
 
-Neue Komponenten mit externer Schnittstelle werden ab Projektstart
-instrumentiert. Die Instrumentierung muss die für den jeweiligen Ablauf
-relevanten Signale und Fehlerzustände erkennbar machen, ohne vertrauliche
-Inhalte offenzulegen.
+New components with an external interface are instrumented from project start.
+Instrumentation must make the signals and error states relevant to the
+respective flow recognizable without exposing confidential content.
 
-Kein Signal bleibt ohne benannte verantwortliche Rolle oder Person. Die
-Verantwortung für Erzeugung, Export, Pflege und Reaktion wird in der
-Architekturdokumentation oder einer dort verlinkten Betriebsdokumentation
-festgehalten.
+No signal remains without a named responsible role or person. Responsibility
+for generation, export, maintenance and reaction is recorded in the
+architecture documentation or in operational documentation linked from it.
 
-## 4. Standard und Exportweg
+## 4. Standard and export path
 
-OpenTelemetry ist der Standard für Erzeugung und Export von Telemetrie;
-OTLP ist der vorgesehene Exportweg. Ein Collector dient als
-Entkopplungspunkt zwischen instrumentierten Komponenten und nachgelagerten
-Systemen. Er ermöglicht, Exportziele und Verarbeitung unabhängig von der
-Anwendung zu konfigurieren.
+OpenTelemetry is the standard for generating and exporting telemetry; OTLP is
+the intended export path. A collector serves as a decoupling point between
+instrumented components and downstream systems. It allows export targets and
+processing to be configured independently of the application.
 
-Backends sind optional und werden pro Projekt entschieden. Beispiele sind
-ein System zur Trace-Suche, eine Metrikplattform oder ein Logsuchdienst.
-**Kein bestimmtes Backend ist Pflicht.** Gewählte Signale, Exportweg,
-Backend und Verantwortliche werden in `docs/architecture.md` eingetragen.
+Backends are optional and decided per project. Examples are a trace search
+system, a metrics platform or a log search service. **No specific backend is
+mandatory.** Chosen signals, export path, backend and owners are entered in
+`docs/architecture.md`.
 
-## 5. Strukturierte Logs
+## 5. Structured logs
 
-Jeder strukturierte Logeintrag enthält mindestens:
+Every structured log entry contains at least:
 
-- Zeitstempel,
-- Level,
-- Komponente,
-- Korrelations-ID.
+- timestamp,
+- level,
+- component,
+- correlation ID.
 
-Secrets und personenbezogene Daten dürfen nicht in Logs geschrieben werden.
-Fehlerkontext ist auf die für Diagnose und Betrieb erforderlichen,
-freigegebenen Informationen zu begrenzen. Falls ein Wert vertraulich sein
-könnte, wird er nicht protokolliert.
+Secrets and personal data must not be written to logs. Error context is
+limited to the approved information required for diagnosis and operations. If
+a value could be confidential, it is not logged.
 
-## 6. Korrelation
+## 6. Correlation
 
-Trace-ID und Korrelations-ID verbinden Ereignisse über Komponenten hinweg.
-Logs enthalten die zugehörige Trace-ID, sofern ein Trace existiert. Metriken
-werden ebenfalls mit dem Ablauf korrelierbar gemacht, etwa über einen
-Trace-Kontext oder Metrik-Exemplare. Trace-IDs sollen dafür nicht als
-hoch-kardinale Metrikdimension verwendet werden.
+Trace ID and correlation ID connect events across components. Logs contain the
+associated trace ID if a trace exists. Metrics are also made correlatable with
+the flow, for example via a trace context or metric exemplars. Trace IDs should
+not be used as a high-cardinality metric dimension for this.
 
-Die Korrelation muss ermöglichen, einen Fehler in Logs und Metriken einem
-Ablauf zuzuordnen, ohne unnötige oder personenbezogene Daten zu übertragen.
+Correlation must make it possible to assign an error in logs and metrics to a
+flow without transmitting unnecessary or personal data.
 
-## 7. Observability-Driven-Testing
+## 7. Observability-driven testing
 
-Observability-Driven-Testing behandelt erzeugte Telemetrie als Prüfgröße.
-Solche Tests sind erst sinnvoll, wenn die zu prüfende Instrumentierung und
-der Collector eingerichtet sind.
+Observability-driven testing treats generated telemetry as a check quantity.
+Such tests only make sense once the instrumentation to be checked and the
+collector are set up.
 
-### Metriken und Logs als Testausgabe
+### Metrics and logs as test output
 
-Ein Test führt einen festgelegten Ablauf aus, liest die dafür exportierten
-Metriken und Logs aus und prüft fachlich relevante Erwartungen. Beispiel:
-Ein Test löst eine ungültige Anfrage aus und prüft, dass die erwartete
-Fehlermetrik erhöht wurde und ein strukturierter Logeintrag mit passender
-Komponente und Korrelations-ID vorliegt.
+A test executes a defined flow, reads the metrics and logs exported for it and
+checks professionally relevant expectations. Example: a test triggers an
+invalid request and checks that the expected error metric increased and that a
+structured log entry with a matching component and correlation ID exists.
 
-### Trace-Based-Testing
+### Trace-based testing
 
-Ein Test führt einen Ablauf aus und prüft den erzeugten Trace auf erwartete
-Abschnitte, Status und Zusammenhang. Beispiel: Ein Test durchläuft eine
-Anfrage über zwei Komponenten und prüft, dass der Trace beide Abschnitte
-enthält, sie derselben Ablauf-ID zugeordnet sind und ein absichtlich
-ausgelöster Fehler als Fehlerstatus sichtbar ist.
+A test executes a flow and checks the generated trace for expected spans,
+status and connection. Example: a test runs a request through two components
+and checks that the trace contains both spans, that they are assigned to the
+same flow ID, and that an intentionally triggered error is visible as an error
+status.
 
-### End-to-End-Tests über OTel
+### End-to-end tests via OTel
 
-Ein E2E-Test kann zusätzlich zur Testausgabe die erzeugte Telemetrie prüfen.
-Der Ablauf: Ein Playwright-Skript wird per Bash aufgerufen, steuert die WebUI
-(nginx) und erzeugt dabei Telemetrie, die über den otel-MCP abgefragt und
-ausgewertet wird. So lässt sich der Weg vom Aufruf über Playwright und die
-WebUI bis zur Instrumentierung nachvollziehen.
+An E2E test can additionally check the generated telemetry in addition to the
+test output. The flow: a Playwright script is invoked via Bash, drives the
+WebUI (nginx) and generates telemetry in the process, which is queried and
+evaluated via the otel MCP. This makes the path from the call through
+Playwright and the WebUI to the instrumentation traceable.
 
-Hilfreiche Werkzeuge:
+Useful tools:
 
 - [playwright-opentelemetry](https://github.com/endformdev/playwright-opentelemetry)
 - [opentelemetry-shell](https://github.com/krzko/opentelemetry-shell)
 
-Beide Beispiele sind werkzeugneutral. Ein Projekt legt fest, wie Testläufe
-Telemetrie isolieren, abrufen und nach dem Test bereinigen.
+Both examples are tool-neutral. A project defines how test runs isolate,
+retrieve and clean up telemetry after the test.
 
-## 8. Lokaler Debug- und Teststack
+## 8. Local debug and test stack
 
-Für lokale Fehlersuche oder Telemetrietests kann ein Projekt einen lokalen
-Collector und optional ein Backend betreiben. Der Collector erhält die
-Telemetrie über den vorgesehenen Exportweg und leitet sie an ein lokales
-Backend oder einen kontrollierten Testempfänger weiter. Das Backend bleibt
-optional.
+For local debugging or telemetry tests, a project can run a local collector
+and optionally a backend. The collector receives telemetry via the intended
+export path and forwards it to a local backend or a controlled test receiver.
+The backend remains optional.
 
-Das Projekt dokumentiert den Start, die Konfiguration, den Zugriff und das
-Beenden dieses Stacks mit seinen gewählten Werkzeugen. Podman oder Docker
-können als Laufzeit dienen, sind aber keine Voraussetzung. Die Anleitung
-verwendet Platzhalter wie `{{collector-start}}` und
-`{{backend-start-optional}}`, bis das Projekt konkrete Befehle festlegt.
+The project documents starting, configuring, accessing and stopping this stack
+with its chosen tools. Podman or Docker can serve as the runtime but are not a
+prerequisite. The guide uses placeholders such as `{{collector-start}}` and
+`{{backend-start-optional}}` until the project defines concrete commands.
 
-## 9. SLOs und Alerts
+## 9. SLOs and alerts
 
-Ein Projekt sollte Serviceziele (SLOs) definieren, sobald Verfügbarkeit,
-Latenz oder Zuverlässigkeit für Nutzer oder Betrieb verbindlich beurteilt
-werden muss. Ein SLO benennt Messgröße, Ziel, Betrachtungszeitraum und
-Verantwortung.
+A project should define service objectives (SLOs) as soon as availability,
+latency or reliability must be assessed bindingly for users or operations. An
+SLO names the measured quantity, target, observation period and
+responsibility.
 
-Jeder Alert benennt eine zuständige Reaktion und den nächsten
-Handlungsschritt. Ein Alert ohne benannte Reaktion ist wertlos und soll nicht
-als betriebliche Absicherung gelten.
+Every alert names a responsible reaction and the next action step. An alert
+without a named reaction is worthless and should not count as operational
+safeguarding.
 
-## 10. Nachweis in den Gates
+## 10. Evidence in the gates
 
-Vor einem Merge wird nachgewiesen, dass:
+Before a merge, it is evidenced that:
 
-- neue Komponenten mit externer Schnittstelle gemäß Abschnitt 3
-  instrumentiert sind,
-- Logs keine Secrets oder personenbezogenen Daten enthalten,
-- Telemetrie in Tests ausgewertet wird, wenn der Task dies verlangt,
-- die für den Task geforderten Prüfungen erfolgreich waren.
+- new components with an external interface are instrumented according to
+  Section 3,
+- logs contain no secrets or personal data,
+- telemetry is evaluated in tests if the task requires it,
+- the checks required for the task were successful.
 
-Der Nachweis enthält die ausgeführten Befehle, Exit-Codes und relevante
-Ausgabe beziehungsweise einen dauerhaften Verweis auf das Ergebnis. Die
-allgemeinen Gate-Nachweise stehen in
-[Projektstart](project-start.md#6-task-abschluss-und-nachweise);
-Testkonventionen und Testnachweise beschreibt das
-[Testkonzept](testing.md).
+The evidence contains the commands executed, exit codes and relevant output or
+a permanent reference to the result. The general gate evidence is in
+[Project start](project-start.md#6-task-completion-and-evidence); test
+conventions and test evidence are described in the
+[test concept](testing.md).

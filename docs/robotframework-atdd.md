@@ -1,50 +1,50 @@
-# Testautomatisierung mit Robot Framework (ATDD)
+# Test automation with Robot Framework (ATDD)
 
 [README](../README.md) → [docs/index.md](index.md) → **robotframework-atdd.md**
 
-Kleines, lauffähiges Beispiel für **Acceptance Test Driven Development (ATDD)**
-mit [Robot Framework](https://github.com/robotframework/robotframework).
+Small, runnable example for **Acceptance Test Driven Development (ATDD)**
+with [Robot Framework](https://github.com/robotframework/robotframework).
 
-Das Beispiel liegt vollständig unter `examples/atdd-pricing/` und ist optional:
-Ein Projekt, das keine Akzeptanztests mit Robot Framework braucht, entfernt
-das Verzeichnis und diesen Eintrag aus dem Index.
+The example lives entirely under `examples/atdd-pricing/` and is optional:
+a project that does not need acceptance tests with Robot Framework removes
+the directory and this entry from the index.
 
-## Idee (ATDD)
+## Idea (ATDD)
 
-1. Akzeptanzkriterium fachlich formulieren.
-2. Akzeptanztest als lesbares Robot-Szenario schreiben (zuerst rot).
-3. Minimale Implementierung bauen, bis der Test grün ist.
-4. Refactoren, Tests grün halten.
+1. Formulate the acceptance criterion in business terms.
+2. Write the acceptance test as a readable Robot scenario (red first).
+3. Build the minimal implementation until the test is green.
+4. Refactor, keep the tests green.
 
-## Struktur des Beispiels
+## Structure of the example
 
-- `examples/atdd-pricing/pyproject.toml` — eigene Projektkonfiguration mit
-  `robotframework` als Entwicklungsabhängigkeit
-- `examples/atdd-pricing/uv.lock` — eigene Lockdatei des Beispiels
-- `examples/atdd-pricing/src/pricing_demo/pricing.py` — minimales
-  Demo-Testobjekt (Rabattberechnung)
-- `examples/atdd-pricing/tests/acceptance/*.robot` — fachliche
-  Akzeptanzszenarien (Given/When/Then)
+- `examples/atdd-pricing/pyproject.toml` — its own project configuration with
+  `robotframework` as a development dependency
+- `examples/atdd-pricing/uv.lock` — the example's own lock file
+- `examples/atdd-pricing/src/pricing_demo/pricing.py` — minimal
+  demo test object (discount calculation)
+- `examples/atdd-pricing/tests/acceptance/*.robot` — business
+  acceptance scenarios (Given/When/Then)
 - `examples/atdd-pricing/tests/acceptance/resources/*.resource` —
-  wiederverwendbare Keywords und Variablen
-- `examples/atdd-pricing/tests/acceptance/lib/*.py` — kleine
-  Glue-Keyword-Library zum Testobjekt
-- `examples/atdd-pricing/reports/` — Robot-Ausgaben (`log.html`,
-  `report.html`, `output.xml`), nicht versioniert
+  reusable keywords and variables
+- `examples/atdd-pricing/tests/acceptance/lib/*.py` — small
+  glue keyword library for the test object
+- `examples/atdd-pricing/reports/` — Robot outputs (`log.html`,
+  `report.html`, `output.xml`), not versioned
 
-Das Beispiel hat eine eigene `pyproject.toml` und `uv.lock`, damit das
-Template an der Wurzel abhängigkeitsfrei bleibt: Die Wurzel-`pyproject.toml`
-ist eine optionale Vorlage und bekommt keine Robot-Abhängigkeit.
+The example has its own `pyproject.toml` and `uv.lock` so that the
+template at the root stays dependency-free: the root `pyproject.toml`
+is an optional template and gets no Robot dependency.
 
-## Demo-Testobjekt
+## Demo test object
 
-Beispiel-Domäne: Rabattberechnung (`berechne_endpreis`).
+Example domain: discount calculation (`berechne_endpreis`).
 
-Akzeptanzkriterium (Beispiel): „Als Vertrieb möchte ich für VIP-Kunden 10 %
-Rabatt, damit der Endpreis korrekt ist."
-Umgesetzt in `examples/atdd-pricing/tests/acceptance/rabatt.robot`.
+Acceptance criterion (example): "As a salesperson I want a 10 % discount for
+VIP customers so that the final price is correct."
+Implemented in `examples/atdd-pricing/tests/acceptance/rabatt.robot`.
 
-## Ausführen
+## Running
 
 ```bash
 cd examples/atdd-pricing
@@ -52,15 +52,15 @@ uv sync
 uv run robot --pythonpath src -d reports tests/acceptance
 ```
 
-Hinweis: Das Demo-Testobjekt liegt unter `src/` und ist kein installiertes
-Paket. Deshalb wird `--pythonpath src` beim Robot-Lauf mitgegeben.
+Note: the demo test object lives under `src/` and is not an installed
+package. That is why `--pythonpath src` is passed to the Robot run.
 
-## Editor-Unterstützung
+## Editor support
 
 Optional: [robotframework-lsp](https://github.com/robocorp/robotframework-lsp)
-ist der Language Server für Robot Framework (Autovervollständigung, Navigation,
-Diagnose). Das Beispiel installiert ihn nicht mit. Ein Projekt, das ihn braucht,
-beschafft ihn projektlokal im Beispielverzeichnis:
+is the language server for Robot Framework (autocompletion, navigation,
+diagnostics). The example does not install it. A project that needs it
+obtains it project-locally in the example directory:
 
 ```bash
 cd examples/atdd-pricing
@@ -68,15 +68,15 @@ uv add --dev robotframework-lsp
 uv run robotframework_ls
 ```
 
-Bezugsquelle und Aufruf pflegt [tools.md](tools.md); wie ein Language Server in
-`opencode.jsonc` eingebunden wird, beschreibt [lsp.md](lsp.md).
+Source and invocation are maintained in [tools.md](tools.md); how a language
+server is wired into `opencode.jsonc` is described in [lsp.md](lsp.md).
 
-## Neues Akzeptanzszenario ergänzen
+## Adding a new acceptance scenario
 
-1. Neues Szenario in
-    `examples/atdd-pricing/tests/acceptance/<feature>.robot` anlegen.
-2. Fachliche Keywords in `resources/*.resource` ergänzen oder wiederverwenden.
-3. Glue-Keyword in `examples/atdd-pricing/tests/acceptance/lib/*.py` nur bei
-    Bedarf erweitern.
-4. Test rot sehen, dann minimale Umsetzung in
-    `examples/atdd-pricing/src/pricing_demo/` bauen.
+1. Create a new scenario in
+    `examples/atdd-pricing/tests/acceptance/<feature>.robot`.
+2. Add or reuse business keywords in `resources/*.resource`.
+3. Extend the glue keyword in `examples/atdd-pricing/tests/acceptance/lib/*.py`
+    only when needed.
+4. See the test red, then build the minimal implementation in
+    `examples/atdd-pricing/src/pricing_demo/`.

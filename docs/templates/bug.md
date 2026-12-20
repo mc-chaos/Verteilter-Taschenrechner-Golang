@@ -1,35 +1,35 @@
-# Bug: {{titel}}
+# Bug: {{title}}
 
-Vor einer Umsetzung erstelle einen Plan im Feld `--plan` des Backlog-Tasks oder
-ergänze ihn direkt im Task. Er umfasst betroffene Dateien, Vorgehen, Risiken und
-Randfälle. Der Plan gehört nicht nach `docs/SPECS.md`. Nur der Haupt-Agent klärt
-offene Fragen mit dem Menschen; Subagenten fragen nicht.
+Before implementation, create a plan in the `--plan` field of the backlog task
+or add it directly in the task. It covers affected files, approach, risks and
+edge cases. The plan does not belong in `docs/SPECS.md`. Only the main agent
+clarifies open questions with the human; subagents do not ask.
 
-> Die eigentlichen Tasks werden im Task-Management-Tool **backlog.md** abgelegt
-> (CLI `backlog`). Siehe [Task-Management](../task-management.md).
+> The actual tasks are stored in the task management tool **backlog.md**
+> (CLI `backlog`). See [Task Management](../task-management.md).
 
-## Beschreibung
+## Description
 
-{{was-ist-passiert}}
+{{what-happened}}
 
-## Erwartetes Verhalten
+## Expected behavior
 
-{{was-sollte-passieren}}
+{{what-should-happen}}
 
-## Schritte zur Reproduktion
+## Steps to reproduce
 
-1. {{schritt-1}}
-2. {{schritt-2}}
+1. {{step-1}}
+2. {{step-2}}
 
-## Umgebung
+## Environment
 
-- {{betriebssystem-version-branch-commit}}
+- {{operating-system-version-branch-commit}}
 
-## Akzeptanzkriterien
+## Acceptance criteria
 
-- [ ] {{bug-tritt-nicht-mehr-auf}}
-- [ ] {{regressionstest-vorhanden}}
+- [ ] {{bug-no-longer-occurs}}
+- [ ] {{regression-test-present}}
 
-## Referenzen
+## References
 
 - `docs/SPECS.md`

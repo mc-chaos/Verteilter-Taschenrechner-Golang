@@ -2,59 +2,59 @@
 
 [README](../../README.md) → [docs/index.md](../index.md) → **pdr/README.md**
 
-Dieses Verzeichnis enthält die Product Decision Records (PDRs) des Projekts.
+This directory contains the project's Product Decision Records (PDRs).
 
-## Zweck und Abgrenzung
+## Purpose and scope
 
-PDRs halten Produkt- und Scope-Entscheidungen nachvollziehbar fest. ADRs
-dokumentieren Architekturentscheidungen. Bei Überschneidungen wird jede
-Entscheidung, die die Architektur ändert, als ADR festgehalten.
+PDRs capture product and scope decisions in a traceable way. ADRs document
+architecture decisions. Where they overlap, every decision that changes the
+architecture is recorded as an ADR.
 
-## Task-Pflicht
+## Task requirement
 
-Ein PDR entsteht nie ohne Task. Sobald `backlog/` initialisiert ist, braucht
-jeder PDR einen **eigenen Task vom Typ `decision`**, der den Record über
-`--doc` verlinkt; der Record nennt die Task-ID zurück. Solange es kein
-initialisiertes Backlog gibt (Pre-Projekt), entfällt die Task-ID, und der Pull
-Request ist der Nachweis. Ab Projektstart gilt die Task-Pflicht ohne Ausnahme.
-Siehe [Task-Management](../task-management.md) und
-[Grundprinzipien](../principles.md).
+A PDR is never created without a task. Once `backlog/` is initialized, every
+PDR needs its **own task of type `decision`** that links the record via
+`--doc`; the record names the task ID back. As long as there is no
+initialized backlog (pre-project), the task ID is dropped and the pull
+request is the evidence. From project start, the task requirement applies
+without exception. See [Task Management](../task-management.md) and
+[Principles](../principles.md).
 
-## Namenskonvention
+## Naming convention
 
 ```text
-PDR-NNN-{{kurztitel}}.md
+PDR-NNN-{{short-title}}.md
 ```
 
-- `NNN` ist dreistellig und fortlaufend (PDR-001, PDR-002, ...).
-- `{{kurztitel}}` steht in kebab-case.
-- Zulässig sind nur Buchstaben, Ziffern und Bindestrich.
+- `NNN` is three digits and sequential (PDR-001, PDR-002, ...).
+- `{{short-title}}` is in kebab-case.
+- Only letters, digits and hyphen are allowed.
 
-## Statuswerte
+## Status values
 
-| Status | Bedeutung |
-|--------|-----------|
-| `proposed` | Vorschlag, noch nicht entschieden |
-| `accepted` | angenommen und gültig |
-| `rejected` | abgelehnt |
-| `deprecated` | veraltet, aber noch referenziert |
-| `superseded` | durch einen neueren Record ersetzt |
+| Status | Meaning |
+|--------|---------|
+| `proposed` | proposal, not yet decided |
+| `accepted` | accepted and valid |
+| `rejected` | rejected |
+| `deprecated` | outdated but still referenced |
+| `superseded` | replaced by a newer record |
 
-Beim Status `superseded` den ersetzenden Record verlinken.
+For status `superseded`, link the replacing record.
 
-## Verbindliche Inline-Vorlage
+## Binding inline template
 
-Neue PDR-Dateien anhand dieser Vorlage anlegen:
+Create new PDR files based on this template:
 
 ````markdown
-# PDR-NNN: {{titel}}
+# PDR-NNN: {{title}}
 
-## Datum/Autor
+## Date/Author
 
-- **Datum:** {{YYYY-MM-DD}}
-- **Autor:** {{Name oder Rolle}}
+- **Date:** {{YYYY-MM-DD}}
+- **Author:** {{name or role}}
 
-## Task-ID
+## Task ID
 
 `{{task-id}}`
 
@@ -62,44 +62,42 @@ Neue PDR-Dateien anhand dieser Vorlage anlegen:
 
 `proposed`
 
-## Kontext
+## Context
 
-{{warum-ist-eine-entscheidung-noetig}}
+{{why-is-a-decision-needed}}
 
-## Entscheidung
+## Decision
 
-{{entscheidung}}
+{{decision}}
 
-## Konsequenzen
+## Consequences
 
-- Positiv: {{positive-konsequenzen}}
-- Negativ: {{negative-konsequenzen}}
-- Risiken: {{risiken}}
+- Positive: {{positive-consequences}}
+- Negative: {{negative-consequences}}
+- Risks: {{risks}}
 
-## Alternativen
+## Alternatives
 
-- {{alternative}} — verworfen, weil {{grund}}
+- {{alternative}} — rejected because {{reason}}
 
-## Referenzen
+## References
 
-- {{referenzen}}
+- {{references}}
 ````
 
 ## Index
 
-Den Index manuell pflegen:
+Maintain the index manually:
 
-| PDR | Titel | Status |
+| PDR | Title | Status |
 |-----|-------|--------|
-| — | Noch keine Einträge | — |
+| [PDR-001-integer-calculator.md](PDR-001-integer-calculator.md) | Integer calculator with asynchronous processing, anonymous first and a bilingual UI | `accepted` |
 
-## Prozess
+## Process
 
-1. Branch erstellen (siehe [AGENTS.md](../../AGENTS.md)).
-2. PDR-Datei anhand der verbindlichen Vorlage anlegen und die Task-ID darin
-    nennen.
-3. Den Index hier pflegen.
-4. Die Datei in [docs/SPECS.md](../SPECS.md) und im auslösenden Task
-    verlinken. Der Task hat den Typ `decision` und verlinkt den Record über
-    `--doc`.
-5. Pull Request öffnen.
+1. Create a branch (see [AGENTS.md](../../AGENTS.md)).
+2. Create the PDR file from the binding template and name the task ID in it.
+3. Maintain the index here.
+4. Link the file in [docs/SPECS.md](../SPECS.md) and in the triggering task.
+   The task has type `decision` and links the record via `--doc`.
+5. Open a pull request.

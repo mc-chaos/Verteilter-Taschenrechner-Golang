@@ -1,330 +1,330 @@
-# Projektstart
+# Project start
 
 [README](../README.md) → [docs/index.md](index.md) → **project-start.md**
 
-Was ab dem Startschuss gilt. Pre-Projekt-Regeln: [workflow.md](workflow.md).
-Rückverweis: [AGENTS.md](../AGENTS.md)
+What applies from the start signal onwards. Pre-project rules: [workflow.md](workflow.md).
+Back-reference: [AGENTS.md](../AGENTS.md)
 
-## 1. Startschuss
+## 1. Start signal
 
-Projektstart ist erreicht, wenn:
+Project start is reached when:
 
-- `backlog init` ausgeführt ist,
-- Meilenstein `M1` definiert ist,
-- die Task-Pflicht aktiv ist,
-- die Klärungsfragen beantwortet sind.
+- `backlog init` has been run,
+- milestone `M1` is defined,
+- the task obligation is active,
+- the clarification questions are answered.
 
-### Klärung vor dem Startschuss
+### Clarification before the start
 
-**Grundsatz:** Der Orchestrator trifft keine Annahmen über Werkzeuge,
-Versionen, Versionsmanager, Frameworks, Paketmanager, Teststrategie,
-Schnittstellen oder Zielumgebung. Kann er eine Entscheidung nicht aus der
-Projektbeschreibung belegen, fragt er. Viele Rückfragen sind erwünscht, nicht
-lästig.
+**Principle:** The orchestrator makes no assumptions about tools,
+versions, version managers, frameworks, package managers, test strategy,
+interfaces or target environment. If it cannot substantiate a decision from the
+project description, it asks. Many follow-up questions are welcome, not
+annoying.
 
-**Fehlende Werkzeuge:** Fehlt ein Werkzeug, meldet der Orchestrator das und
-fragt. Er installiert es nicht, ersetzt es nicht und unterstellt keine
-Version.
+**Missing tools:** If a tool is missing, the orchestrator reports it and
+asks. It does not install it, does not replace it and does not assume a
+version.
 
-**Fragekatalog:** Vor dem Start klärt der Orchestrator:
+**Question catalog:** Before the start the orchestrator clarifies:
 
-- Runtime und Version,
-- Versionsmanager (`nvm`, `volta`, `fnm`, `asdf`, `uv`, `rustup`) und ob er
-  vorhanden ist,
-- Paketmanager,
-- Testframework und Testarten,
-- Web-UI und Frontend-Stack,
-- Datenbank und Migrationen,
-- Schnittstellen und Protokolle,
-- Deployment, Container und Zielumgebung,
-- Namens- und Sprachkonventionen,
-- Language Server (LSP): welche Sprachen und Server das Projekt braucht, ob
-  sie vorhanden sind und wie sie projektlokal beschafft werden (siehe
-  [docs/lsp.md](lsp.md), keine globalen Installationen),
-- MCP-Integrationen: welche MCP-Server und Werkzeuge die Entwicklung nutzt,
-  wie sie konfiguriert werden (Projektkonfiguration wie `opencode.jsonc`
-  bzw. die Agentenkonfiguration) und welche Berechtigungen sie erhalten,
-- GitHub-Anbindung: `gh` ist installiert und angemeldet,
-- Repository-Sichtbarkeit auf GitHub: öffentlich oder privat,
-- Abnahmekriterien und Definition of Done.
+- runtime and version,
+- version manager (`nvm`, `volta`, `fnm`, `asdf`, `uv`, `rustup`) and whether
+  it is available,
+- package manager,
+- test framework and test types,
+- web UI and frontend stack,
+- database and migrations,
+- interfaces and protocols,
+- deployment, containers and target environment,
+- naming and language conventions,
+- language servers (LSP): which languages and servers the project needs,
+  whether they are available and how they are procured project-locally (see
+  [docs/lsp.md](lsp.md), no global installations),
+- MCP integrations: which MCP servers and tools development uses,
+  how they are configured (project configuration such as `opencode.jsonc`
+  or the agent configuration) and which permissions they receive,
+- GitHub connection: `gh` is installed and signed in,
+- repository visibility on GitHub: public or private,
+- acceptance criteria and definition of done.
 
-**Ablauf:** Fragen werden in zusammengefassten Blöcken gestellt, nicht einzeln.
-Die Antwort des Menschen ist verbindlich. Antworten werden an den vorhandenen
-Stellen festgehalten: in der Technologietabelle von
-[docs/PROJECT.md](PROJECT.md), als Annahmen in Abschnitt 8 von
-[docs/SPECS.md](SPECS.md) und bei Entscheidungen mit Alternativen als ADR unter
-`docs/adr/`. Versionen gehören in die Abhängigkeitsdatei des Projekts
-(`engines` in `package.json`, `.nvmrc`, `requires-python` in `pyproject.toml`),
-nicht in [docs/tools.md](tools.md), das bewusst versionsfrei bleibt.
+**Process:** Questions are asked in summarized blocks, not individually.
+The human's answer is binding. Answers are recorded at the existing
+places: in the technology table of
+[docs/PROJECT.md](PROJECT.md), as assumptions in section 8 of
+[docs/SPECS.md](SPECS.md) and for decisions with alternatives as an ADR under
+`docs/adr/`. Versions belong in the project's dependency file
+(`engines` in `package.json`, `.nvmrc`, `requires-python` in `pyproject.toml`,
+the `go` directive in `go.mod`), not in [docs/tools.md](tools.md), which
+deliberately stays version-free.
 
-**Blockade:** Eine offene Frage blockiert den Start. „Vorläufig“ zu entscheiden
-ist nicht erlaubt. Nur eine ausdrückliche Anweisung des Menschen, selbst zu
-entscheiden, ist eine Ausnahme; die Entscheidung wird dann mit Begründung als
-ADR festgehalten.
+**Blockade:** An open question blocks the start. Deciding "provisionally" is
+not allowed. Only an explicit instruction from the human to decide themselves
+is an exception; the decision is then recorded as an ADR with a rationale.
 
-**Selbsttest:** Kann der Orchestrator nicht auf die Stelle in der
-Projektbeschreibung verweisen, die eine Frage beantwortet, fragt er.
+**Self-test:** If the orchestrator cannot point to the place in the
+project description that answers a question, it asks.
 
-**Verdachtsmoment:** Ein Projektstart ohne eine einzige Rückfrage ist
-verdächtig, sofern die Beschreibung nicht nachweislich vollständig ist.
+**Grounds for suspicion:** A project start without a single follow-up question
+is suspicious, unless the description is demonstrably complete.
 
-Details: [Abschnitt 8](principles.md#8-keine-annahmen-über-das-ziel)
-und
-[AGENTS.md, Abschnitt 0](../AGENTS.md#0-der-orchestrator-macht-nichts-selbst).
+Details: [Section 8](principles.md#8-no-assumptions-about-the-goal)
+and
+[AGENTS.md, section 0](../AGENTS.md#0-der-orchestrator-macht-nichts-selbst).
 
-Bis dahin gelten die Pre-Projekt-Regeln: Branch und Worktree nach
-`{{branch-name}}`, kein Meilenstein, keine Task-ID.
+Until then the pre-project rules apply: branch and worktree according to
+`{{branch-name}}`, no milestone, no task ID.
 
-### Prüfpunkte und Marker
+### Check points and markers
 
-Der Hook `.githooks/hooks/pre-commit/070-project-start` prüft den
-Projektstart bei jedem Commit. Er ist **inaktiv**, solange `backlog/`
-fehlt (Pre-Projekt-Ausnahme).
+The hook `.githooks/hooks/pre-commit/070-project-start` checks the
+project start on every commit. It is **inactive** as long as `backlog/` is
+missing (pre-project exception).
 
-**Direkt geprüfte Punkte:** Git-Repository, `backlog/` vorhanden,
-Meilenstein `M1` definiert, `gh`-Anbindung, LSP-Konfiguration und
-MCP-Konfiguration in `opencode.jsonc`.
+**Directly checked points:** Git repository, `backlog/` present,
+milestone `M1` defined, `gh` connection, LSP configuration and
+MCP configuration in `opencode.jsonc`.
 
-**Marker-Pflicht für nicht prüfbare Punkte:** Die Schlüssel stehen in
-`scripts/lib/project-start-checks.sh` (Funktion
-`project_start_marker_keys`) und sind dort verbindlich; diese Doku zählt
-sie nicht als zweite Wahrheit auf, sondern verweist auf die Bibliothek.
-Marker liegen unter `docs/projekt-start/<key>.ok`, müssen nicht leer sein
-und die Evidenz enthalten (Datum, Prüfer, Nachweis).
+**Marker obligation for points that cannot be checked:** The keys are in
+`scripts/lib/project-start-checks.sh` (function
+`project_start_marker_keys`) and are binding there; this documentation does
+not enumerate them as a second truth but refers to the library.
+Markers live under `docs/projekt-start/<key>.ok`, need not be empty
+and must contain the evidence (date, checker, proof).
 
-**Entfall:** Ist ein Punkt für ein Projekt nicht anwendbar (z. B. kein
-MCP-Server), wird das in `docs/projekt-start/<key>-entfaellt.ok` mit Begründung
-festgehalten; der Punkt gilt dann als entfallen, nicht als Fehler.
+**Waiver:** If a point is not applicable for a project (e.g. no
+MCP server), this is recorded in `docs/projekt-start/<key>-entfaellt.ok` with a rationale;
+the point then counts as waived, not as an error.
 
-**Wer schreibt Marker:** Nicht der Orchestrator; er hat keine Schreibhoheit
-über `docs/`. Marker werden vom Subagenten geschrieben, der die Prüfung
-durchgeführt hat, oder vom Menschen.
+**Who writes markers:** Not the orchestrator; it has no write authority
+over `docs/`. Markers are written by the subagent who performed the check,
+or by the human.
 
-**Notbremse:** `PROJECT_START_CHECK=off` überspringt die Prüfung. Sie ist
-nur auf ausdrückliche Anweisung des Menschen zulässig.
+**Emergency brake:** `PROJECT_START_CHECK=off` skips the check. It is
+allowed only on express instruction of the human.
 
-`scripts/doctor.sh` meldet denselben Stand im Abschnitt `== Projektstart ==`.
+`scripts/doctor.sh` reports the same state in the section `== Projektstart ==`.
 
-## 2. Meilensteine
+## 2. Milestones
 
-Meilensteine verwenden `M<Zahl>` und bei Bedarf `M<Zahl>.<Zahl>` (zum Beispiel
-`M1` und `M1.1`). Ihre Statuswerte sind `geplant`, `aktiv`, `abgeschlossen`
-und `abgebrochen`. Die Reihenfolge der Meilensteine regelt
-[task-management.md](task-management.md#6-meilensteine).
+Milestones use `M<number>` and, if needed, `M<number>.<number>` (for example
+`M1` and `M1.1`). Their status values are `geplant`, `aktiv`, `abgeschlossen`
+and `abgebrochen`. The order of the milestones is governed by
+[task-management.md](task-management.md#6-milestones).
 
-Jeder Meilenstein wird im Backlog angelegt und in der Meilenstein-Tabelle von
-[docs/PROJECT.md](PROJECT.md) geführt. Die Tabelle pflegt ein anderer Subagent und
-wird hier nicht dupliziert. Ab Projektstart gehört jeder Branch und Worktree
-genau zu einem Task und folgt dem
-[Branch-Muster](workflow.md#1-branch-namenskonvention).
+Every milestone is created in the backlog and tracked in the milestone table of
+[docs/PROJECT.md](PROJECT.md). The table is maintained by another subagent and
+is not duplicated here. From project start every branch and worktree belongs
+exactly to one task and follows the
+[branch pattern](workflow.md#1-branch-naming-convention).
 
-Ein Meilenstein ist abgeschlossen, wenn alle zugeordneten Tasks abgeschlossen,
-Gate-Nachweise verlinkt, seine Metriken erfasst und eine Retro durchgeführt
-sind. Abgeschlossene und abgebrochene Meilensteine bleiben mit ihrem Status in
-der Tabelle; ihre Tasks wandern ins Backlog-Archiv.
+A milestone is complete when all assigned tasks are complete,
+gate evidence is linked, its metrics are recorded and a retro has been held.
+Completed and abandoned milestones remain in the table with their status; their
+tasks move to the backlog archive.
 
-### M1: Walking Skeleton
+### M1: Walking skeleton
 
-- Dünner End-to-End-Schnitt durch alle geplanten Komponenten.
-- Lokal startbar, mit mindestens einem durchgehenden Abnahmetest.
-- Erst danach Breite und Tiefe ausbauen.
-- Ein Meilenstein M1 ohne lauffähigen Durchstich ist keine Stufe, sondern eine
-  Sammlung von Teilen.
+- Thin end-to-end slice through all planned components.
+- Locally runnable, with at least one end-to-end acceptance test.
+- Only then build out breadth and depth.
+- A milestone M1 without a runnable vertical slice is not a stage but a
+  collection of parts.
 
 ## 3. Spikes
 
-- Zeitboxed, Erkenntnisziel statt Lieferziel.
-- Ergebnis: Decision plus Kurzbericht.
-- Spike-Code wird nicht gemerged; er wird verworfen oder neu geschrieben.
-- Ein Spike ohne Antwort auf die Ausgangsfrage ist ein verlorener Task.
+- Timeboxed, insight goal instead of delivery goal.
+- Result: decision plus a short report.
+- Spike code is not merged; it is discarded or rewritten.
+- A spike without an answer to the initial question is a lost task.
 
-## 4. Decisions und Spec-Delta
+## 4. Decisions and spec delta
 
-Jede Entscheidung mit Alternativen wird festgehalten: Kontext, Optionen,
-gewählte Option, Begründung, Konsequenzen, Datum, Autor. Ablage: ADR unter
-`docs/adr/` nach der [verbindlichen ADR-Vorlage](adr/README.md).
+Every decision with alternatives is recorded: context, options,
+chosen option, rationale, consequences, date, author. Storage: ADR under
+`docs/adr/` following the [binding ADR template](adr/README.md).
 
-Ändert eine Entscheidung die Spezifikation, gehört ein Delta dazu:
+If a decision changes the specification, a delta belongs to it:
 
-- vorher (wortgleich),
-- nachher (vollständig),
-- Grund,
-- Auswirkungen auf Verträge und Tests.
+- before (verbatim),
+- after (complete),
+- reason,
+- impact on contracts and tests.
 
-Eine stille Neufassung ist Drift und ein Befund.
+A silent rewrite is drift and a finding.
 
 ## 5. Gates
 
-Reihenfolge: **Test → Judge → Devil → Review → Dokumentation → Merge.**
+Order: **Test → Judge → Devil → Review → Documentation → Merge.**
 
-- **Test — Validator-Agent:** prüft Formatter, Linter und Tests und liefert
-  Befehle, Exit-Codes und Logs. Prüft nicht, ob die Abnahmekriterien erfüllt
-  sind.
-- **Judge — Skill `judge` (`.agents/skills/judge/`):** prüft, ob alle
-  Abnahmekriterien erfüllt und alle Nachweise vorhanden sind. Prüft nicht die
-  Codequalität. Der Skill wird von einem anderen Subagenten erstellt.
-- **Devil:** vor der Umsetzung versucht der Agent `skeptic` (falls im Host
-  installiert), den Vorschlag gezielt zu brechen; bei fertigen Änderungen
-  übernimmt das der Security-Agent `paladin`. Ist `skeptic` nicht verfügbar,
-  übernimmt der Orchestrator die Gegenposition und vermerkt das im Votum.
-- **Review — `paladin` plus Review-Methode aus
-  [docs/templates/review.md](templates/review.md):** prüft Security und
-  Review-Befunde. Mögliche Voten: `pass`, `fail`,
+- **Test — validator agent:** checks formatters, linters and tests and provides
+  commands, exit codes and logs. Does not check whether the acceptance criteria
+  are met.
+- **Judge — skill `judge` (`.agents/skills/judge/`):** checks whether all
+  acceptance criteria are met and all evidence is present. Does not check
+  code quality. The skill is created by another subagent.
+- **Devil:** before implementation the agent `skeptic` (if installed in the
+  host) tries to break the proposal deliberately; for finished changes the
+  security agent `paladin` takes over. If `skeptic` is not available,
+  the orchestrator takes the opposing position and notes this in the vote.
+- **Review — `paladin` plus the review method from
+  [docs/templates/review.md](templates/review.md):** checks security and
+  review findings. Possible votes: `pass`, `fail`,
   `fail-mit-Auflagen`.
-- **Dokumentation — `chronicler`:** aktualisiert `CHANGELOG.md`,
-  `README.md`, `SECURITY.md` und `docs/*.md`.
-- **Merge — Orchestrator:** merged nur, wenn alle Gates grün sind.
+- **Documentation — `chronicler`:** updates `CHANGELOG.md`,
+  `README.md`, `SECURITY.md` and `docs/*.md`.
+- **Merge — orchestrator:** merges only when all gates are green.
 
-Jeder prüfende Agent schreibt sein Votum **selbst in den Backlog-Task**:
+Every checking agent writes its vote **itself into the backlog task**:
 
 ```bash
 backlog task edit <task-id> \
-  --comment "Test: pass. Elf Prüfungen exit 0, 105 Tests. Nachweis:
+  --comment "Test: pass. Eleven checks exit 0, 105 tests. Evidence:
 docs/nachweise/<task-id>.md" \
   --comment-author validator
 ```
 
-Der Orchestrator transkribiert kein Votum. Er prüft mit
-`backlog task view <task-id>`, ob alle fünf Voten (Test, Judge, Devil,
-Review, Dokumentation) vorliegen, und routet.
-Lange Nachweise liegen als Datei unter `docs/nachweise/<task-id>.md` und
-werden aus dem Task verlinkt.
+The orchestrator transcribes no vote. It checks with
+`backlog task view <task-id>` whether all five votes (test, judge, devil,
+review, documentation) are present and routes.
+Long evidence is stored as a file under `docs/nachweise/<task-id>.md` and
+linked from the task.
 
-- `fail` ohne benennbaren Mangel ist ungültig.
-- **Der Orchestrator baut nicht und prüft nicht.** Er hat kein Schreibrecht;
-  siehe [AGENTS.md, Abschnitt 0](../AGENTS.md#0-der-orchestrator-macht-nichts-selbst).
-  Ein Befund geht an den Subagenten zurück, der die Datei geschrieben hat.
-- Maximal drei Durchläufe pro Task und Gate, danach `Blocked`.
-- Derselbe Fehler in zwei Tasks: Pflicht-Retro.
+- `fail` without a nameable defect is invalid.
+- **The orchestrator does not build and does not check.** It has no write
+  right; see [AGENTS.md, section 0](../AGENTS.md#0-der-orchestrator-macht-nichts-selbst).
+  A finding goes back to the subagent who wrote the file.
+- At most three rounds per task and gate, then `Blocked`.
+- The same error in two tasks: mandatory retro.
 
-### Rueckgabevertrag fuer pruefende Agenten
+### Return contract for checking agents
 
-Ein pruefender Agent schreibt sein Votum in den Backlog-Task und antwortet
-dem Orchestrator mit **hoechstens 150 Woertern**:
+A checking agent writes its vote into the backlog task and answers
+the orchestrator with **at most 150 words**:
 
-- dem Votum,
-- je offener Auflage eine Zeile mit `Datei:Zeile`,
-- dem Pfad der Nachweisdatei, falls er eine angelegt hat.
+- the vote,
+- one line with `file:line` per open condition,
+- the path of the evidence file, if it created one.
 
-Die Begruendung gehoert in den Task-Kommentar, nicht in die Antwort. Ein
-Bericht von 1500 Woertern kostet den Orchestrator Kontext, ohne eine
-Entscheidung zu ermöglichen. Der Orchestrator liest ihn nicht.
+The rationale belongs in the task comment, not in the answer. A report of 1500
+words costs the orchestrator context without enabling a decision. The
+orchestrator does not read it.
 
-Ein Agent, der diese Grenze nicht einhaelt, ist ein Befund gegen den Auftrag,
-nicht gegen die gepruefte Aenderung.
+An agent that does not respect this limit is a finding against the assignment,
+not against the checked change.
 
-### Wellen-Gates
+### Wave gates
 
-Bei parallelen Subagenten derselben Welle darf eine gemeinsame Gate-Kette statt
-einer Kette je Task laufen, wenn alle beteiligten Tasks dieselbe Basis, dieselbe
-Toolchain und disjunkte Schreibbereiche teilen.
+With parallel subagents of the same wave, a shared gate chain may run instead
+of one chain per task, if all involved tasks share the same base, the same
+toolchain and disjoint write scopes.
 
-Der Orchestrator muss das im Task-Kommentar begruenden. Ohne Begruendung gilt
-die Kette je Task.
+The orchestrator must justify this in the task comment. Without justification
+the chain per task applies.
 
-### Reihenfolge der Gates einhalten
+### Keep the order of the gates
 
-Die Gates laufen **nacheinander**, nicht parallel. Judge prüft, ob die
-Abnahmekriterien erfüllt **und die Nachweise vorhanden** sind. Startet Judge,
-bevor das Test-Gate sein Votum abgelegt hat, findet es die Nachweise nicht
-und muss `fail` vergeben — obwohl die Sache inhaltlich in Ordnung ist. Das
-ist ein Prozessfehler und kein Mangel der Änderung.
+The gates run **one after another**, not in parallel. Judge checks whether the
+acceptance criteria are met **and the evidence is present**. If judge starts
+before the test gate has filed its vote, it does not find the evidence
+and must award `fail` — even though the matter is fine in substance. That
+is a process error and not a defect of the change.
 
-Verbindliche Reihenfolge:
+Binding order:
 
-1. **Test** ausführen und das Votum ablegen.
-2. **Judge** mit dem Test-Votum als Eingabe ausführen.
-3. **Devil** und **Review** ausführen.
-4. **Dokumentation** ausführen.
-5. **Merge** erst, wenn alle fünf Voten (Test, Judge, Devil, Review,
-    Dokumentation) vorliegen und grün sind.
+1. Run **Test** and file the vote.
+2. Run **Judge** with the test vote as input.
+3. Run **Devil** and **Review**.
+4. Run **Documentation**.
+5. **Merge** only once all five votes (test, judge, devil, review,
+    documentation) are present and green.
 
-Devil und Review dürfen parallel zu Schritt 1 und 2 laufen, weil sie den Code
-und nicht die Testnachweise prüfen. Judge darf das nicht. Die Dokumentation
-läuft als letztes Gate vor dem Merge.
+Devil and review may run in parallel with steps 1 and 2 because they check
+the code and not the test evidence. Judge may not. Documentation runs as the
+last gate before the merge.
 
-### Prüfer ohne Schreibberechtigung
+### Checkers without write permission
 
-Ein lesender Prüfer kann eine Datei nicht anlegen. Er kann aber die
-`backlog`-CLI aufrufen — das ist ein normales Werkzeug und kein
-Schreibzugriff auf eine Datei, die ihm verwehrt wäre.
+A read-only checker cannot create a file. But it can call the
+`backlog` CLI — that is a normal tool and not a write access to a file that
+would be denied to it.
 
-Verbindliches Vorgehen:
+Binding procedure:
 
-- Der Prüfer schreibt sein Votum selbst mit
+- The checker writes its vote itself with
   `backlog task edit <task-id> --comment ... --comment-author <agent>`.
-- Die Transkription durch den Orchestrator ist **unzulässig**. Sie bläht den
-  Orchestrator-Kontext auf und verletzt
-  [AGENTS.md, Abschnitt 0](../AGENTS.md#0-der-orchestrator-macht-nichts-selbst).
-- Hat ein Prüfer wirklich kein CLI-Werkzeug, wird er nicht als Prüfer
-  eingesetzt, sondern ein schreibender Agent wendet die Prüfmethode an. Der
-  Judge-Skill ist dafür das Vorbild.
-- Der Orchestrator nimmt in keinem Fall ein Votum als Text entgegen.
+- Transcription by the orchestrator is **inadmissible**. It bloats the
+  orchestrator context and violates
+  [AGENTS.md, section 0](../AGENTS.md#0-der-orchestrator-macht-nichts-selbst).
+- If a checker truly has no CLI tool, it is not used as a checker;
+  instead a writing agent applies the check method. The judge skill is the
+  model for this.
+- The orchestrator never accepts a vote as text.
 
-### Formatregeln für Voten
+### Formatting rules for votes
 
-Ein Votum ist eine versionierte Markdown-Datei und unterliegt denselben
-Prüfungen wie jede andere Datei. Für `.editorconfig` gilt `indent_size = 2`;
-der `EDITORCONFIG_EDITORCONFIG_CHECKER` weist jede Zeile zurück, deren
-führende Leerzeichen kein Vielfaches von zwei sind. Fortsetzungszeilen unter
-einer nummerierten Liste werden deshalb mit **vier** Leerzeichen eingerückt,
-nicht mit drei oder fünf.
+A vote is a versioned Markdown file and is subject to the same
+checks as any other file. For `.editorconfig`, `indent_size = 2` applies;
+the `EDITORCONFIG_EDITORCONFIG_CHECKER` rejects every line whose
+leading spaces are not a multiple of two. Continuation lines under
+a numbered list are therefore indented with **four** spaces,
+not three or five.
 
-`scripts/normalize-markdown.sh` korrigiert das vor dem Commit:
+`scripts/normalize-markdown.sh` corrects this before the commit:
 
 ```bash
 scripts/normalize-markdown.sh docs/nachweise/
 ```
 
-Voten stehen im Backlog-Task und werden von der CLI erzeugt; sie unterliegen
-dieser Prüfung nicht.
+Votes live in the backlog task and are generated by the CLI; they are not
+subject to this check.
 
-Das Skript ändert nur die Einrückung, nie den Inhalt.
+The script changes only indentation, never content.
 
-Grundlagen für die Gates: [Testing](testing.md) und
+Foundations for the gates: [Testing](testing.md) and
 [Observability](observability.md).
 
-## 6. Task-Abschluss und Nachweise
+## 6. Task completion and evidence
 
-Die verbindliche allgemeine Definition of Done steht in
-[AGENTS.md, Abschnitt 6](../AGENTS.md#6-definition-of-done). Dieser Abschnitt
-beschreibt die taskbezogenen Gate-Nachweise und ersetzt oder dupliziert sie
-nicht.
+The binding general definition of done is in
+[AGENTS.md, section 6](../AGENTS.md#6-definition-of-done). This section
+describes the task-related gate evidence and neither replaces nor duplicates
+it.
 
-Für den Task-Gate-Nachweis vor dem Merge (Testnachweise im Detail:
+For the task gate evidence before the merge (test evidence in detail:
 [testing.md](testing.md)):
 
-1. Abnahmekriterien erfüllt und belegt.
-2. Roter Test dokumentiert, der ohne die Änderung fehlschlägt.
-3. Formatter, Linter, Tests grün.
-4. Review `pass`, kein offenes Veto, kein offener Security-Befund „hoch“.
-5. Doku im selben Task aktualisiert.
-6. Keine neuen `TODO`-Kommentare ohne Task.
+1. Acceptance criteria met and evidenced.
+2. A failing test documented that fails without the change.
+3. Formatter, linter, tests green.
+4. Review `pass`, no open veto, no open security finding "high".
+5. Documentation updated in the same task.
+6. No new `TODO` comments without a task.
 
-Nach dem Merge:
+After the merge:
 
-1. Der Plattform-Standardbetreff des Merge-Commits bleibt unverändert; Task-ID
-    und Meilenstein müssen dort nicht stehen und werden im Task und Pull Request
-    nachgewiesen.
-2. Verifikation auf dem Merge-Ergebnis ist grün.
-3. Nachweise im Task verlinkt.
+1. The platform default subject of the merge commit stays unchanged; task ID
+    and milestone need not be there and are evidenced in the task and pull
+    request.
+2. Verification on the merge result is green.
+3. Evidence linked in the task.
 
-## 7. Metriken
+## 7. Metrics
 
-Pro Meilenstein: Zykluszeit pro Task (Median), Anteil Nacharbeit, Gate-Fehlerquote,
-blockierte Zeit, Token pro Start (Bytes / 4), rote Vorfälle.
+Per milestone: cycle time per task (median), rework share, gate failure rate,
+blocked time, tokens per start (bytes / 4), red incidents.
 
-Ohne Zahlen ist die Retro ein Gespräch, keine Verbesserung.
+Without numbers, the retro is a conversation, not an improvement.
 
-## 8. Startprobe
+## 8. Startup check
 
 ```bash
 scripts/doctor.sh
 ```
 
-Prüft Hook-Installation (einschließlich `core.hooksPath` und Symlink-Ziel),
-Ausführbarkeit der Hook-Skripte sowie `uv`/`python3`, wenn `pyproject.toml`
-oder `uv.lock` vorhanden ist. `skills-lock.json` wird mit `jq`, ersatzweise
-mit `python3`, validiert; ohne beide Werkzeuge gibt es eine Warnung. Ein
-fehlendes `backlog/` wird ebenfalls als Warnung gemeldet. Exit 1 gibt es nur
-bei echten Fehlern.
+Checks hook installation (including `core.hooksPath` and symlink target),
+executability of the hook scripts and `uv`/`python3` if `pyproject.toml`
+or `uv.lock` is present. `skills-lock.json` is validated with `jq`, or with
+`python3` as a fallback; without both tools there is a warning. A
+missing `backlog/` is also reported as a warning. Exit 1 only occurs
+on real errors.

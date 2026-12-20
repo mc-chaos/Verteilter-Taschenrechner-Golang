@@ -1,17 +1,17 @@
-# Spezifikationsdelta: Ablage im Task oder als Delta in `docs/SPECS.md`
+# Specification delta: stored in the task or as a delta in `docs/SPECS.md`
 
-- **Task-ID:** `{{task-id}}`
-- **Vorher (wortgleich):**
+- **Task ID:** `{{task-id}}`
+- **Before (verbatim):**
 
-  > {{bisherigen-wortlaut-unverändert-einfügen}}
+  > {{insert-previous-wording-unchanged}}
 
-- **Nachher (vollständig):**
+- **After (complete):**
 
-  {{vollständigen-neuen-abschnitt-einfügen}}
+  {{insert-complete-new-section}}
 
-- **Grund:** {{grund}}
-- **Auswirkungen auf Verträge und Tests:**
-  {{auswirkungen}}
+- **Reason:** {{reason}}
+- **Impact on contracts and tests:**
+  {{impact}}
 
-> Hinweis: Eine stille Neufassung ohne wortgleichen Vorher-Text ist Drift und
-> ein Befund.
+> Note: A silent rewrite without the verbatim before-text is drift and
+> a finding.

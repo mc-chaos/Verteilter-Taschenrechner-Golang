@@ -1,41 +1,41 @@
 # Security Policy
 
-Sicherheitslücken bitte **nicht** öffentlich melden – weder als Issue noch
-als Pull Request. Die allgemeinen Sicherheitsregeln des Projekts stehen in
+Please do **not** report security vulnerabilities publicly – neither as an
+issue nor as a pull request. The project's general security rules are in
 [docs/security.md](docs/security.md).
 
-## Unterstützte Versionen
+## Supported versions
 
-| Version | Unterstützt |
-| ------- | ----------- |
-| {{version}} | ✅ Ja |
-| ältere  | ❌ Nein |
+| Version | Supported |
+| ------- | --------- |
+| {{version}} | ✅ Yes |
+| older   | ❌ No |
 
-Die Tabelle beim ersten Release an die tatsächlichen Versionen anpassen.
+Adapt the table to the actual versions at the first release.
 
-## Schwachstelle melden
+## Reporting a vulnerability
 
-- Bevorzugt über die private Advisory-Funktion des Repositories
-  („Report a vulnerability“ unter *Security*), sofern eines existiert.
-- Sonst über den privaten Kontakt des Maintainers: {{kontakt}}.
+- Preferably via the repository's private advisory feature
+  ("Report a vulnerability" under *Security*), if one exists.
+- Otherwise via the maintainer's private contact: {{contact}}.
 
-Bitte angeben:
+Please provide:
 
-1. Kurze Beschreibung der Schwachstelle und der betroffenen Komponente.
-2. Schritte zur Reproduktion oder Proof-of-Concept.
-3. Einschätzung der Auswirkung (Vertraulichkeit, Integrität, Verfügbarkeit).
-4. Falls bekannt: betroffene Versionen und ein Vorschlag zur Behebung.
+1. A short description of the vulnerability and the affected component.
+2. Steps to reproduce or a proof of concept.
+3. An assessment of the impact (confidentiality, integrity, availability).
+4. If known: affected versions and a suggested fix.
 
-## Ablauf
+## Process
 
-- Der Eingang wird innerhalb von 48 Stunden bestätigt.
-- Danach nennt der Maintainer einen Zeitplan für Prüfung, Behebung und
-  koordinierte Veröffentlichung.
-- Die Schwachstelle wird erst veröffentlicht, wenn eine Behebung verfügbar
-  ist oder die Frist abgelaufen ist.
+- Receipt is acknowledged within 48 hours.
+- The maintainer then gives a timeline for review, fix and
+  coordinated disclosure.
+- The vulnerability is disclosed only once a fix is available
+  or the deadline has expired.
 
-## Pflege
+## Maintenance
 
-Diese Datei wird von den Rollen `documenter` und `chronicler` (Rolle
-`governance`) gepflegt; die Schreibhoheit steht in
+This file is maintained by the roles `documenter` and `chronicler` (role
+`governance`); write authority is described in
 [docs/agents.md](docs/agents.md).
