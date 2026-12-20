@@ -35,8 +35,15 @@ func (l *Limiter) Stats() (active, waiting int) {
 // acquire takes a slot, waits for one up to the waiting limit, or fails. It
 // returns errOverloaded when the request is rejected and ctx.Err() when the
 // context is cancelled while waiting.
+//
+// A MaxConcurrent of zero or below disables capacity entirely: every request
+// is rejected immediately with errOverloaded, without waiting.
 func (l *Limiter) acquire(ctx context.Context) error {
 	l.mu.Lock()
+	if l.MaxConcurrent <= 0 {
+		l.mu.Unlock()
+		return errOverloaded
+	}
 	if l.active < l.MaxConcurrent {
 		l.active++
 		l.mu.Unlock()

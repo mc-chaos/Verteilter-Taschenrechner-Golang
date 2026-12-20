@@ -128,14 +128,15 @@ const resultPollInterval = 100 * time.Millisecond
 const resultWaitWindow = 5 * time.Second
 
 // resultWait reads the waiting window from RESULT_WAIT, falling back to
-// resultWaitWindow when it is unset or not a valid positive duration.
+// resultWaitWindow when it is unset or not a valid non-negative duration.
+// A window of 0 is honoured: exactly one read attempt, then api.ErrTimeout.
 func resultWait() time.Duration {
 	raw := os.Getenv("RESULT_WAIT")
 	if raw == "" {
 		return resultWaitWindow
 	}
 	d, err := time.ParseDuration(raw)
-	if err != nil || d <= 0 {
+	if err != nil || d < 0 {
 		return resultWaitWindow
 	}
 	return d
