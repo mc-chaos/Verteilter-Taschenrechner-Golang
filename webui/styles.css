@@ -123,6 +123,31 @@ fieldset {
   max-width: 34rem;
 }
 
+.project {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.55rem;
+  margin-bottom: 0.85rem;
+  padding-left: 0.65rem;
+  border-left: 2px solid var(--accent);
+  font-family: var(--font-mono);
+  line-height: 1.45;
+}
+
+.project__label {
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.project__value {
+  font-size: 0.76rem;
+  letter-spacing: 0.02em;
+  color: var(--ink-soft);
+}
+
 .eyebrow {
   display: flex;
   align-items: center;

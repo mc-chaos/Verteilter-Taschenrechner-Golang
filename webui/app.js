@@ -17,6 +17,7 @@
   var MESSAGES = {
     en: {
       app: {
+        projectLabel: 'Project',
         eyebrow: 'Distributed integer calculator',
         lede: 'Two integers, one operator. The result is computed in the background and kept in the list.'
       },
@@ -74,6 +75,7 @@
     },
     de: {
       app: {
+        projectLabel: 'Projekt',
         eyebrow: 'Verteilter Ganzzahl-Rechner',
         lede: 'Zwei ganze Zahlen, ein Operator. Das Ergebnis wird im Hintergrund berechnet und im Verlauf aufbewahrt.'
       },
