@@ -63,8 +63,8 @@ jobs:
           fi
           find scripts -type f -name '*.sh' -print0 |
             xargs -0 shellcheck
-      - name: doctor
-        run: bash scripts/doctor.sh
+      # scripts/doctor.sh runs only locally: it checks Backlog CLI, gh login
+      # and milestone state, which GitHub Actions does not provide.
 
   # The acceptance suite needs a running Podman stack (podman-compose,
   # containers, Robot/Playwright). GitHub-hosted runners do not provide
