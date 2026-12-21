@@ -43,6 +43,7 @@
         down: 'A service is unavailable'
       },
       lang: { label: 'Language' },
+      account: { label: 'Account', signIn: 'Sign in', signOut: 'Sign out', role: 'Role' },
       error: { code: 'Code', detailLabel: 'Server message' },
       log: {
         title: 'History',
@@ -94,6 +95,7 @@
         down: 'Ein Dienst ist nicht erreichbar'
       },
       lang: { label: 'Sprache' },
+      account: { label: 'Konto', signIn: 'Anmelden', signOut: 'Abmelden', role: 'Rolle' },
       error: { code: 'Code', detailLabel: 'Meldung des Servers' },
       log: {
         title: 'Verlauf',
@@ -123,6 +125,7 @@
     lang: 'en',
     busy: false,
     health: 'checking',
+    session: { state: 'loading', name: '', role: '' },
     logState: 'idle',
     logEntries: [],
     result: { kind: 'idle', expression: '', value: '', code: '', detail: '' }
@@ -154,6 +157,12 @@
     ui.healthText = byId('health-text');
     ui.langGroup = byId('lang-group');
     ui.langButtons = Array.prototype.slice.call(document.querySelectorAll('[data-lang]'));
+    ui.account = byId('account');
+    ui.signIn = byId('sign-in');
+    ui.accountIdentity = byId('account-identity');
+    ui.accountName = byId('account-name');
+    ui.accountRole = byId('account-role');
+    ui.signOut = byId('sign-out');
     ui.refresh = byId('refresh');
     ui.logList = byId('log-list');
     ui.logNote = byId('log-note');
@@ -226,6 +235,7 @@
     }
     applyStaticTranslations();
     renderLanguage();
+    renderAccount();
     renderResult();
     renderAlert();
     renderLog();
@@ -239,6 +249,64 @@
     } catch (error) {
       return null;
     }
+  }
+
+  /* ---------- account / session ---------- */
+
+  function anonymousSession() {
+    return { state: 'anonymous', name: '', role: '' };
+  }
+
+  /* A 401 simply means the visitor is not signed in, so it never renders an
+   * alert. The sign-in link stays available for every unresolved case. */
+  function renderAccount() {
+    var session = state.session;
+    var signedIn = session.state === 'signed-in';
+    var resolved = session.state !== 'loading';
+
+    ui.account.setAttribute('data-state', session.state);
+    ui.account.setAttribute('aria-label', dict('account.label'));
+    ui.signIn.hidden = !(resolved && !signedIn);
+    ui.accountIdentity.hidden = !signedIn;
+    ui.signOut.hidden = !signedIn;
+    ui.accountName.textContent = session.name;
+    ui.accountName.setAttribute('title', session.name);
+    ui.accountRole.textContent = session.role;
+    ui.accountRole.hidden = session.role === '';
+    if (session.role === '') {
+      ui.accountRole.removeAttribute('title');
+    } else {
+      ui.accountRole.setAttribute('title', dict('account.role') + ': ' + session.role);
+    }
+  }
+
+  function applySessionBody(body) {
+    var name = body && typeof body.name === 'string' && body.name !== '' ? body.name : '';
+    if (name === '' && body && typeof body.sub === 'string') {
+      name = body.sub;
+    }
+    if (name === '') {
+      state.session = anonymousSession();
+    } else {
+      state.session = {
+        state: 'signed-in',
+        name: name,
+        role: body && typeof body.role === 'string' ? body.role : ''
+      };
+    }
+    renderAccount();
+  }
+
+  function loadSession() {
+    return request('GET', '/api/session').then(function (response) {
+      if (response.ok && response.body && typeof response.body === 'object') {
+        applySessionBody(response.body);
+        return;
+      }
+      applySessionBody(null);
+    }, function () {
+      applySessionBody(null);
+    });
   }
 
   /* ---------- result and error ---------- */
@@ -600,6 +668,7 @@
 
     applyStaticTranslations();
     renderLanguage();
+    renderAccount();
     renderResult();
     renderAlert();
     renderLog();
@@ -615,11 +684,20 @@
       });
     });
 
+    loadSession();
     loadLog();
     checkHealth();
     window.setInterval(checkHealth, HEALTH_INTERVAL_MS);
     window.addEventListener('online', function () {
       checkHealth();
+    });
+    /* Coming back from the login redirect through the back/forward cache
+       must not keep the signed-out view or another visitor's list. */
+    window.addEventListener('pageshow', function (event) {
+      if (event.persisted) {
+        loadSession();
+        loadLog();
+      }
     });
   }
 
