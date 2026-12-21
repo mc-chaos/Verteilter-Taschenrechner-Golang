@@ -1,10 +1,11 @@
 ---
 id: TASK-7.3
 title: '[docs] Package documentation for calc'
-status: To Do
+status: Done
 assignee:
   - '@governance'
 created_date: '2026-12-21 00:25'
+updated_date: '2026-12-21 00:33'
 labels: []
 milestone: m-4
 dependencies: []
@@ -23,3 +24,13 @@ Go-Doc-Kommentare für das exportierte API (Evaluate, Sentinel-Fehler) nach go-d
 <!-- AC:BEGIN -->
 - [ ] #1 Alle Exporte dokumentiert; go doc ./internal/calc sauber.
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: backlog
+created: 2026-12-21 00:33
+---
+PR #53/#54, Fuzz 8.2M Execs ohne Crasher, FR-Audit 7 covered/3 partial, Body-Limit 64 KiB
+---
+<!-- COMMENTS:END -->
