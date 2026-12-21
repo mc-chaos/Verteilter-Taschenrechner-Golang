@@ -53,6 +53,19 @@ func run() error {
 		}()
 	}
 
+	shutdownMetrics, _, metricsErr := telemetry.SetupMetrics(context.Background(), "calc-frontend", os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"))
+	if metricsErr != nil {
+		log.Printf("calc-frontend: metrics setup: %v", metricsErr)
+	} else {
+		defer func() {
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := shutdownMetrics(shutdownCtx); err != nil {
+				log.Printf("calc-frontend: metrics shutdown: %v", err)
+			}
+		}()
+	}
+
 	dsn := os.Getenv("PG_DSN_READONLY")
 	roleSource := "readonly"
 	if dsn == "" {

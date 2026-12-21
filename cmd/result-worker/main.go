@@ -20,6 +20,7 @@ import (
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/operator"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/store"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/stream"
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/telemetry"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/worker"
 )
 
@@ -84,7 +85,13 @@ func run() error {
 
 	publisher := streamPublisher{client: client}
 	handler := func(e stream.Entry) error {
-		return worker.ProcessJob(ctx, operator.NewClient(operatorURL, nil), store.New(db), publisher, resultStream, e)
+		err := worker.ProcessJob(ctx, operator.NewClient(operatorURL, nil), store.New(db), publisher, resultStream, e)
+		status := "done"
+		if err != nil {
+			status = "error"
+		}
+		telemetry.RecordCalculation(ctx, status)
+		return err
 	}
 
 	log.Printf("result-worker starting (redis: %s, job stream: %s, result stream: %s, group: %s, consumer: %s, operator: %s)",
