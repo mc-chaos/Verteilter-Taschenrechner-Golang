@@ -4,7 +4,7 @@ title: Require login for calculator usage
 status: Done
 assignee: []
 created_date: '2026-12-21 17:55'
-updated_date: '2026-12-21 18:33'
+updated_date: '2026-12-21 18:39'
 labels: []
 dependencies: []
 type: feature
@@ -57,5 +57,11 @@ author: fast-generic
 created: 2026-12-21 18:33
 ---
 Stale cache hid the login gate; nginx now sends no-cache for static assets (PR #97). Headless browser check: gate visible, calculator hidden.
+---
+
+author: fast-generic
+created: 2026-12-21 18:39
+---
+Ursache: Logout löschte nur serverseitig, setzte Cookie ohne SameSite/MaxAge-Attribute des Logins und leitete nur auf / um (kein SSO-Ende). Fix: Cookie mit SameSite=Lax+MaxAge=-1 abgelaufen, End-Session-Endpoint aus Discovery (auf Public-Issuer gepinnt) mit post_logout_redirect_uri=<request-base>/, Fallback /. PR #99 (merge ff a065b35, commits 149a52a/f80df79).
 ---
 <!-- COMMENTS:END -->
