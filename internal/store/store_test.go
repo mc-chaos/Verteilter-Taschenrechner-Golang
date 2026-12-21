@@ -213,6 +213,53 @@ func sampleCalculation() Calculation {
 		Result:    "3",
 		Status:    "done",
 		CreatedAt: time.Date(2026, 12, 20, 10, 11, 12, 0, time.UTC),
+		OwnerSub:  "auth0|owner-1",
+		OwnerName: "Ada Lovelace",
+	}
+}
+
+// insertColumns returns the column names of the INSERT's column list, in
+// order and lowercased. It reads the first parenthesised group of the
+// statement, which is the column list, not the ON CONFLICT target.
+func insertColumns(t *testing.T, query string) []string {
+	t.Helper()
+	open := strings.Index(query, "(")
+	close := strings.Index(query, ")")
+	if open < 0 || close < open {
+		t.Fatalf("INSERT without a column list: %q", query)
+	}
+	parts := strings.Split(query[open+1:close], ",")
+	columns := make([]string, 0, len(parts))
+	for _, part := range parts {
+		columns = append(columns, strings.ToLower(strings.TrimSpace(part)))
+	}
+	return columns
+}
+
+// requireInsertArgs checks that every parameter sits at the position of its
+// column and that all wanted columns are written. It does not pin the column
+// order, only the column-to-value mapping.
+func requireInsertArgs(t *testing.T, q recordedQuery, want map[string]driver.Value) {
+	t.Helper()
+	columns := insertColumns(t, q.query)
+	if len(columns) != len(q.args) {
+		t.Fatalf("INSERT has %d columns but %d parameters", len(columns), len(q.args))
+	}
+	seen := make(map[string]bool, len(columns))
+	for i, column := range columns {
+		value, ok := want[column]
+		if !ok {
+			t.Fatalf("INSERT writes unexpected column %q (all: %v)", column, columns)
+		}
+		seen[column] = true
+		if !sameValue(q.args[i], value) {
+			t.Fatalf("parameter for %q = %#v, want %#v", column, q.args[i], value)
+		}
+	}
+	for column := range want {
+		if !seen[column] {
+			t.Fatalf("INSERT misses column %q (all: %v)", column, columns)
+		}
 	}
 }
 
@@ -231,7 +278,17 @@ func TestSaveInsertsAllFields(t *testing.T) {
 	if !strings.Contains(strings.ToUpper(q.query), "INSERT") {
 		t.Fatalf("Save must INSERT (or upsert), got %q", q.query)
 	}
-	requireArgs(t, q.args, c.ID, c.Operator, c.Left, c.Right, c.Result, c.Status, c.CreatedAt)
+	requireInsertArgs(t, q, map[string]driver.Value{
+		"id":            c.ID,
+		"operator":      c.Operator,
+		"left_operand":  c.Left,
+		"right_operand": c.Right,
+		"result":        c.Result,
+		"status":        c.Status,
+		"created_at":    c.CreatedAt,
+		"owner_sub":     c.OwnerSub,
+		"owner_name":    c.OwnerName,
+	})
 }
 
 func TestSavePropagatesDriverError(t *testing.T) {
@@ -328,6 +385,85 @@ func TestHistoryPropagatesSQLError(t *testing.T) {
 	_, err := New(sqlDB).History(context.Background(), 10)
 	if !errors.Is(err, sqlErr) {
 		t.Fatalf("History must propagate the SQL error, got %v", err)
+	}
+}
+
+func TestHistoryForOwnerFiltersOwnerAndLimits(t *testing.T) {
+	const owner = "auth0|owner-1"
+	sqlDB, _ := openFake(t, func(query string, args []driver.Value) ([]string, [][]driver.Value, error) {
+		requireMentionsCalculations(t, query)
+		upper := strings.ToUpper(query)
+		where := strings.Index(upper, "WHERE")
+		order := strings.Index(upper, "ORDER BY")
+		if where < 0 || order < 0 || order < where {
+			t.Fatalf("HistoryForOwner must filter before ordering, got %q", query)
+		}
+		if filter := upper[where:order]; !strings.Contains(filter, "OWNER_SUB") {
+			t.Fatalf("HistoryForOwner must filter on owner_sub, got %q", query)
+		}
+		if !strings.Contains(upper[order:], "DESC") {
+			t.Fatalf("HistoryForOwner must order newest first, got %q", query)
+		}
+		if !strings.Contains(upper, "LIMIT") {
+			t.Fatalf("HistoryForOwner must cap the result with LIMIT, got %q", query)
+		}
+		requireArgs(t, args, owner, int64(5))
+		return calculationColumns, nil, nil
+	})
+
+	if _, err := New(sqlDB).HistoryForOwner(context.Background(), owner, 5); err != nil {
+		t.Fatalf("HistoryForOwner: unexpected error: %v", err)
+	}
+}
+
+func TestHistoryForOwnerPropagatesSQLError(t *testing.T) {
+	sqlErr := errors.New("driver: query timeout")
+	sqlDB, _ := openFake(t, func(string, []driver.Value) ([]string, [][]driver.Value, error) {
+		return nil, nil, sqlErr
+	})
+
+	_, err := New(sqlDB).HistoryForOwner(context.Background(), "auth0|owner-1", 10)
+	if !errors.Is(err, sqlErr) {
+		t.Fatalf("HistoryForOwner must propagate the SQL error, got %v", err)
+	}
+}
+
+func TestAdminHistorySelectsNewestPerOwnerWithLimit(t *testing.T) {
+	sqlDB, _ := openFake(t, func(query string, args []driver.Value) ([]string, [][]driver.Value, error) {
+		requireMentionsCalculations(t, query)
+		upper := strings.ToUpper(query)
+		if !strings.Contains(upper, "OWNER_SUB") {
+			t.Fatalf("AdminHistory must group by owner_sub, got %q", query)
+		}
+		if !strings.Contains(upper, "ORDER BY") || !strings.Contains(upper, "DESC") {
+			t.Fatalf("AdminHistory must order newest first, got %q", query)
+		}
+		if !strings.Contains(upper, "LIMIT") {
+			t.Fatalf("AdminHistory must cap the result with LIMIT, got %q", query)
+		}
+		// Newest rows per owner: a window function or an equivalent query.
+		if !strings.Contains(upper, "OVER") && !strings.Contains(upper, "DISTINCT ON") &&
+			!strings.Contains(upper, "LATERAL") {
+			t.Fatalf("AdminHistory must select the newest rows per owner, got %q", query)
+		}
+		requireArgs(t, args, int64(30))
+		return calculationColumns, nil, nil
+	})
+
+	if _, err := New(sqlDB).AdminHistory(context.Background(), 30); err != nil {
+		t.Fatalf("AdminHistory: unexpected error: %v", err)
+	}
+}
+
+func TestAdminHistoryPropagatesSQLError(t *testing.T) {
+	sqlErr := errors.New("driver: connection reset")
+	sqlDB, _ := openFake(t, func(string, []driver.Value) ([]string, [][]driver.Value, error) {
+		return nil, nil, sqlErr
+	})
+
+	_, err := New(sqlDB).AdminHistory(context.Background(), 30)
+	if !errors.Is(err, sqlErr) {
+		t.Fatalf("AdminHistory must propagate the SQL error, got %v", err)
 	}
 }
 
