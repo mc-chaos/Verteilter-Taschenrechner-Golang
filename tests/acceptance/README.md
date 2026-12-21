@@ -81,9 +81,15 @@ Die Werte stehen in der lokalen Umgebungsdatei des Stacks (`.env` im
 Projektwurzelverzeichnis, Vorlage: `config/env.example`):
 
 ```bash
-RESULT_WAIT=0             # Timeout-Fall
-BACKEND_MAX_CONCURRENT=0  # Überlast-Fall: keine freie Kapazität
+RESULT_WAIT=0s               # Timeout-Fall: kurzes Wartefenster
+RESULT_STREAM=no-results     # Timeout-Fall: Frontend liest einen Stream ohne Ergebnisse
+BACKEND_MAX_CONCURRENT=0     # Überlast-Fall: keine freie Kapazität
 ```
+
+Der Timeout tritt deterministisch nur auf, wenn `RESULT_WAIT=0s` **und**
+`RESULT_STREAM=no-results` gesetzt sind: Das Frontend liest dann einen Stream,
+in den das Backend nicht schreibt. Ein leeres `RESULT_STREAM` bedeutet
+Normalbetrieb (das Frontend nutzt den normalen Stream).
 
 Danach den Stack neu starten. Die Skip-Prüfung liest die Umgebung des
 Robot-Prozesses, deshalb die Datei vorher auch in der Shell einlesen:

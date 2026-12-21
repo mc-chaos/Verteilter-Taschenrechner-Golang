@@ -38,6 +38,7 @@ func run() error {
 	backendURL := envOr("BACKEND_URL", "http://localhost:8081/ws/calculator")
 	redisAddr := envOr("REDIS_ADDR", "localhost:6379")
 	streamName := envOr("CALCULATION_STREAM", "calculations")
+	resultStream := envOr("RESULT_STREAM", streamName)
 
 	shutdownTelemetry, telErr := telemetry.Setup(context.Background(), "calc-frontend", os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"))
 	if telErr != nil {
@@ -86,12 +87,12 @@ func run() error {
 
 	handler := api.New(api.Deps{
 		Submitter: frontend.NewSOAPSubmitter(backendURL, http.DefaultClient),
-		Results:   frontend.NewStreamResults(streamClient, streamName),
+		Results:   frontend.NewStreamResults(streamClient, resultStream),
 		History:   frontend.NewHistory(store.New(db)),
 		Health:    frontend.NewHealth(db, redisAddr),
 	})
 
-	log.Printf("frontend listening on %s (db role source: %s, stream: %s, backend: %s)", addr, roleSource, streamName, backendURL)
+	log.Printf("frontend listening on %s (db role source: %s, stream: %s, result stream: %s, backend: %s)", addr, roleSource, streamName, resultStream, backendURL)
 	return serve(addr, telemetry.Middleware(handler))
 }
 
