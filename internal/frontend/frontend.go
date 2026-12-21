@@ -171,7 +171,15 @@ func (s *StreamResults) Result(ctx context.Context, id string) (api.Result, erro
 			if e.Values["calculation_id"] != id {
 				continue
 			}
-			return resultFromEntry(id, e)
+			res, ok, err := resultFromEntry(id, e)
+			if err != nil {
+				return api.Result{}, err
+			}
+			if !ok {
+				// A job entry (no status yet) is not the result; keep waiting.
+				continue
+			}
+			return res, nil
 		}
 
 		remaining := time.Until(deadline)
@@ -203,20 +211,29 @@ type resultPayload struct {
 }
 
 // resultFromEntry builds the API result from one stream entry. Entries with a
-// payload are decoded as JSON; older entries carry the fields directly.
-func resultFromEntry(id string, e stream.Entry) (api.Result, error) {
+// payload are decoded as JSON; older entries carry the fields directly. The
+// second return value is false for entries without a status: those are job
+// entries the backend writes before the outcome exists, not results.
+func resultFromEntry(id string, e stream.Entry) (api.Result, bool, error) {
 	raw, ok := e.Values["payload"]
 	if !ok {
+		status := e.Values["status"]
+		if status == "" {
+			return api.Result{}, false, nil
+		}
 		return api.Result{
 			CalculationID: id,
-			Status:        e.Values["status"],
+			Status:        status,
 			Result:        e.Values["result"],
-		}, nil
+		}, true, nil
 	}
 
 	var payload resultPayload
 	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
-		return api.Result{}, fmt.Errorf("frontend: decode result payload: %w", err)
+		return api.Result{}, false, fmt.Errorf("frontend: decode result payload: %w", err)
+	}
+	if payload.Status == "" {
+		return api.Result{}, false, nil
 	}
 	res := api.Result{
 		CalculationID: id,
@@ -226,7 +243,7 @@ func resultFromEntry(id string, e stream.Entry) (api.Result, error) {
 	if payload.Error != nil {
 		res.Error = &api.ResultError{Code: payload.Error.Code, Detail: payload.Error.Detail}
 	}
-	return res, nil
+	return res, true, nil
 }
 
 // HistorySource lists retained calculations.

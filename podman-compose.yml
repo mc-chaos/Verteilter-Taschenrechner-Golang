@@ -126,8 +126,7 @@ services:
       PG_DSN: ${PG_DSN}
       BACKEND_ADDR: ":8081"
       REDIS_ADDR: redis:6379
-      CALCULATION_STREAM: calculations
-      OPERATOR_URL: http://operator:8082
+      CALCULATION_STREAM: ${CALCULATION_STREAM:-calculations}
       # Backpressure limits; degraded tests set these to 0.
       BACKEND_MAX_CONCURRENT: ${BACKEND_MAX_CONCURRENT:-16}
       BACKEND_MAX_WAITING: ${BACKEND_MAX_WAITING:-128}
@@ -139,8 +138,6 @@ services:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_healthy
-      operator:
         condition: service_healthy
       otel-collector:
         condition: service_started
@@ -160,11 +157,11 @@ services:
       FRONTEND_ADDR: ":8080"
       BACKEND_URL: http://backend:8081/ws/calculator
       REDIS_ADDR: redis:6379
-      CALCULATION_STREAM: calculations
+      CALCULATION_STREAM: ${CALCULATION_STREAM:-calculations}
       # Result poll timeout; degraded tests set this to 0.
       RESULT_WAIT: ${RESULT_WAIT:-5s}
-      # Empty: the frontend uses CALCULATION_STREAM.
-      RESULT_STREAM: ${RESULT_STREAM:-}
+      # Stream that result-worker writes.
+      RESULT_STREAM: ${RESULT_STREAM:-results}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     tmpfs:
       - /tmp
@@ -188,14 +185,25 @@ services:
         BINARY: result-worker
     image: localhost/verteilter-taschenrechner-result-worker:0.1.0
     environment:
+      PG_DSN: ${PG_DSN}
       REDIS_ADDR: redis:6379
-      CALCULATION_STREAM: calculations
+      # Reads jobs from JOB_STREAM (same value as CALCULATION_STREAM).
+      JOB_STREAM: ${JOB_STREAM:-calculations}
+      # Writes results that the frontend reads.
+      RESULT_STREAM: ${RESULT_STREAM:-results}
+      CONSUMER_GROUP: ${CONSUMER_GROUP:-result-workers}
+      CONSUMER_NAME: ${CONSUMER_NAME:-result-worker-1}
+      OPERATOR_URL: http://operator:8082
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     tmpfs:
       - /tmp
     read_only: true
     depends_on:
       redis:
+        condition: service_healthy
+      operator:
+        condition: service_healthy
+      postgres:
         condition: service_healthy
     networks:
       - calcnet

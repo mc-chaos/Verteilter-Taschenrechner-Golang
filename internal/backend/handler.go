@@ -31,7 +31,7 @@ const (
 	// soapContentType is the SOAP 1.1 media type.
 	soapContentType = "text/xml; charset=utf-8"
 
-	statusDone = "done"
+	statusPending = "pending"
 )
 
 // Calculation is one submitted calculation.
@@ -55,23 +55,10 @@ type Publisher interface {
 	Publish(ctx context.Context, id string, payload []byte) error
 }
 
-// Dispatcher forwards a calculation to the operator service. It replaces the
-// local calc.Evaluate when set.
-type Dispatcher interface {
-	Calculate(ctx context.Context, operator, left, right string) (string, error)
-}
-
-// ErrOperatorUnavailable reports that the operator service cannot be reached.
-// A dispatcher error wrapping it is answered with the fault code UNAVAILABLE.
-var ErrOperatorUnavailable = errors.New("operator service unavailable")
-
 // Deps are the collaborators the handler needs.
 type Deps struct {
 	Store     Store
 	Publisher Publisher
-	// Dispatcher forwards calculations to the operator service. Nil means
-	// the local calc.Evaluate fallback.
-	Dispatcher Dispatcher
 	// Limiter bounds concurrency and waiting requests. Nil means
 	// DefaultCapacity.
 	Limiter *Limiter
@@ -132,16 +119,8 @@ func handleSubmit(w http.ResponseWriter, r *http.Request, deps Deps) {
 		return
 	}
 
-	result, err := calculate(r.Context(), deps, req)
-	if err != nil {
-		switch {
-		case errors.Is(err, ErrOperatorUnavailable):
-			writeFault(w, "Server.UNAVAILABLE", "operator service unavailable")
-		case deps.Dispatcher != nil:
-			writeFault(w, "Server", "cannot calculate: "+err.Error())
-		default:
-			writeFault(w, "Client", "invalid calculation: "+err.Error())
-		}
+	if err := calc.Validate(req.Operator, req.Left, req.Right); err != nil {
+		writeFault(w, "Client", "invalid calculation: "+err.Error())
 		return
 	}
 
@@ -156,8 +135,8 @@ func handleSubmit(w http.ResponseWriter, r *http.Request, deps Deps) {
 		Operator:  req.Operator,
 		Left:      req.Left,
 		Right:     req.Right,
-		Result:    result,
-		Status:    statusDone,
+		Result:    "",
+		Status:    statusPending,
 		CreatedAt: time.Now().UTC(),
 	}
 
@@ -166,7 +145,12 @@ func handleSubmit(w http.ResponseWriter, r *http.Request, deps Deps) {
 		return
 	}
 
-	payload, err := json.Marshal(c)
+	payload, err := json.Marshal(job{
+		CalculationID: c.ID,
+		Operator:      c.Operator,
+		Left:          c.Left,
+		Right:         c.Right,
+	})
 	if err != nil {
 		writeFault(w, "Server", "cannot encode calculation")
 		return
@@ -186,13 +170,13 @@ func handleSubmit(w http.ResponseWriter, r *http.Request, deps Deps) {
 	_, _ = w.Write(resp)
 }
 
-// calculate evaluates req through the dispatcher when one is configured and
-// through calc.Evaluate otherwise.
-func calculate(ctx context.Context, deps Deps, req soap.SubmitRequest) (string, error) {
-	if deps.Dispatcher != nil {
-		return deps.Dispatcher.Calculate(ctx, req.Operator, req.Left, req.Right)
-	}
-	return calc.Evaluate(req.Operator, req.Left, req.Right)
+// job is the queued unit of work: the calculation id plus everything a worker
+// needs to compute the result.
+type job struct {
+	CalculationID string `json:"calculation_id"`
+	Operator      string `json:"operator"`
+	Left          string `json:"left"`
+	Right         string `json:"right"`
 }
 
 // writeFault answers with a SOAP 1.1 fault. SOAP 1.1 faults use HTTP 500.

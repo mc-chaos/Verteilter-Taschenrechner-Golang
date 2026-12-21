@@ -95,6 +95,31 @@ func Evaluate(operator, left, right string) (string, error) {
 	return result.String(), nil
 }
 
+// Validate checks operator and operands with the same rules Evaluate applies,
+// without computing a result. It reports the same sentinel errors as Evaluate.
+func Validate(operator, left, right string) error {
+	switch operator {
+	case "+", "-", "*", "/":
+	default:
+		return ErrUnsupportedOperator
+	}
+	if _, err := parseOperand(left); err != nil {
+		return err
+	}
+	if operator == "/" {
+		r, err := parseInteger(right)
+		if err != nil {
+			return err
+		}
+		if r.Sign() == 0 {
+			return ErrDivisionByZero
+		}
+		return nil
+	}
+	_, err := parseOperand(right)
+	return err
+}
+
 // parseOperand parses s and rejects the value zero.
 func parseOperand(s string) (*big.Int, error) {
 	v, err := parseInteger(s)

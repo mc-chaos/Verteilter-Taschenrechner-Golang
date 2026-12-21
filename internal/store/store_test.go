@@ -41,6 +41,8 @@ type fakeDB struct {
 	mu      sync.Mutex
 	queries []recordedQuery
 	reply   replyFunc
+	// affected is the row count Exec reports; openFake sets it to 1.
+	affected int64
 }
 
 func (db *fakeDB) record(query string, args []driver.Value) {
@@ -90,7 +92,7 @@ func (s *fakeStmt) Exec(args []driver.Value) (driver.Result, error) {
 			return nil, err
 		}
 	}
-	return driver.RowsAffected(1), nil
+	return driver.RowsAffected(s.db.affected), nil
 }
 
 func (s *fakeStmt) Query(args []driver.Value) (driver.Rows, error) {
@@ -139,7 +141,7 @@ func openFake(t *testing.T, reply replyFunc) (*sql.DB, *fakeDB) {
 	name := fmt.Sprintf("store-fake-%d", driverSequence)
 	registerMu.Unlock()
 
-	db := &fakeDB{reply: reply}
+	db := &fakeDB{reply: reply, affected: 1}
 	sql.Register(name, &fakeDriver{db: db})
 
 	sqlDB, err := sql.Open(name, "")
@@ -387,5 +389,53 @@ func TestPrunePropagatesDriverError(t *testing.T) {
 	_, err := New(sqlDB).Prune(context.Background(), 10)
 	if !errors.Is(err, driverErr) {
 		t.Fatalf("Prune must propagate the driver error, got %v", err)
+	}
+}
+
+func TestUpdateResultUpdatesResultAndStatus(t *testing.T) {
+	sqlDB, fake := openFake(t, func(string, []driver.Value) ([]string, [][]driver.Value, error) {
+		return nil, nil, nil
+	})
+
+	if err := New(sqlDB).UpdateResult(context.Background(), "calc-1", "5", "done"); err != nil {
+		t.Fatalf("UpdateResult: unexpected error: %v", err)
+	}
+
+	q := singleQuery(t, fake)
+	requireMentionsCalculations(t, q.query)
+	upper := strings.ToUpper(q.query)
+	if !strings.Contains(upper, "UPDATE") {
+		t.Fatalf("UpdateResult must UPDATE, got %q", q.query)
+	}
+	if !strings.Contains(upper, "SET") {
+		t.Fatalf("UpdateResult must SET columns, got %q", q.query)
+	}
+	requireArgs(t, q.args, "5", "done", "calc-1")
+}
+
+func TestUpdateResultNoMatchingRowIsErrNotFound(t *testing.T) {
+	sqlDB, fake := openFake(t, func(string, []driver.Value) ([]string, [][]driver.Value, error) {
+		return nil, nil, nil
+	})
+	fake.affected = 0
+
+	err := New(sqlDB).UpdateResult(context.Background(), "missing", "5", "done")
+	if !errors.Is(err, ErrNotFound) {
+		t.Fatalf("UpdateResult must return ErrNotFound when no row matches, got %v", err)
+	}
+}
+
+func TestUpdateResultPropagatesDriverError(t *testing.T) {
+	driverErr := errors.New("driver: lock timeout")
+	sqlDB, _ := openFake(t, func(string, []driver.Value) ([]string, [][]driver.Value, error) {
+		return nil, nil, driverErr
+	})
+
+	err := New(sqlDB).UpdateResult(context.Background(), "calc-1", "5", "done")
+	if !errors.Is(err, driverErr) {
+		t.Fatalf("UpdateResult must propagate the driver error, got %v", err)
+	}
+	if errors.Is(err, ErrNotFound) {
+		t.Fatalf("a driver error must not be reported as ErrNotFound: %v", err)
 	}
 }
