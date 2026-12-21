@@ -73,7 +73,7 @@ Priorities use `must`, `should` and `could`. Each criterion is testable.
 | FR-020 | Describe the SOAP contract with a WSDL document and implement it by hand with `encoding/xml`. | must | No SOAP framework is imported; the WSDL is the reference for tests. |
 | FR-021 | Answer `SubmitCalculation` with a pure acceptance confirmation (`accepted` and `calculation_id`), not with the arithmetic result. | must | The response contains no result field. |
 | FR-022 | Harden the XML parser against XXE and limit request bodies to 64 KiB. | must | A payload with DOCTYPE or an external entity is rejected; an oversized body returns `413`/`400`. |
-| FR-023 | Call operator services over HTTP/JSON from the backend from M5 onward. | must | Each operator has a service endpoint and the backend dispatch seam uses it. |
+| FR-023 | Backend enqueues the calculation; the result-worker dispatches to the operator service over HTTP/JSON. | must | Each operator has a service endpoint and the result-worker uses it. |
 | FR-024 | Store calculations in PostgreSQL 16 in the `calculations` table with a UUID, operands, operator, result and `created_at` (`TIMESTAMPTZ`) as the only timestamp source. | must | The schema migration exists and `created_at` is set by the database. |
 | FR-025 | Extend the schema in M10 with `owner_sub`, `owner_name` and `status` (`done`, `error`, `timeout`). | must | A forward migration adds the columns without data loss. |
 | FR-026 | Enforce retention: after every insert, delete all but the newest 10 rows per owner in the same transaction under an advisory lock. | must | Inserting row 11 removes the oldest row atomically for that owner. |

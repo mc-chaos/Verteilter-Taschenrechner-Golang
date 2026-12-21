@@ -222,9 +222,9 @@ further requests receive `503`.
 |-----------|------|-------------|
 | WebUI ↔ browser | REST/JSON over HTTP | `/api/calculate`, `/api/results/{id}`, `/api/history`, `/api/health` |
 | Frontend → Backend | SOAP 1.1 over HTTP | `SubmitCalculation`, namespace `urn:verteilter-taschenrechner:soap:v1`, WSDL contract, 64 KiB limit |
-| Backend → operator service | HTTP/JSON | `POST /add`, `/sub`, `/mul`, `/div` from M5 |
+| Result-worker → operator service | HTTP/JSON | `POST /add`, `/sub`, `/mul`, `/div` from M5 |
 | Backend/Frontend → PostgreSQL | SQL | Backend read/write, frontend read-only role |
-| Backend/Frontend → Redis | Redis protocol | `XADD`, `XREAD BLOCK 5000` |
+| Backend/Frontend → Redis | Redis protocol | `XADD`, `XREAD` (non-blocking, with `COUNT`) |
 | All services → Collector | OTLP | Traces, metrics, logs |
 | Frontend → Rauthy (M10) | OIDC | Authorization code with PKCE S256 |
 
