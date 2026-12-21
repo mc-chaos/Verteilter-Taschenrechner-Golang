@@ -31,19 +31,25 @@
           <button type="button" class="lang__button" data-lang="de" lang="de" aria-pressed="false">DE</button>
         </div>
 
-        <div class="account" id="account" data-state="loading" role="region" aria-label="Account">
-          <a class="account__link" id="sign-in" href="/auth/login" hidden data-i18n="account.signIn">Sign in</a>
-          <span class="account__identity" id="account-identity" hidden>
-            <span class="account__name" id="account-name"></span>
-            <span class="account__role" id="account-role"></span>
+        <div class="account" id="account" data-testid="account" data-state="loading" role="region" aria-label="Account">
+          <a class="account__link" id="sign-in" data-testid="account-sign-in" href="/auth/login" hidden data-i18n="account.signIn">Sign in</a>
+          <span class="account__identity" id="account-identity" data-testid="account-identity" hidden>
+            <span class="account__name" id="account-name" data-testid="account-name"></span>
+            <span class="account__role" id="account-role" data-testid="account-role"></span>
           </span>
-          <a class="account__link account__link--quiet" id="sign-out" href="/auth/logout" hidden data-i18n="account.signOut">Sign out</a>
+          <a class="account__link account__link--quiet" id="sign-out" data-testid="sign-out" href="/auth/logout" hidden data-i18n="account.signOut">Sign out</a>
         </div>
       </div>
     </header>
 
-    <main class="layout">
-      <section class="card card--calculator" id="calculator" aria-labelledby="calculator-title">
+    <section class="card card--gate" id="login-gate" data-testid="login-gate" aria-labelledby="login-title" hidden>
+      <h2 class="section-title" id="login-title" data-i18n="gate.title">Sign in to calculate</h2>
+      <p class="gate__text" data-i18n="gate.text">The calculator is only available to signed-in users. Sign in with your account to calculate and keep your results.</p>
+      <a class="button button--primary gate__action" id="gate-sign-in" data-testid="sign-in" href="/auth/login" data-i18n="gate.action">Sign in</a>
+    </section>
+
+    <main class="layout" id="app-main" hidden>
+      <section class="card card--calculator" id="calculator" data-testid="calculator" aria-labelledby="calculator-title">
         <h2 class="section-title" id="calculator-title" data-i18n="calculator.title">Calculator</h2>
 
         <form class="form" id="calc-form" novalidate>

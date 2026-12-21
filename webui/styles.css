@@ -314,6 +314,46 @@ fieldset {
   margin-top: var(--gap);
 }
 
+/* ---------- login gate ---------- */
+
+.layout[hidden],
+.card.card--gate[hidden] {
+  display: none;
+}
+
+.card.card--gate {
+  margin-top: var(--gap);
+  max-width: 34rem;
+  padding: clamp(1.4rem, 3vw, 2.1rem);
+  border-top: 2px solid var(--accent);
+  animation: gate-in 420ms var(--ease) both;
+}
+
+.gate__text {
+  margin-top: 0.9rem;
+  max-width: 30rem;
+  color: var(--ink-soft);
+  font-size: 0.98rem;
+}
+
+.gate__action {
+  margin-top: 1.4rem;
+  width: auto;
+  min-width: 12rem;
+  text-decoration: none;
+}
+
+@keyframes gate-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .card {
   padding: var(--pad);
   border: 1px solid var(--rule);
