@@ -29,6 +29,22 @@ Sprachumschalter wechselt von EN nach DE
     Click    css=[data-lang="de"]
     Get Text    id=submit-label    ==    Berechnen
 
+Anonymer Zugriff zeigt den Anmelden-Link
+    [Tags]    webui    auth
+    Go To    ${BASE_URL}
+    Wait For Elements State    id=sign-in    visible
+    Get Attribute    id=sign-in    href    ==    /auth/login
+    Get Attribute    id=account    data-state    ==    anonymous
+
+Login-Bereich ist zweisprachig
+    [Tags]    webui    auth    language
+    Go To    ${BASE_URL}
+    Click    css=[data-lang="en"]
+    Wait For Elements State    id=sign-in    visible
+    Get Text    id=sign-in    ==    Sign in
+    Click    css=[data-lang="de"]
+    Get Text    id=sign-in    ==    Anmelden
+
 Division durch null zeigt eine Fehlermeldung
     [Tags]    webui    negative
     Go To    ${BASE_URL}

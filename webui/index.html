@@ -30,6 +30,15 @@
           <button type="button" class="lang__button" data-lang="en" lang="en" aria-pressed="true">EN</button>
           <button type="button" class="lang__button" data-lang="de" lang="de" aria-pressed="false">DE</button>
         </div>
+
+        <div class="account" id="account" data-state="loading" role="region" aria-label="Account">
+          <a class="account__link" id="sign-in" href="/auth/login" hidden data-i18n="account.signIn">Sign in</a>
+          <span class="account__identity" id="account-identity" hidden>
+            <span class="account__name" id="account-name"></span>
+            <span class="account__role" id="account-role"></span>
+          </span>
+          <a class="account__link account__link--quiet" id="sign-out" href="/auth/logout" hidden data-i18n="account.signOut">Sign out</a>
+        </div>
       </div>
     </header>
 

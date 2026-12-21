@@ -239,6 +239,73 @@ fieldset {
   outline-offset: -2px;
 }
 
+/* ---------- account ---------- */
+
+.account {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.account__link {
+  color: var(--ink-soft);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  transition: color 160ms var(--ease), text-decoration-color 160ms var(--ease);
+}
+
+.account__link:hover {
+  color: var(--accent-strong);
+  text-decoration-color: var(--accent);
+}
+
+.account__link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.account__link--quiet {
+  color: var(--muted);
+}
+
+.account__identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.account__name {
+  max-width: 14rem;
+  overflow: hidden;
+  color: var(--ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account__role {
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  background: var(--paper-inset);
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent-strong);
+}
+
+.account [hidden] {
+  display: none;
+}
+
 /* ---------- layout ---------- */
 
 .layout {
