@@ -26,6 +26,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       # Consumed by services/db/init/002_readonly_role.sh.
       PG_READONLY_PASSWORD: ${PG_READONLY_PASSWORD}
+      # Consumed by services/db/init/003_rauthy_db.sh.
+      RAUTHY_DB_PASSWORD: ${RAUTHY_DB_PASSWORD}
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./services/db/init:/docker-entrypoint-initdb.d:ro,Z
@@ -226,6 +228,37 @@ services:
     tmpfs:
       - /tmp
     read_only: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - calcnet
+
+  # OIDC identity provider (M10, Rauthy 0.38.4).
+  # PostgreSQL instead of the embedded Hiqlite default; the database and
+  # role come from services/db/init/003_rauthy_db.sh, and Rauthy runs its
+  # own schema migrations on startup.
+  rauthy:
+    <<: *hardening
+    image: ghcr.io/sebadob/rauthy:0.38.4
+    environment:
+      PUB_URL: ${RAUTHY_PUB_URL:-http://localhost:8080/auth}
+      LISTEN_ADDRESS: 0.0.0.0
+      LISTEN_PORT_HTTP: "8080"
+      HIQLITE: "false"
+      PG_HOST: postgres
+      PG_PORT: "5432"
+      PG_USER: rauthy
+      PG_PASSWORD: ${RAUTHY_DB_PASSWORD}
+      PG_DB_NAME: rauthy
+      ENC_KEYS: ${RAUTHY_ENC_KEYS}
+      ENC_KEY_ACTIVE: ${RAUTHY_ENC_KEY_ACTIVE}
+      BOOTSTRAP_ADMIN_PASSWORD_PLAIN: ${RAUTHY_ADMIN_PASSWORD}
+    tmpfs:
+      - /tmp
+    read_only: true
+    # No healthcheck: the image is distroless and ships no shell or HTTP
+    # client, so a probe command would not be available.
     depends_on:
       postgres:
         condition: service_healthy
