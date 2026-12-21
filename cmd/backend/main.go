@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -18,7 +19,6 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/backend"
-	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/operator"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/store"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/stream"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/telemetry"
@@ -100,10 +100,9 @@ func run() error {
 	}()
 
 	handler := backend.New(backend.Deps{
-		Store:      calculationStore{store: store.New(db)},
-		Publisher:  streamPublisher{client: streamClient, stream: streamName},
-		Dispatcher: operatorDispatcher{client: operator.NewClient(envOr("OPERATOR_URL", "http://localhost:8082"), nil)},
-		Limiter:    &backend.Limiter{MaxConcurrent: maxConcurrent, MaxWaiting: maxWaiting},
+		Store:     calculationStore{store: store.New(db)},
+		Publisher: streamPublisher{client: streamClient, stream: streamName},
+		Limiter:   &backend.Limiter{MaxConcurrent: maxConcurrent, MaxWaiting: maxWaiting},
 	})
 
 	log.Printf("backend listening on %s (db: %t, redis: %s, stream: %s, capacity: %d/%d)", addr, dsn != "", redisAddr, streamName, maxConcurrent, maxWaiting)
@@ -127,32 +126,28 @@ func (s calculationStore) Save(ctx context.Context, c backend.Calculation) error
 	})
 }
 
-// operatorDispatcher adapts the operator client to the backend's Dispatcher
-// contract and maps an unreachable operator to backend.ErrOperatorUnavailable.
-type operatorDispatcher struct {
-	client *operator.Client
-}
-
-func (d operatorDispatcher) Calculate(ctx context.Context, op, left, right string) (string, error) {
-	result, err := d.client.Calculate(ctx, op, left, right)
-	if err != nil {
-		if errors.Is(err, operator.ErrUnavailable) {
-			return "", fmt.Errorf("%w: %v", backend.ErrOperatorUnavailable, err)
-		}
-		return "", err
-	}
-	return result, nil
-}
-
 // streamPublisher queues a calculation on the Redis calculation stream.
 type streamPublisher struct {
 	client *stream.Client
 	stream string
 }
 
+// Publish writes the job fields both flat and as the JSON payload, so a
+// consumer can read either representation.
 func (p streamPublisher) Publish(ctx context.Context, id string, payload []byte) error {
+	var job struct {
+		Operator string `json:"operator"`
+		Left     string `json:"left"`
+		Right    string `json:"right"`
+	}
+	if err := json.Unmarshal(payload, &job); err != nil {
+		return fmt.Errorf("backend: decode job payload: %w", err)
+	}
 	_, err := p.client.Add(ctx, p.stream, map[string]string{
 		"calculation_id": id,
+		"operator":       job.Operator,
+		"left":           job.Left,
+		"right":          job.Right,
 		"payload":        string(payload),
 	})
 	return err

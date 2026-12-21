@@ -106,6 +106,28 @@ func (p *Postgres) Prune(ctx context.Context, keep int) (int64, error) {
 	return affected, nil
 }
 
+const updateCalculationResult = `
+UPDATE calculations
+SET result = $1, status = $2
+WHERE id = $3`
+
+// UpdateResult sets result and status of the calculation with the given id.
+// It returns ErrNotFound when no row matches and propagates driver errors.
+func (p *Postgres) UpdateResult(ctx context.Context, id, result, status string) error {
+	res, err := p.db.ExecContext(ctx, updateCalculationResult, result, status, id)
+	if err != nil {
+		return fmt.Errorf("store: update result %q: %w", id, err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("store: update result %q rows affected: %w", id, err)
+	}
+	if affected == 0 {
+		return fmt.Errorf("store: update result %q: %w", id, ErrNotFound)
+	}
+	return nil
+}
+
 // History returns the newest calculations first, at most limit rows.
 func (p *Postgres) History(ctx context.Context, limit int) ([]Calculation, error) {
 	rows, err := p.db.QueryContext(ctx, selectHistory, int64(limit))
