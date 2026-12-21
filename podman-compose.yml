@@ -130,6 +130,8 @@ services:
       CALCULATION_STREAM: calculations
       # Result poll timeout; degraded tests set this to 0.
       RESULT_WAIT: ${RESULT_WAIT:-5s}
+      # Empty: the frontend uses CALCULATION_STREAM.
+      RESULT_STREAM: ${RESULT_STREAM:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     tmpfs:
       - /tmp
