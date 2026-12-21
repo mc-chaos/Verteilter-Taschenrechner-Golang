@@ -10,12 +10,14 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/api"
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/auth"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/frontend"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/store"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/stream"
@@ -113,8 +115,52 @@ func run() error {
 		Health:    frontend.NewHealth(db, redisAddr),
 	})
 
-	log.Printf("frontend listening on %s (db role source: %s, stream: %s, result stream: %s, backend: %s)", addr, roleSource, streamName, resultStream, backendURL)
-	return serve(addr, telemetry.Middleware(handler))
+	sessionStore := auth.NewMemoryStore()
+	mux := http.NewServeMux()
+	mux.Handle("/", auth.OptionalSession(handler, sessionStore))
+
+	authStatus := "disabled"
+	if oidc := newOIDCHandler(addr, sessionStore); oidc != nil {
+		authStatus = "enabled"
+		mux.HandleFunc("GET /auth/login", oidc.Login)
+		mux.HandleFunc("GET /auth/callback", oidc.Callback)
+		mux.HandleFunc("GET /auth/logout", oidc.Logout)
+		mux.HandleFunc("POST /auth/logout", oidc.Logout)
+	}
+
+	log.Printf("frontend listening on %s (auth: %s, db role source: %s, stream: %s, result stream: %s, backend: %s)", addr, authStatus, roleSource, streamName, resultStream, backendURL)
+	return serve(addr, telemetry.Middleware(mux))
+}
+
+// newOIDCHandler wires the OIDC client when issuer, client ID and client secret
+// are configured. It returns nil and logs one hint line otherwise, so the
+// frontend keeps running anonymously.
+func newOIDCHandler(addr string, sessionStore auth.SessionStore) *auth.OIDCHandler {
+	issuer := os.Getenv("RAUTHY_ISSUER_URL")
+	clientID := os.Getenv("RAUTHY_CLIENT_ID")
+	clientSecret := os.Getenv("RAUTHY_CLIENT_SECRET")
+	redirectURI := os.Getenv("RAUTHY_REDIRECT_URI")
+	if redirectURI == "" {
+		redirectURI = selfURL(addr) + "/auth/callback"
+	}
+	if issuer == "" || clientID == "" || clientSecret == "" {
+		log.Printf("auth disabled: set RAUTHY_ISSUER_URL, RAUTHY_CLIENT_ID and RAUTHY_CLIENT_SECRET to enable OIDC")
+		return nil
+	}
+	return auth.NewOIDCHandler(auth.OIDCConfig{
+		IssuerURL:    issuer,
+		ClientID:     clientID,
+		ClientSecret: clientSecret,
+		RedirectURI:  redirectURI,
+	}, sessionStore, nil)
+}
+
+// selfURL derives the browser-facing base URL from the listen address.
+func selfURL(addr string) string {
+	if strings.HasPrefix(addr, ":") {
+		return "http://localhost" + addr
+	}
+	return "http://" + addr
 }
 
 // serve runs handler on addr until SIGINT or SIGTERM, then shuts it down.
