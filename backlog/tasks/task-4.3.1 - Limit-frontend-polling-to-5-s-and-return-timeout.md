@@ -1,10 +1,11 @@
 ---
 id: TASK-4.3.1
 title: Limit frontend polling to 5 s and return timeout
-status: To Do
+status: Done
 assignee:
   - smith
 created_date: '2026-12-20 23:24'
+updated_date: '2026-12-21 00:12'
 labels: []
 milestone: m-2
 dependencies: []
@@ -26,3 +27,13 @@ Limit GET /api/results/{id} polling to 5 s in frontend and return timeout state 
 - [ ] #1 Frontend stops polling after 5 s and returns timeout outcome
 - [ ] #2 API/client contract exposes timeout with stable code for the UI
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-21 00:12
+---
+Wait window with RESULT_WAIT, 0 honoured; separate RESULT_STREAM; PRs #40, #47.
+---
+<!-- COMMENTS:END -->

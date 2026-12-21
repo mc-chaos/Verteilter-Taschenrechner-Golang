@@ -1,10 +1,11 @@
 ---
 id: TASK-4.2
 title: '[story] Trace a calculation end to end'
-status: To Do
+status: Done
 assignee:
   - fast-generic
 created_date: '2026-12-20 23:24'
+updated_date: '2026-12-21 00:12'
 labels: []
 milestone: m-2
 dependencies: []
@@ -27,3 +28,13 @@ US-010: One trace connects spans from nginx to database and queue; logs and metr
 - [ ] #1 One connected trace contains spans from nginx to frontend to backend to PostgreSQL/Redis
 - [ ] #2 Logs and metrics reference trace ID and trace is visible in otel-tui
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-21 00:12
+---
+All children done (4.2.1-4.2.3).
+---
+<!-- COMMENTS:END -->

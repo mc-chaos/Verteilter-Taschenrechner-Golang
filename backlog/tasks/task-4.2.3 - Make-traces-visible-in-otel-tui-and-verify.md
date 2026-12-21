@@ -1,10 +1,11 @@
 ---
 id: TASK-4.2.3
 title: Make traces visible in otel-tui and verify
-status: To Do
+status: Done
 assignee:
   - warden
 created_date: '2026-12-20 23:25'
+updated_date: '2026-12-21 00:12'
 labels: []
 milestone: m-2
 dependencies:
@@ -27,3 +28,13 @@ Ensure otel collector/export path makes calculation traces visible in otel-tui a
 - [ ] #1 Calculation trace is visible in otel-tui end to end
 - [ ] #2 Verification evidence documents how to see the trace in otel-tui
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-21 00:12
+---
+Observability docs with trace chain and US-010 checklist (PR #46).
+---
+<!-- COMMENTS:END -->
