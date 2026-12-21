@@ -3,6 +3,7 @@ package backend
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -124,6 +125,29 @@ func validBody(t *testing.T, operator, left, right string) []byte {
 	return body
 }
 
+// decodeJobPayload decodes a published job payload into a field map.
+func decodeJobPayload(t *testing.T, raw []byte) map[string]any {
+	t.Helper()
+	var job map[string]any
+	if err := json.Unmarshal(raw, &job); err != nil {
+		t.Fatalf("published payload is not a JSON object: %v; payload: %s", err, raw)
+	}
+	return job
+}
+
+// requireJobField checks one string field of a published job.
+func requireJobField(t *testing.T, job map[string]any, key, want string) {
+	t.Helper()
+	got, ok := job[key]
+	if !ok {
+		t.Errorf("published job has no %q field; job: %v", key, job)
+		return
+	}
+	if got != want {
+		t.Errorf("published job %q = %v, want %q", key, got, want)
+	}
+}
+
 // requireFault decodes a SOAP fault from the response and checks that its code
 // contains wantCode ("Client" or "Server").
 func requireFault(t *testing.T, rec *httptest.ResponseRecorder, wantCode string) soap.Fault {
@@ -172,6 +196,9 @@ func TestSubmitValidCalculation(t *testing.T) {
 		t.Errorf("calculationId = %q, want UUID form", resp.CalculationID)
 	}
 
+	if f.store.saveCalls != 1 {
+		t.Fatalf("Store.Save called %d times, want 1", f.store.saveCalls)
+	}
 	if len(f.store.saved) != 1 {
 		t.Fatalf("Store saved %d calculations, want 1", len(f.store.saved))
 	}
@@ -179,19 +206,28 @@ func TestSubmitValidCalculation(t *testing.T) {
 	if saved.ID != resp.CalculationID {
 		t.Errorf("saved ID = %q, want %q", saved.ID, resp.CalculationID)
 	}
-	if saved.Result != "3" {
-		t.Errorf("saved Result = %q, want %q", saved.Result, "3")
+	if saved.Status != "pending" {
+		t.Errorf("saved Status = %q, want %q", saved.Status, "pending")
 	}
-	if saved.Status != "done" {
-		t.Errorf("saved Status = %q, want %q", saved.Status, "done")
+	if saved.Result != "" {
+		t.Errorf("saved Result = %q, want empty until a worker computes it", saved.Result)
+	}
+	if saved.Operator != "+" || saved.Left != "1" || saved.Right != "2" {
+		t.Errorf("saved operands = (%q, %q, %q), want (%q, %q, %q)",
+			saved.Operator, saved.Left, saved.Right, "+", "1", "2")
 	}
 
-	if len(f.pub.ids) != 1 {
-		t.Fatalf("Publisher published %d messages, want 1", len(f.pub.ids))
+	if f.pub.publishCalls != 1 {
+		t.Fatalf("Publisher.Publish called %d times, want 1", f.pub.publishCalls)
 	}
 	if f.pub.ids[0] != resp.CalculationID {
 		t.Errorf("published ID = %q, want %q", f.pub.ids[0], resp.CalculationID)
 	}
+	job := decodeJobPayload(t, f.pub.payloads[0])
+	requireJobField(t, job, "calculation_id", resp.CalculationID)
+	requireJobField(t, job, "operator", "+")
+	requireJobField(t, job, "left", "1")
+	requireJobField(t, job, "right", "2")
 }
 
 // TestSaveBeforePublish pins the order required by the contract: the
@@ -577,123 +613,4 @@ func TestDefaultCapacityMatchesSpec(t *testing.T) {
 	if DefaultCapacity.MaxWaiting != 128 {
 		t.Errorf("DefaultCapacity.MaxWaiting = %d, want 128", DefaultCapacity.MaxWaiting)
 	}
-}
-
-// --- calculation dispatch seam ---------------------------------------------
-//
-// Contract pinned by these tests:
-//
-//	type Dispatcher interface {
-//	    Calculate(ctx context.Context, operator, left, right string) (string, error)
-//	}
-//	Deps.Dispatcher Dispatcher // nil means the local calc.Evaluate fallback
-//
-// A dispatcher replaces the local calculation. Its result is what gets
-// persisted; its error is a SOAP Server fault. A dispatcher error that wraps
-// ErrOperatorUnavailable carries the code UNAVAILABLE.
-
-// fakeDispatcher records every Calculate call and returns a fixed result or
-// error.
-type fakeDispatcher struct {
-	calls    int
-	operator string
-	left     string
-	right    string
-	result   string
-	err      error
-}
-
-func (d *fakeDispatcher) Calculate(_ context.Context, operator, left, right string) (string, error) {
-	d.calls++
-	d.operator, d.left, d.right = operator, left, right
-	if d.err != nil {
-		return "", d.err
-	}
-	return d.result, nil
-}
-
-// newFixtureWithDispatcher builds the fixture with an injected dispatcher.
-func newFixtureWithDispatcher(d Dispatcher) *fixture {
-	f := newFixture()
-	f.handler = New(Deps{Store: f.store, Publisher: f.pub, Dispatcher: d})
-	return f
-}
-
-func TestDispatcherResultIsUsed(t *testing.T) {
-	d := &fakeDispatcher{result: "42"}
-	f := newFixtureWithDispatcher(d)
-
-	rec := doSOAP(t, f.handler, validBody(t, "+", "1", "2"), nil)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d; body: %s", rec.Code, http.StatusOK, rec.Body.String())
-	}
-	if d.calls != 1 {
-		t.Fatalf("Dispatcher.Calculate called %d times, want 1", d.calls)
-	}
-	if d.operator != "+" || d.left != "1" || d.right != "2" {
-		t.Errorf("Dispatcher called with (%q, %q, %q), want (%q, %q, %q)",
-			d.operator, d.left, d.right, "+", "1", "2")
-	}
-
-	if len(f.store.saved) != 1 {
-		t.Fatalf("Store saved %d calculations, want 1", len(f.store.saved))
-	}
-	saved := f.store.saved[0]
-	if saved.Result != "42" {
-		t.Errorf("saved Result = %q, want the dispatcher result %q", saved.Result, "42")
-	}
-
-	// The WSDL response carries only the id, so the dispatcher result is
-	// proven through the persisted calculation; the response must still be
-	// the accepted answer for exactly that calculation.
-	resp, err := soap.DecodeSubmitResponse(rec.Body.Bytes())
-	if err != nil {
-		t.Fatalf("decode response: %v; body: %s", err, rec.Body.String())
-	}
-	if !resp.Accepted {
-		t.Errorf("accepted = false, want true")
-	}
-	if resp.CalculationID != saved.ID {
-		t.Errorf("response calculationId = %q, want saved ID %q", resp.CalculationID, saved.ID)
-	}
-}
-
-func TestDispatcherErrorReturnsServerFault(t *testing.T) {
-	d := &fakeDispatcher{err: errors.New("operator unreachable")}
-	f := newFixtureWithDispatcher(d)
-
-	rec := doSOAP(t, f.handler, validBody(t, "+", "1", "2"), nil)
-
-	_ = requireFault(t, rec, "Server")
-	assertNoSideEffects(t, f)
-}
-
-func TestNilDispatcherFallsBackToLocalCalculation(t *testing.T) {
-	f := newFixture() // Dispatcher is nil
-
-	rec := doSOAP(t, f.handler, validBody(t, "*", "6", "7"), nil)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want %d; body: %s", rec.Code, http.StatusOK, rec.Body.String())
-	}
-	if len(f.store.saved) != 1 {
-		t.Fatalf("Store saved %d calculations, want 1", len(f.store.saved))
-	}
-	if saved := f.store.saved[0]; saved.Result != "42" {
-		t.Errorf("saved Result = %q, want the local result %q", saved.Result, "42")
-	}
-}
-
-func TestDispatcherUnavailableReturnsUnavailableFault(t *testing.T) {
-	d := &fakeDispatcher{err: ErrOperatorUnavailable}
-	f := newFixtureWithDispatcher(d)
-
-	rec := doSOAP(t, f.handler, validBody(t, "+", "1", "2"), nil)
-
-	fault := requireFault(t, rec, "Server")
-	if !strings.Contains(fault.Code, "UNAVAILABLE") {
-		t.Errorf("fault code = %q, want it to carry %q", fault.Code, "UNAVAILABLE")
-	}
-	assertNoSideEffects(t, f)
 }

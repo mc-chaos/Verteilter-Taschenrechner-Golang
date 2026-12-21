@@ -2,7 +2,9 @@ package worker
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -259,5 +261,185 @@ func TestConsumeLoopStopsOnContextCancelWithoutError(t *testing.T) {
 
 	if err := waitErr(t, "ConsumeLoop", done); err != nil {
 		t.Fatalf("ConsumeLoop after cancel = %v, want nil", err)
+	}
+}
+
+// fakeDispatcher records Calculate calls and returns a scripted answer.
+type fakeDispatcher struct {
+	calls    int
+	operands [][3]string
+	result   string
+	err      error
+}
+
+func (d *fakeDispatcher) Calculate(_ context.Context, operator, left, right string) (string, error) {
+	d.calls++
+	d.operands = append(d.operands, [3]string{operator, left, right})
+	return d.result, d.err
+}
+
+// updateCall is one recorded UpdateResult call.
+type updateCall struct{ id, result, status string }
+
+// fakeResultStore records UpdateResult calls and optionally fails.
+type fakeResultStore struct {
+	calls []updateCall
+	err   error
+}
+
+func (s *fakeResultStore) UpdateResult(_ context.Context, id, result, status string) error {
+	s.calls = append(s.calls, updateCall{id: id, result: result, status: status})
+	return s.err
+}
+
+// publishCall is one recorded Publish call.
+type publishCall struct {
+	stream string
+	values map[string]string
+}
+
+// fakePublisher records Publish calls.
+type fakePublisher struct{ calls []publishCall }
+
+func (p *fakePublisher) Publish(_ context.Context, streamName string, values map[string]string) error {
+	p.calls = append(p.calls, publishCall{stream: streamName, values: values})
+	return nil
+}
+
+// jobEntry builds a stream entry for one calculation job.
+func jobEntry(id, payload string) stream.Entry {
+	return stream.Entry{ID: "1-0", Values: map[string]string{
+		"calculation_id": id,
+		"payload":        payload,
+	}}
+}
+
+// publishedPayload mirrors the payload the frontend reader decodes.
+type publishedPayload struct {
+	Status string `json:"status"`
+	Result string `json:"result"`
+	Error  *struct {
+		Code   string `json:"code"`
+		Detail string `json:"detail"`
+	} `json:"error"`
+}
+
+// decodePublished decodes the payload field of a published entry.
+func decodePublished(t *testing.T, values map[string]string) publishedPayload {
+	t.Helper()
+	raw, ok := values["payload"]
+	if !ok {
+		t.Fatalf("published entry has no payload field: %#v", values)
+	}
+	var p publishedPayload
+	if err := json.Unmarshal([]byte(raw), &p); err != nil {
+		t.Fatalf("published payload is not valid JSON (%q): %v", raw, err)
+	}
+	return p
+}
+
+func TestProcessJobDispatchesStoresAndPublishesResult(t *testing.T) {
+	d := &fakeDispatcher{result: "5"}
+	s := &fakeResultStore{}
+	p := &fakePublisher{}
+
+	err := ProcessJob(context.Background(), d, s, p, "results", jobEntry("calc-1", `{"operator":"+","left":"2","right":"3"}`))
+	if err != nil {
+		t.Fatalf("ProcessJob: unexpected error: %v", err)
+	}
+	if d.calls != 1 {
+		t.Fatalf("Calculate calls = %d, want exactly 1", d.calls)
+	}
+	if d.operands[0] != [3]string{"+", "2", "3"} {
+		t.Fatalf("Calculate operands = %v, want [+ 2 3]", d.operands[0])
+	}
+	if len(s.calls) != 1 || s.calls[0] != (updateCall{id: "calc-1", result: "5", status: "done"}) {
+		t.Fatalf("UpdateResult calls = %#v, want one call with (calc-1, 5, done)", s.calls)
+	}
+	if len(p.calls) != 1 {
+		t.Fatalf("Publish calls = %d, want exactly 1", len(p.calls))
+	}
+	if p.calls[0].stream != "results" {
+		t.Fatalf("Publish stream = %q, want %q", p.calls[0].stream, "results")
+	}
+	if got := p.calls[0].values["calculation_id"]; got != "calc-1" {
+		t.Fatalf("published calculation_id = %q, want %q", got, "calc-1")
+	}
+	payload := decodePublished(t, p.calls[0].values)
+	if payload.Status != "done" {
+		t.Fatalf("published status = %q, want %q", payload.Status, "done")
+	}
+	if payload.Result != "5" {
+		t.Fatalf("published result = %q, want %q", payload.Result, "5")
+	}
+}
+
+func TestProcessJobPublishesErrorWhenCalculationFails(t *testing.T) {
+	calcErr := errors.New("division by zero")
+	d := &fakeDispatcher{err: calcErr}
+	s := &fakeResultStore{}
+	p := &fakePublisher{}
+
+	err := ProcessJob(context.Background(), d, s, p, "results", jobEntry("calc-1", `{"operator":"/","left":"1","right":"0"}`))
+	if err != nil {
+		t.Fatalf("ProcessJob must acknowledge a failed calculation, got %v", err)
+	}
+	if len(s.calls) != 1 || s.calls[0] != (updateCall{id: "calc-1", result: "", status: "error"}) {
+		t.Fatalf("UpdateResult calls = %#v, want one call with (calc-1, \"\", error)", s.calls)
+	}
+	if len(p.calls) != 1 {
+		t.Fatalf("Publish calls = %d, want exactly 1", len(p.calls))
+	}
+	payload := decodePublished(t, p.calls[0].values)
+	if payload.Status != "error" {
+		t.Fatalf("published status = %q, want %q", payload.Status, "error")
+	}
+	if payload.Error == nil {
+		t.Fatalf("error payload must carry an error object, got %#v", payload)
+	}
+	if !strings.Contains(payload.Error.Detail, calcErr.Error()) {
+		t.Fatalf("error detail = %q, want it to mention %q", payload.Error.Detail, calcErr.Error())
+	}
+}
+
+func TestProcessJobReturnsStoreErrorWithoutPublishing(t *testing.T) {
+	storeErr := errors.New("store: connection lost")
+	d := &fakeDispatcher{result: "5"}
+	s := &fakeResultStore{err: storeErr}
+	p := &fakePublisher{}
+
+	err := ProcessJob(context.Background(), d, s, p, "results", jobEntry("calc-1", `{"operator":"+","left":"2","right":"3"}`))
+	if !errors.Is(err, storeErr) {
+		t.Fatalf("ProcessJob = %v, want the store error %v", err, storeErr)
+	}
+	if len(p.calls) != 0 {
+		t.Fatalf("Publish calls = %d, want none when the store fails", len(p.calls))
+	}
+}
+
+// A malformed payload is reported as an error, so ConsumeLoop leaves the entry
+// unacknowledged and it stays visible for inspection instead of being dropped.
+func TestProcessJobRejectsMalformedPayload(t *testing.T) {
+	d := &fakeDispatcher{result: "5"}
+	s := &fakeResultStore{}
+	p := &fakePublisher{}
+
+	err := ProcessJob(context.Background(), d, s, p, "results", jobEntry("calc-1", `{"operator":`))
+	if err == nil {
+		t.Fatalf("ProcessJob must return an error for malformed payload JSON")
+	}
+	if d.calls != 0 {
+		t.Fatalf("Calculate calls = %d, want none without a valid payload", d.calls)
+	}
+}
+
+func TestProcessJobReturnsErrorOnCanceledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	d := &fakeDispatcher{result: "5"}
+
+	err := ProcessJob(ctx, d, &fakeResultStore{}, &fakePublisher{}, "results", jobEntry("calc-1", `{"operator":"+","left":"2","right":"3"}`))
+	if err == nil {
+		t.Fatalf("ProcessJob must return an error when the context is already canceled")
 	}
 }

@@ -190,6 +190,55 @@ func TestStreamResultsResultFromPayloadMissing(t *testing.T) {
 	}
 }
 
+// TestStreamResultsSkipsJobEntries proves that the job entry the backend
+// writes first (operands, no status) is ignored: only the later result entry
+// for the same calculation id carries the outcome.
+func TestStreamResultsSkipsJobEntries(t *testing.T) {
+	r := &fakeStreamReader{entries: []stream.Entry{
+		{ID: "1-0", Values: map[string]string{
+			"calculation_id": "calc-1",
+			"operator":       "+",
+			"left":           "2",
+			"right":          "3",
+			"payload":        `{"operator":"+","left":"2","right":"3"}`,
+		}},
+		{ID: "2-0", Values: map[string]string{
+			"calculation_id": "calc-1",
+			"payload":        `{"status":"done","result":"5"}`,
+		}},
+	}}
+
+	got, err := NewStreamResults(r, "results").Result(context.Background(), "calc-1")
+	if err != nil {
+		t.Fatalf("Result() error = %v, want nil", err)
+	}
+	want := api.Result{CalculationID: "calc-1", Status: "done", Result: "5"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Result() = %+v, want %+v", got, want)
+	}
+}
+
+// TestStreamResultsJobEntryOnlyTimesOut proves that a job entry alone is not
+// mistaken for a result: without a result entry the wait ends in api.ErrTimeout
+// instead of returning an empty status.
+func TestStreamResultsJobEntryOnlyTimesOut(t *testing.T) {
+	t.Setenv("RESULT_WAIT", "50ms")
+	r := &fakeStreamReader{entries: []stream.Entry{
+		{ID: "1-0", Values: map[string]string{
+			"calculation_id": "calc-1",
+			"operator":       "+",
+			"left":           "2",
+			"right":          "3",
+			"payload":        `{"operator":"+","left":"2","right":"3"}`,
+		}},
+	}}
+
+	got, err := NewStreamResults(r, "results").Result(context.Background(), "calc-1")
+	if !errors.Is(err, api.ErrTimeout) {
+		t.Fatalf("Result() = %+v, error = %v, want api.ErrTimeout", got, err)
+	}
+}
+
 func TestStreamResultsResultFromPayloadInvalid(t *testing.T) {
 	r := &fakeStreamReader{entries: []stream.Entry{
 		{ID: "1-0", Values: map[string]string{"calculation_id": "calc-1", "payload": `{"status":"done"`}},
