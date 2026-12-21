@@ -1,10 +1,11 @@
 ---
 id: TASK-5
 title: '[epic] M3 Repository infrastructure'
-status: To Do
+status: Done
 assignee:
   - fast-generic
 created_date: '2026-12-20 23:39'
+updated_date: '2026-12-21 00:24'
 labels: []
 milestone: m-3
 dependencies: []
@@ -25,5 +26,15 @@ Waves: tooling/hooks and documentation wiring can proceed independently once con
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Repository infrastructure is ready: hooks/tooling/CI scaffolding basics and repo conventions are in place per PROJECT.md and AGENTS
+- [x] #1 Repository infrastructure is ready: hooks/tooling/CI scaffolding basics and repo conventions are in place per PROJECT.md and AGENTS
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: backlog
+created: 2026-12-21 00:24
+---
+M3 abgeschlossen: TASK-5.1-5.3 Done (PR #50/#51).
+---
+<!-- COMMENTS:END -->
