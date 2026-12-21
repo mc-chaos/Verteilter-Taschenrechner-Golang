@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/auth"
 )
 
 // ErrOverload reports that the backend reached its backpressure limit.
@@ -129,6 +131,12 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		h.health(w, r)
+	case path == "/api/session":
+		if r.Method != http.MethodGet {
+			writeError(w, http.StatusNotFound, "NOT_FOUND", "unknown route")
+			return
+		}
+		h.session(w, r)
 	case strings.HasPrefix(path, "/api/results/"):
 		if r.Method != http.MethodGet {
 			writeError(w, http.StatusNotFound, "NOT_FOUND", "unknown route")
@@ -201,6 +209,21 @@ func (h *handler) history(w http.ResponseWriter, r *http.Request) {
 		entries = []Entry{}
 	}
 	writeJSON(w, http.StatusOK, entries)
+}
+
+// session reports the session resolved by auth.OptionalSession or
+// auth.Middleware. Without a session in the context it answers 401.
+func (h *handler) session(w http.ResponseWriter, r *http.Request) {
+	sess, ok := auth.SessionFrom(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "no session")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{
+		"sub":  sess.Sub,
+		"name": sess.Name,
+		"role": sess.Role,
+	})
 }
 
 func (h *handler) health(w http.ResponseWriter, r *http.Request) {

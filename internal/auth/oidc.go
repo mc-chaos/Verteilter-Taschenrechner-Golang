@@ -24,11 +24,19 @@ const (
 )
 
 // OIDCConfig is the client configuration for the OpenID Connect code flow.
+//
+// IssuerURL is the public issuer the browser uses; it feeds the discovery and
+// the authorization redirect. InternalIssuerURL is optional: when set, the
+// server-to-server calls (token exchange and userinfo) target it instead, so
+// the frontend can reach the provider inside the deployment network even when
+// the public issuer points at the frontend itself. An empty value falls back
+// to IssuerURL. ClientSecret is optional for a public PKCE client.
 type OIDCConfig struct {
-	IssuerURL    string
-	ClientID     string
-	ClientSecret string
-	RedirectURI  string
+	IssuerURL         string
+	InternalIssuerURL string
+	ClientID          string
+	ClientSecret      string
+	RedirectURI       string
 }
 
 // OIDCHandler implements the login, callback and logout endpoints of the
@@ -151,12 +159,12 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "identity provider unavailable", http.StatusBadGateway)
 		return
 	}
-	accessToken, err := h.exchange(ctx, d.TokenEndpoint, code, verifier)
+	accessToken, err := h.exchange(ctx, h.serverSideEndpoint(d.TokenEndpoint), code, verifier)
 	if err != nil {
 		http.Error(w, "token exchange failed", http.StatusBadGateway)
 		return
 	}
-	claims, err := h.userinfo(ctx, d.UserinfoEndpoint, accessToken)
+	claims, err := h.userinfo(ctx, h.serverSideEndpoint(d.UserinfoEndpoint), accessToken)
 	if err != nil {
 		http.Error(w, "userinfo failed", http.StatusBadGateway)
 		return
@@ -186,13 +194,31 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusFound)
 }
 
+// serverSideEndpoint maps a discovery endpoint onto the internal issuer when
+// one is configured. Only endpoints below the public issuer are rewritten; any
+// other endpoint is returned unchanged. The browser redirect never passes
+// through this function, so it always keeps the public authorization endpoint.
+func (h *OIDCHandler) serverSideEndpoint(endpoint string) string {
+	internal := strings.TrimRight(h.cfg.InternalIssuerURL, "/")
+	if internal == "" {
+		return endpoint
+	}
+	public := strings.TrimRight(h.cfg.IssuerURL, "/")
+	if public == "" || !strings.HasPrefix(endpoint, public) {
+		return endpoint
+	}
+	return internal + strings.TrimPrefix(endpoint, public)
+}
+
 func (h *OIDCHandler) exchange(ctx context.Context, endpoint, code, verifier string) (string, error) {
 	form := url.Values{}
 	form.Set("grant_type", "authorization_code")
 	form.Set("code", code)
 	form.Set("code_verifier", verifier)
 	form.Set("client_id", h.cfg.ClientID)
-	form.Set("client_secret", h.cfg.ClientSecret)
+	if h.cfg.ClientSecret != "" {
+		form.Set("client_secret", h.cfg.ClientSecret)
+	}
 	form.Set("redirect_uri", h.cfg.RedirectURI)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
