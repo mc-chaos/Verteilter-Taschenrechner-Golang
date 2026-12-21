@@ -6,7 +6,7 @@
 
 The system is a small distributed application with a strict separation
 between the browser edge, the UI/API frontend, the calculation backend,
-operator services and shared data stores. Requests are asynchronous: the
+the operator service and shared data stores. Requests are asynchronous: the
 backend accepts work, persists it, and publishes it to a Redis Stream;
 results flow back through a second stream path and are read by the UI.
 
@@ -59,16 +59,86 @@ telemetry.
 | WebUI (nginx) | Serve static assets, terminate the browser edge, proxy `/api/*` | nginx, pinned image |
 | Frontend | REST/JSON API, session handling (M10), SOAP client, stream consumer, history via read-only role | Go 1.27.5 |
 | Backend | SOAP server, input validation, persistence, queue producer, dispatch to operators | Go 1.27.5 |
-| Operator services | One service per operator (`+ - * /`), pure arithmetic | Go 1.27.5, `math/big` |
+| Operator service | HTTP/JSON arithmetic endpoints `/add`, `/sub`, `/mul`, `/div`, `/health`; pure calculation | Go 1.27.5, `math/big` |
+| Result worker | Consumes the calculation stream; logs entries today (the async compute split is a later step) | Go 1.27.5 |
+| History worker | Prunes stored history on an interval (`HISTORY_KEEP`, `HISTORY_INTERVAL`) | Go 1.27.5 |
 | PostgreSQL | Durable calculations, owner metadata, retention | PostgreSQL 16 |
 | Redis | Work stream and result stream, backpressure signals | Redis 7 |
 | OTel Collector | Receive OTLP, export to the local backend | OTel Collector, pinned image |
 | Rauthy | OIDC login, roles `admin`/`user` | Rauthy 0.38.4 (M10) |
 | `otel-tui` | Developer trace viewer on the host | host tool |
 
-The backend keeps a dispatch seam so that M1 can run without separate
-operator services; from M5 the seam calls the operator services over
+The backend keeps a dispatch seam so that M1 can run without a separate
+operator service; from M5 the seam calls the operator service over
 HTTP/JSON.
+
+### 4.1 M5 service layout
+
+In M5 the runtime is split into separate services, each with its own
+healthcheck and, where applicable, its own stream access. The decision and
+its consequences are recorded in
+[ADR-011](adr/ADR-011-operator-service-split.md).
+
+```text
+             HTTP                      REST API / SOAP client
+Browser ──────────► nginx ──────────► frontend ──SOAP 1.1──► backend
+                                                              │
+                              ┌───────────────┬───────────────┘
+                              │ HTTP/JSON     │ SQL + XADD
+                              ▼               ▼
+                           operator     PostgreSQL / Redis
+                           (calc)         │           │
+                                          │           │
+                                history-worker    result-worker
+                                (retention)       (stream consumer)
+```
+
+- **operator** (`cmd/operator`, `internal/operator`): one HTTP/JSON service
+  with `POST /add`, `/sub`, `/mul`, `/div` and `GET /health`, listening on
+  `OPERATOR_ADDR` (default `:8082`). It evaluates through `calc.Evaluate`
+  and answers `{"result": "…"}` or an error `{"code": …, "detail": …}`
+  (`DIVISION_BY_ZERO`, `INVALID_OPERAND`, `INVALID_REQUEST`); the request
+  body is limited to 64 KiB.
+- **result-worker** (`cmd/result-worker`, `internal/worker`): consumes the
+  calculation stream (`CALCULATION_STREAM`, default `calculations`) from
+  `REDIS_ADDR` and logs each entry with shortened fields.
+- **history-worker** (`cmd/history-worker`): prunes history on an interval
+  through `worker.RetentionLoop` and `store.Postgres.Prune`; it requires
+  `PG_DSN` (section 4.3).
+
+### 4.2 Dispatch seam
+
+The backend calls the operator service through the `backend.Dispatcher`
+interface (`Calculate(ctx, operator, left, right) (string, error)`), which
+replaces the local `calc.Evaluate` when configured:
+
+- `internal/operator.Client` posts `{"left": …, "right": …}` to the matching
+  endpoint and reads `{"result": …}`. It bounds the response to 64 KiB.
+- A 4xx answer becomes a `RemoteError` carrying `code` and `detail`; an
+  unreachable service, a read error or a 5xx answer wraps
+  `operator.ErrUnavailable`.
+- `cmd/backend` wires an adapter that maps `operator.ErrUnavailable` to
+  `backend.ErrOperatorUnavailable`. The handler answers that with the SOAP
+  fault code `Server.UNAVAILABLE`; any other dispatcher error becomes a
+  `Server` fault. Without a dispatcher the handler falls back to local
+  `calc.Evaluate` and reports invalid input as a `Client` fault.
+- The frontend maps a server fault to `503 UNAVAILABLE` (section 9).
+
+### 4.3 Retention
+
+Retention keeps the newest rows globally: `store.Postgres.Prune` deletes
+every calculation except the newest `keep` rows ordered by `created_at`
+descending. From M10 retention is applied per owner. The history worker is
+configured through environment variables:
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `PG_DSN` | required | PostgreSQL connection string |
+| `HISTORY_KEEP` | `10` | Rows kept per prune |
+| `HISTORY_INTERVAL` | `1m` | Pause between two prunes |
+
+A prune error is logged and does not stop the loop; a non-positive `keep` is
+rejected.
 
 ## 5. Data flow
 
@@ -77,7 +147,7 @@ HTTP/JSON.
 ```text
 Browser ──HTTP──► nginx ──HTTP──► Frontend
 Frontend ──SOAP 1.1 SubmitCalculation──► Backend
-Backend ──validate──► PostgreSQL (INSERT + retention) ──► Redis (XADD)
+Backend ──validate──► PostgreSQL (INSERT) ──► Redis (XADD)
 Backend ──accepted + calculation_id──► Frontend ──202──► Browser
 ```
 
@@ -86,8 +156,9 @@ Backend ──accepted + calculation_id──► Frontend ──202──► Bro
 3. The frontend calls `SubmitCalculation` over SOAP 1.1.
 4. The backend validates the input. Invalid input ends here with `400` and
    creates neither a row nor a queue entry.
-5. Valid input is inserted into `calculations`, retention runs in the same
-   transaction, and only then is the job appended to the Redis Stream.
+5. Valid input is inserted into `calculations` and only then is the job
+   appended to the Redis Stream. Retention is not part of the insert; the
+   history worker prunes on its interval (section 4.3).
 6. The backend answers with `accepted` and the `calculation_id`; the frontend
    returns `202` to the browser.
 
@@ -109,6 +180,12 @@ Browser ──GET /api/results/{id} every 500 ms──► Frontend
 Backpressure applies at 16 concurrently processed and 128 waiting jobs;
 further requests receive `503`.
 
+**Note:** Today the backend calculates synchronously through the operator
+service, persists the result and publishes it to the stream the frontend
+reads. The asynchronous compute split — the backend queues a job instead of
+calculating it — is a later milestone step; the result worker consumes the
+calculation stream but only logs entries for now.
+
 ## 6. Data model
 
 - **Entities:** `Calculation` with ID, operand A, operand B, operator,
@@ -126,7 +203,7 @@ further requests receive `503`.
 |-----------|------|-------------|
 | WebUI ↔ browser | REST/JSON over HTTP | `/api/calculate`, `/api/results/{id}`, `/api/history`, `/api/health` |
 | Frontend → Backend | SOAP 1.1 over HTTP | `SubmitCalculation`, namespace `urn:verteilter-taschenrechner:soap:v1`, WSDL contract, 64 KiB limit |
-| Backend → Operator services | HTTP/JSON | One endpoint per operator from M5 |
+| Backend → operator service | HTTP/JSON | `POST /add`, `/sub`, `/mul`, `/div` from M5 |
 | Backend/Frontend → PostgreSQL | SQL | Backend read/write, frontend read-only role |
 | Backend/Frontend → Redis | Redis protocol | `XADD`, `XREAD BLOCK 5000` |
 | All services → Collector | OTLP | Traces, metrics, logs |
@@ -162,7 +239,9 @@ Host (Linux, rootless Podman + Compose)
     ├── webui (nginx)          published on loopback only
     ├── frontend (Go)
     ├── backend (Go)
-    ├── operator services (Go) [M5]
+    ├── operator (Go)          [M5]
+    ├── result-worker (Go)     [M5]
+    ├── history-worker (Go)    [M5]
     ├── postgres (PostgreSQL 16)
     ├── redis (Redis 7)
     ├── otel-collector
@@ -181,7 +260,7 @@ otel-tui runs on the host for development.
 | nginx → frontend | Edge to application; session checks begin here (M10) |
 | frontend → backend | SOAP contract; XML parser treats the payload as hostile |
 | backend → PostgreSQL/Redis | Data boundary with service credentials |
-| backend → operator services | Arithmetic boundary with validated operands only |
+| backend → operator service | Arithmetic boundary with validated operands only |
 | frontend → Rauthy (M10) | Redirect boundary for OIDC; tokens are not logged |
 | all services → collector | Telemetry boundary; no secrets in span or log attributes |
 
