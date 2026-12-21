@@ -315,3 +315,206 @@ func TestCloseClosesConnection(t *testing.T) {
 		t.Fatal("fake redis did not notice the closed connection")
 	}
 }
+
+// assertCommand compares a received command with the expected one, argument
+// by argument and in order.
+func assertCommand(t *testing.T, got, want []string) {
+	t.Helper()
+	if len(got) != len(want) {
+		t.Fatalf("command = %q, want %q", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("command = %q, want %q", got, want)
+		}
+	}
+}
+
+func TestCreateGroup(t *testing.T) {
+	conn, received, _ := startFake(t, func(args []string) string {
+		if len(args) > 0 && args[0] == "XGROUP" {
+			return "+OK\r\n"
+		}
+		return "-ERR unexpected command\r\n"
+	})
+	c := New(conn)
+	t.Cleanup(func() { _ = c.Close() })
+
+	if err := c.CreateGroup(context.Background(), "jobs", "workers", "0-0"); err != nil {
+		t.Fatalf("CreateGroup returned error: %v", err)
+	}
+	assertCommand(t, <-received, []string{"XGROUP", "CREATE", "jobs", "workers", "0-0", "MKSTREAM"})
+}
+
+func TestCreateGroupError(t *testing.T) {
+	const errText = "BUSYGROUP Consumer Group name already exists"
+	conn, _, _ := startFake(t, func(args []string) string {
+		return "-BUSYGROUP Consumer Group name already exists\r\n"
+	})
+	c := New(conn)
+	t.Cleanup(func() { _ = c.Close() })
+
+	err := c.CreateGroup(context.Background(), "jobs", "workers", "0-0")
+	if err == nil {
+		t.Fatal("CreateGroup returned nil error, want error")
+	}
+	if !strings.Contains(err.Error(), errText) {
+		t.Errorf("CreateGroup error = %q, want it to contain %q", err, errText)
+	}
+}
+
+func TestReadGroup(t *testing.T) {
+	conn, received, _ := startFake(t, func(args []string) string {
+		if len(args) > 0 && args[0] == "XREADGROUP" {
+			return xreadReply("jobs",
+				entry("1700000000000-0", "op", "+", "left", "1"),
+				entry("1700000000001-0", "op", "*", "right", "2"),
+			)
+		}
+		return "-ERR unexpected command\r\n"
+	})
+	c := New(conn)
+	t.Cleanup(func() { _ = c.Close() })
+
+	entries, err := c.ReadGroup(context.Background(), "jobs", "workers", "c1", 2)
+	if err != nil {
+		t.Fatalf("ReadGroup returned error: %v", err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("ReadGroup returned %d entries, want 2: %#v", len(entries), entries)
+	}
+	if entries[0].ID != "1700000000000-0" {
+		t.Errorf("entries[0].ID = %q, want %q", entries[0].ID, "1700000000000-0")
+	}
+	if got := entries[0].Values; got["op"] != "+" || got["left"] != "1" || len(got) != 2 {
+		t.Errorf("entries[0].Values = %#v, want op=+ left=1", got)
+	}
+	if entries[1].ID != "1700000000001-0" {
+		t.Errorf("entries[1].ID = %q, want %q", entries[1].ID, "1700000000001-0")
+	}
+	if got := entries[1].Values; got["op"] != "*" || got["right"] != "2" || len(got) != 2 {
+		t.Errorf("entries[1].Values = %#v, want op=* right=2", got)
+	}
+
+	assertCommand(t, <-received, []string{
+		"XREADGROUP", "GROUP", "workers", "c1", "COUNT", "2", "STREAMS", "jobs", ">",
+	})
+}
+
+func TestReadGroupEmptyReply(t *testing.T) {
+	conn, _, _ := startFake(t, func(args []string) string {
+		if len(args) > 0 && args[0] == "XREADGROUP" {
+			return "$-1\r\n" // nil array: no entries
+		}
+		return "-ERR unexpected command\r\n"
+	})
+	c := New(conn)
+	t.Cleanup(func() { _ = c.Close() })
+
+	entries, err := c.ReadGroup(context.Background(), "jobs", "workers", "c1", 10)
+	if err != nil {
+		t.Fatalf("ReadGroup on empty reply returned error: %v", err)
+	}
+	if entries == nil {
+		t.Fatal("ReadGroup on empty reply returned nil slice, want empty slice")
+	}
+	if len(entries) != 0 {
+		t.Fatalf("ReadGroup on empty reply returned %d entries, want 0: %#v", len(entries), entries)
+	}
+}
+
+func TestAck(t *testing.T) {
+	conn, received, _ := startFake(t, func(args []string) string {
+		if len(args) > 0 && args[0] == "XACK" {
+			return ":2\r\n"
+		}
+		return "-ERR unexpected command\r\n"
+	})
+	c := New(conn)
+	t.Cleanup(func() { _ = c.Close() })
+
+	n, err := c.Ack(context.Background(), "jobs", "workers", "1-0", "2-0")
+	if err != nil {
+		t.Fatalf("Ack returned error: %v", err)
+	}
+	if n != 2 {
+		t.Fatalf("Ack returned %d, want 2", n)
+	}
+	assertCommand(t, <-received, []string{"XACK", "jobs", "workers", "1-0", "2-0"})
+}
+
+func TestAckError(t *testing.T) {
+	const errText = "ERR no such key"
+	conn, _, _ := startFake(t, func(args []string) string {
+		return "-ERR no such key\r\n"
+	})
+	c := New(conn)
+	t.Cleanup(func() { _ = c.Close() })
+
+	n, err := c.Ack(context.Background(), "jobs", "workers", "1-0")
+	if err == nil {
+		t.Fatalf("Ack returned %d and nil error, want error", n)
+	}
+	if !strings.Contains(err.Error(), errText) {
+		t.Errorf("Ack error = %q, want it to contain %q", err, errText)
+	}
+}
+
+func TestConsumerGroupContext(t *testing.T) {
+	// The fake parses the command but never answers.
+	silent := func(args []string) string { return "" }
+
+	calls := map[string]func(context.Context, *Client) error{
+		"CreateGroup": func(ctx context.Context, c *Client) error {
+			return c.CreateGroup(ctx, "jobs", "workers", "0-0")
+		},
+		"ReadGroup": func(ctx context.Context, c *Client) error {
+			_, err := c.ReadGroup(ctx, "jobs", "workers", "c1", 1)
+			return err
+		},
+		"Ack": func(ctx context.Context, c *Client) error {
+			_, err := c.Ack(ctx, "jobs", "workers", "1-0")
+			return err
+		},
+	}
+
+	waitErr := func(t *testing.T, done <-chan error, what string) {
+		t.Helper()
+		select {
+		case err := <-done:
+			if err == nil {
+				t.Fatalf("%s returned nil error, want error", what)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("%s hung", what)
+		}
+	}
+
+	for name, call := range calls {
+		t.Run(name+"/already canceled", func(t *testing.T) {
+			conn, _, _ := startFake(t, silent)
+			c := New(conn)
+			t.Cleanup(func() { _ = c.Close() })
+
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+
+			done := make(chan error, 1)
+			go func() { done <- call(ctx, c) }()
+			waitErr(t, done, "call with canceled context")
+		})
+
+		t.Run(name+"/timeout", func(t *testing.T) {
+			conn, _, _ := startFake(t, silent)
+			c := New(conn)
+			t.Cleanup(func() { _ = c.Close() })
+
+			ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+			defer cancel()
+
+			done := make(chan error, 1)
+			go func() { done <- call(ctx, c) }()
+			waitErr(t, done, "call with timed out context")
+		})
+	}
+}
