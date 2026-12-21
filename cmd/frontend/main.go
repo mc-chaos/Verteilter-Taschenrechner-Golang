@@ -132,26 +132,29 @@ func run() error {
 	return serve(addr, telemetry.Middleware(mux))
 }
 
-// newOIDCHandler wires the OIDC client when issuer, client ID and client secret
-// are configured. It returns nil and logs one hint line otherwise, so the
-// frontend keeps running anonymously.
+// newOIDCHandler wires the OIDC client when issuer and client ID are
+// configured. The client secret is optional: calc-webui is a public client
+// that authenticates with PKCE S256. It returns nil and logs one hint line
+// otherwise, so the frontend keeps running anonymously.
 func newOIDCHandler(addr string, sessionStore auth.SessionStore) *auth.OIDCHandler {
 	issuer := os.Getenv("RAUTHY_ISSUER_URL")
+	internalIssuer := os.Getenv("RAUTHY_INTERNAL_URL")
 	clientID := os.Getenv("RAUTHY_CLIENT_ID")
 	clientSecret := os.Getenv("RAUTHY_CLIENT_SECRET")
 	redirectURI := os.Getenv("RAUTHY_REDIRECT_URI")
 	if redirectURI == "" {
 		redirectURI = selfURL(addr) + "/auth/callback"
 	}
-	if issuer == "" || clientID == "" || clientSecret == "" {
-		log.Printf("auth disabled: set RAUTHY_ISSUER_URL, RAUTHY_CLIENT_ID and RAUTHY_CLIENT_SECRET to enable OIDC")
+	if issuer == "" || clientID == "" {
+		log.Printf("auth disabled: set RAUTHY_ISSUER_URL and RAUTHY_CLIENT_ID to enable OIDC")
 		return nil
 	}
 	return auth.NewOIDCHandler(auth.OIDCConfig{
-		IssuerURL:    issuer,
-		ClientID:     clientID,
-		ClientSecret: clientSecret,
-		RedirectURI:  redirectURI,
+		IssuerURL:         issuer,
+		InternalIssuerURL: internalIssuer,
+		ClientID:          clientID,
+		ClientSecret:      clientSecret,
+		RedirectURI:       redirectURI,
 	}, sessionStore, nil)
 }
 
