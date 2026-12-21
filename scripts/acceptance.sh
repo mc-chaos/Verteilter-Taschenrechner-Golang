@@ -81,7 +81,7 @@ compose() {
   podman-compose --env-file "$env_file" "$@"
 }
 
-# shellcheck disable=SC2329  # invoked indirectly through the EXIT trap
+# shellcheck disable=SC2317,SC2329  # invoked indirectly through the EXIT trap
 cleanup() {
   local rc=$?
   echo "acceptance: Stack herunterfahren..."
