@@ -20,6 +20,9 @@ type Session struct {
 	Sub  string
 	Name string
 	Role string
+	// IDToken is the OpenID Connect ID token from the token response. It is
+	// kept server-side only and never written to the browser cookie.
+	IDToken string
 }
 
 // SessionStore keeps sessions by ID.

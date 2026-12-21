@@ -175,7 +175,7 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "identity provider unavailable", http.StatusBadGateway)
 		return
 	}
-	accessToken, err := h.exchange(ctx, d.TokenEndpoint, code, verifier)
+	accessToken, idToken, err := h.exchange(ctx, d.TokenEndpoint, code, verifier)
 	if err != nil {
 		http.Error(w, "token exchange failed", http.StatusBadGateway)
 		return
@@ -198,7 +198,7 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	h.store.Put(ctx, id, Session{Sub: claims.Sub, Name: claims.Name, Role: role})
+	h.store.Put(ctx, id, Session{Sub: claims.Sub, Name: claims.Name, Role: role, IDToken: idToken})
 	http.SetCookie(w, &http.Cookie{
 		Name:     SessionCookie,
 		Value:    id,
@@ -221,7 +221,7 @@ func endpointOnBase(endpoint, from, to string) string {
 	return to + strings.TrimPrefix(endpoint, from)
 }
 
-func (h *OIDCHandler) exchange(ctx context.Context, endpoint, code, verifier string) (string, error) {
+func (h *OIDCHandler) exchange(ctx context.Context, endpoint, code, verifier string) (string, string, error) {
 	form := url.Values{}
 	form.Set("grant_type", "authorization_code")
 	form.Set("code", code)
@@ -234,27 +234,28 @@ func (h *OIDCHandler) exchange(ctx context.Context, endpoint, code, verifier str
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := h.client.Do(req)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer func() { _ = resp.Body.Close() }() // Schließen kann nach dem Lesen nicht mehr fehlschlagen, die Antwort ist bereits verarbeitet.
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("token endpoint: %s", resp.Status)
+		return "", "", fmt.Errorf("token endpoint: %s", resp.Status)
 	}
 	var token struct {
 		AccessToken string `json:"access_token"`
+		IDToken     string `json:"id_token"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&token); err != nil {
-		return "", err
+		return "", "", err
 	}
 	if token.AccessToken == "" {
-		return "", errors.New("token response has no access_token")
+		return "", "", errors.New("token response has no access_token")
 	}
-	return token.AccessToken, nil
+	return token.AccessToken, token.IDToken, nil
 }
 
 type oidcClaims struct {
@@ -289,7 +290,11 @@ func (h *OIDCHandler) userinfo(ctx context.Context, endpoint, accessToken string
 // end-session endpoint when it advertises one. Without it, or when discovery
 // fails, Logout redirects home; the local session is invalidated either way.
 func (h *OIDCHandler) Logout(w http.ResponseWriter, r *http.Request) {
+	var idToken string
 	if cookie, err := r.Cookie(SessionCookie); err == nil {
+		if sess, ok := h.store.Get(r.Context(), cookie.Value); ok {
+			idToken = sess.IDToken
+		}
 		h.store.Delete(r.Context(), cookie.Value)
 	}
 	http.SetCookie(w, &http.Cookie{
@@ -305,6 +310,10 @@ func (h *OIDCHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	if d, err := h.discover(r.Context()); err == nil && d.EndSessionEndpoint != "" {
 		if u, err := url.Parse(d.EndSessionEndpoint); err == nil {
 			q := u.Query()
+			q.Set("client_id", h.cfg.ClientID)
+			if idToken != "" {
+				q.Set("id_token_hint", idToken)
+			}
 			q.Set("post_logout_redirect_uri", requestBaseURL(r).String())
 			u.RawQuery = q.Encode()
 			target = u.String()
