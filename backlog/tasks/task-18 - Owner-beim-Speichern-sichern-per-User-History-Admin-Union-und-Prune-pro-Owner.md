@@ -3,10 +3,10 @@ id: TASK-18
 title: >-
   Owner beim Speichern sichern: per-User-History, Admin-Union und Prune pro
   Owner
-status: In Review
+status: Done
 assignee: []
 created_date: '2026-12-21 20:07'
-updated_date: '2026-12-21 20:12'
+updated_date: '2026-12-21 20:25'
 labels: []
 dependencies: []
 type: bug
@@ -34,5 +34,11 @@ author: fast-generic
 created: 2026-12-21 20:12
 ---
 PR #105 (https://github.com/mc-chaos/Verteilter-Taschenrechner-Golang/pull/105) gemerged nach main. Commits: fd88ecb (smith, fix/history owner), 4defef5 (prover, tests). go test ./... gruen.
+---
+
+author: fast-generic
+created: 2026-12-21 20:25
+---
+E2E: user sees 3 own entries (10 after prune), admin union visible; admin API limit fixed to 30 (PR #107). 10 legacy rows without owner remain from earlier runs.
 ---
 <!-- COMMENTS:END -->
