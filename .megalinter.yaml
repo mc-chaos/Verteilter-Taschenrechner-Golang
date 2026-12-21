@@ -21,6 +21,10 @@ NATIVE_LINTERS:
   - EDITORCONFIG_EDITORCONFIG_CHECKER
   - BASH_SHELLCHECK
   - BASH_SHFMT
+  - GO_GOLANGCI_LINT
+
+# Go-Linter nutzt die Projektkonfiguration.
+GO_GOLANGCI_LINT_ARGUMENTS: "--config config/golangci.yml"
 
 # Explizit deaktivierte Python-Linter (redundant zu ruff)
 DISABLE_LINTERS:
