@@ -112,6 +112,10 @@ type handler struct {
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
+	if strings.HasPrefix(path, "/api/") && path != "/api/health" && !sessionAllowed(r) {
+		writeError(w, http.StatusUnauthorized, "UNAUTHENTICATED", "no session")
+		return
+	}
 	switch {
 	case path == "/api/calculate":
 		if r.Method != http.MethodPost {
@@ -146,6 +150,18 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "unknown route")
 	}
+}
+
+// sessionAllowed reports whether the request may reach a protected API route.
+// A request that went through a session middleware needs a valid session;
+// a bare handler without a session source keeps its previous behavior. The
+// browser frontend always wires auth.OptionalSession in front of the handler,
+// so users must log in there.
+func sessionAllowed(r *http.Request) bool {
+	if _, ok := auth.SessionFrom(r.Context()); ok {
+		return true
+	}
+	return !auth.SessionResolved(r.Context())
 }
 
 func (h *handler) submit(w http.ResponseWriter, r *http.Request) {
