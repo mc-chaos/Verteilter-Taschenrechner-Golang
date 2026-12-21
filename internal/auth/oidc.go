@@ -60,6 +60,7 @@ type oidcDiscovery struct {
 	AuthorizationEndpoint string `json:"authorization_endpoint"`
 	TokenEndpoint         string `json:"token_endpoint"`
 	UserinfoEndpoint      string `json:"userinfo_endpoint"`
+	EndSessionEndpoint    string `json:"end_session_endpoint"`
 }
 
 // discover fetches the OIDC discovery document. Discovery is a
@@ -95,6 +96,7 @@ func (h *OIDCHandler) discover(ctx context.Context) (oidcDiscovery, error) {
 	// The document may advertise either base. Pin the browser endpoint to the
 	// public issuer and the server-to-server endpoints to the internal one.
 	d.AuthorizationEndpoint = endpointOnBase(d.AuthorizationEndpoint, h.cfg.InternalIssuerURL, h.cfg.IssuerURL)
+	d.EndSessionEndpoint = endpointOnBase(d.EndSessionEndpoint, h.cfg.InternalIssuerURL, h.cfg.IssuerURL)
 	d.TokenEndpoint = endpointOnBase(d.TokenEndpoint, h.cfg.IssuerURL, h.cfg.InternalIssuerURL)
 	d.UserinfoEndpoint = endpointOnBase(d.UserinfoEndpoint, h.cfg.IssuerURL, h.cfg.InternalIssuerURL)
 	return d, nil
@@ -282,7 +284,10 @@ func (h *OIDCHandler) userinfo(ctx context.Context, endpoint, accessToken string
 	return claims, nil
 }
 
-// Logout deletes the session behind the session cookie and expires the cookie.
+// Logout deletes the session behind the session cookie, expires the cookie
+// with the attributes the login callback used, and redirects to the provider's
+// end-session endpoint when it advertises one. Without it, or when discovery
+// fails, Logout redirects home; the local session is invalidated either way.
 func (h *OIDCHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	if cookie, err := r.Cookie(SessionCookie); err == nil {
 		h.store.Delete(r.Context(), cookie.Value)
@@ -292,8 +297,35 @@ func (h *OIDCHandler) Logout(w http.ResponseWriter, r *http.Request) {
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
 		MaxAge:   -1,
 		Expires:  time.Unix(0, 0),
 	})
-	http.Redirect(w, r, "/", http.StatusFound)
+	target := "/"
+	if d, err := h.discover(r.Context()); err == nil && d.EndSessionEndpoint != "" {
+		if u, err := url.Parse(d.EndSessionEndpoint); err == nil {
+			q := u.Query()
+			q.Set("post_logout_redirect_uri", requestBaseURL(r).String())
+			u.RawQuery = q.Encode()
+			target = u.String()
+		}
+	}
+	http.Redirect(w, r, target, http.StatusFound)
+}
+
+// requestBaseURL is the absolute URL of "/" on the host the browser used. It is
+// derived from the request, not from the issuer: the post-logout redirect must
+// return to the public frontend URL even when the issuer points elsewhere.
+func requestBaseURL(r *http.Request) *url.URL {
+	scheme := r.URL.Scheme
+	if scheme == "" {
+		scheme = r.Header.Get("X-Forwarded-Proto")
+	}
+	if scheme == "" {
+		scheme = "http"
+		if r.TLS != nil {
+			scheme = "https"
+		}
+	}
+	return &url.URL{Scheme: scheme, Host: r.Host, Path: "/"}
 }
