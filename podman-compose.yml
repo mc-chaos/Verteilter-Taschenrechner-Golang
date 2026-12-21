@@ -249,6 +249,9 @@ services:
     image: ghcr.io/sebadob/rauthy:0.38.4
     environment:
       PUB_URL: ${RAUTHY_PUB_URL:-localhost:8080/auth}
+      # Scheme of the public issuer URL. Rauthy assumes TLS (https) unless
+      # told otherwise; a plain-HTTP local stack sets this to http.
+      LISTEN_SCHEME: ${RAUTHY_LISTEN_SCHEME:-http_https}
       LISTEN_ADDRESS: 0.0.0.0
       LISTEN_PORT_HTTP: "8080"
       HIQLITE: "false"
