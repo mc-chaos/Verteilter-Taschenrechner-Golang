@@ -106,15 +106,17 @@ Die Werte stehen in der lokalen Umgebungsdatei des Stacks (`.env` im
 Projektwurzelverzeichnis, Vorlage: `config/env.example`):
 
 ```bash
-RESULT_WAIT=0s               # Timeout-Fall: kurzes Wartefenster
-RESULT_STREAM=no-results     # Timeout-Fall: Frontend liest einen Stream ohne Ergebnisse
-BACKEND_MAX_CONCURRENT=0     # Überlast-Fall: keine freie Kapazität
+RESULT_WAIT=0s                    # Timeout-Fall: kurzes Wartefenster
+FRONTEND_RESULT_STREAM=no-results  # Timeout-Fall: nur das Frontend liest einen Stream ohne Ergebnisse
+BACKEND_MAX_CONCURRENT=0          # Überlast-Fall: keine freie Kapazität
 ```
 
 Der Timeout tritt deterministisch nur auf, wenn `RESULT_WAIT=0s` **und**
-`RESULT_STREAM=no-results` gesetzt sind: Das Frontend liest dann einen Stream,
-in den das Backend nicht schreibt. Ein leeres `RESULT_STREAM` bedeutet
-Normalbetrieb (das Frontend nutzt den normalen Stream).
+`FRONTEND_RESULT_STREAM=no-results` gesetzt sind: Das Frontend liest dann einen
+Stream, in den das Backend nicht schreibt. Bewusst nicht `RESULT_STREAM` – das
+leitet auch den result-worker um und macht den Fall unprüfbar. Ein leeres
+`FRONTEND_RESULT_STREAM` bedeutet Normalbetrieb (das Frontend nutzt den Stream
+aus `RESULT_STREAM`).
 
 Danach den Stack neu starten. Die Skip-Prüfung liest die Umgebung des
 Robot-Prozesses, deshalb die Datei vorher auch in der Shell einlesen:
@@ -123,11 +125,11 @@ Robot-Prozesses, deshalb die Datei vorher auch in der Shell einlesen:
 set -a; . ./.env; set +a
 podman-compose up -d
 uv run --project config/robot robot --include degraded tests/acceptance/degraded.robot
+# oder: scripts/acceptance.sh --degraded
 ```
 
 Ohne `RESULT_WAIT=0s|0` bzw. `BACKEND_MAX_CONCURRENT=0` werden beide Fälle
-übersprungen. Die Werte müssen außerdem im `frontend`- bzw. `backend`-Container
-ankommen; `podman-compose.yml` reicht sie derzeit nicht durch.
+übersprungen.
 
 ## Struktur
 
