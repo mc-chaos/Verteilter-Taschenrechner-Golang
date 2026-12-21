@@ -18,6 +18,7 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/api"
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/auth"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/soap"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/store"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/stream"
@@ -249,6 +250,8 @@ func resultFromEntry(id string, e stream.Entry) (api.Result, bool, error) {
 // HistorySource lists retained calculations.
 type HistorySource interface {
 	History(ctx context.Context, limit int) ([]store.Calculation, error)
+	HistoryForOwner(ctx context.Context, ownerSub string, limit int) ([]store.Calculation, error)
+	AdminHistory(ctx context.Context, limit int) ([]store.Calculation, error)
 }
 
 // History adapts a HistorySource to the API's history entries.
@@ -261,9 +264,23 @@ func NewHistory(source HistorySource) *History {
 	return &History{source: source}
 }
 
-// History returns at most limit calculations as API entries.
+// History returns at most limit calculations as API entries. Without a
+// session it falls back to the unfiltered history; an admin sees the newest
+// entry per owner, every other session only its own calculations.
 func (h *History) History(ctx context.Context, limit int) ([]api.Entry, error) {
-	calcs, err := h.source.History(ctx, limit)
+	var (
+		calcs []store.Calculation
+		err   error
+	)
+	if sess, ok := auth.SessionFrom(ctx); ok {
+		if sess.Role == "admin" {
+			calcs, err = h.source.AdminHistory(ctx, limit)
+		} else {
+			calcs, err = h.source.HistoryForOwner(ctx, sess.Sub, limit)
+		}
+	} else {
+		calcs, err = h.source.History(ctx, limit)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("frontend: history: %w", err)
 	}
