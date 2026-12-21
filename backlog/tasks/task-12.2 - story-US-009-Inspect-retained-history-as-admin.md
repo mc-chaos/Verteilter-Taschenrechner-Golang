@@ -1,10 +1,11 @@
 ---
 id: TASK-12.2
 title: '[story] US-009 Inspect retained history as admin'
-status: To Do
+status: In Review
 assignee:
   - fast-generic
 created_date: '2026-12-20 23:41'
+updated_date: '2026-12-21 02:40'
 labels: []
 milestone: m-10
 dependencies: []
@@ -28,3 +29,13 @@ As an administrator I can see the newest entries of all users to operate and sup
 - [ ] #2 At most 30 rows are shown
 - [ ] #3 Non-admins receive 403
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-21 02:40
+---
+Implementation merged; end-to-end login against Rauthy not yet verified.
+---
+<!-- COMMENTS:END -->

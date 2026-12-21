@@ -1,10 +1,11 @@
 ---
 id: TASK-9.4
 title: '[test] Degraded acceptance integration'
-status: To Do
+status: Done
 assignee:
   - '@prover'
 created_date: '2026-12-21 01:27'
+updated_date: '2026-12-21 02:40'
 labels: []
 milestone: m-7
 dependencies: []
@@ -23,3 +24,13 @@ Welle 2 (nach Runner). Degraded-Suite über den Runner fahren; README dokumentie
 <!-- AC:BEGIN -->
 - [ ] #1 --degraded läuft über den Runner und ist im README dokumentiert.
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-21 02:40
+---
+Degraded acceptance merged (PR #71).
+---
+<!-- COMMENTS:END -->

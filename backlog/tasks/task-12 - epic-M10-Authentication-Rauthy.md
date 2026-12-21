@@ -1,10 +1,11 @@
 ---
 id: TASK-12
 title: '[epic] M10 Authentication (Rauthy)'
-status: To Do
+status: In Progress
 assignee:
   - fast-generic
 created_date: '2026-12-20 23:40'
+updated_date: '2026-12-21 02:40'
 labels: []
 milestone: m-10
 dependencies: []
@@ -28,3 +29,13 @@ Waves: Rauthy compose/IdP wiring, app auth middleware/roles, and DB/history migr
 <!-- AC:BEGIN -->
 - [ ] #1 Rauthy OIDC auth with admin/user roles and per-user history is implemented and acceptance-tested (US-007/008/009)
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-21 02:40
+---
+M10 implementation merged; auth end-to-end still unverified.
+---
+<!-- COMMENTS:END -->

@@ -1,10 +1,11 @@
 ---
 id: TASK-10
 title: '[epic] M8 Documentation'
-status: To Do
+status: Done
 assignee:
   - fast-generic
 created_date: '2026-12-20 23:40'
+updated_date: '2026-12-21 02:40'
 labels: []
 milestone: m-8
 dependencies: []
@@ -28,3 +29,13 @@ Waves: operator/runbook docs and developer/architecture docs can be written inde
 <!-- AC:BEGIN -->
 - [ ] #1 Project documentation is complete consistent and approved per index and SPECS
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-21 02:40
+---
+M8 documentation merged (PR #71).
+---
+<!-- COMMENTS:END -->

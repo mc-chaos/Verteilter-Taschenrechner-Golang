@@ -1,10 +1,11 @@
 ---
 id: TASK-11
 title: '[epic] M9 GitHub CI'
-status: To Do
+status: Done
 assignee:
   - fast-generic
 created_date: '2026-12-20 23:40'
+updated_date: '2026-12-21 02:40'
 labels: []
 milestone: m-9
 dependencies: []
@@ -28,3 +29,13 @@ Waves: workflow skeleton, lint job, and test job are independent slices after wo
 <!-- AC:BEGIN -->
 - [ ] #1 GitHub Actions CI runs lint and tests green on PRs and main
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-21 02:40
+---
+M9 CI green (run 50715395237: lint/test/hooks).
+---
+<!-- COMMENTS:END -->

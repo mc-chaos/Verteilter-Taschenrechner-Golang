@@ -1,10 +1,11 @@
 ---
 id: TASK-12.5
 title: OIDC PKCE login logout and session cookie
-status: To Do
+status: Done
 assignee:
   - fast-generic
 created_date: '2026-12-20 23:41'
+updated_date: '2026-12-21 02:40'
 labels: []
 milestone: m-10
 dependencies:
@@ -29,3 +30,13 @@ Implement frontend auth flow: OIDC PKCE S256 redirect/callback, server-side sess
 - [ ] #2 Logout ends the session and clears cookie
 - [ ] #3 Unauthenticated /api/* requests return 401 per error model
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-21 02:40
+---
+OIDC PKCE login/logout/session merged (PRs #72-#77).
+---
+<!-- COMMENTS:END -->

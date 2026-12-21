@@ -1,10 +1,11 @@
 ---
 id: TASK-12.1
 title: '[story] US-007 Sign in with Rauthy'
-status: To Do
+status: In Review
 assignee:
   - fast-generic
 created_date: '2026-12-20 23:41'
+updated_date: '2026-12-21 02:40'
 labels: []
 milestone: m-10
 dependencies: []
@@ -28,3 +29,13 @@ As a registered user I can authenticate via OIDC with PKCE S256 to get a persona
 - [ ] #2 Roles admin and user are enforced
 - [ ] #3 Logout ends the session
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-21 02:40
+---
+Implementation merged; end-to-end login against Rauthy not yet verified.
+---
+<!-- COMMENTS:END -->

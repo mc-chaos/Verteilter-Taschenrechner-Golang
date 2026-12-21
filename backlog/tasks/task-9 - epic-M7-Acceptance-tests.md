@@ -1,11 +1,11 @@
 ---
 id: TASK-9
 title: '[epic] M7 Acceptance tests'
-status: To Do
+status: Done
 assignee:
   - fast-generic
 created_date: '2026-12-20 23:40'
-updated_date: '2026-12-21 01:27'
+updated_date: '2026-12-21 02:40'
 labels: []
 milestone: m-7
 dependencies: []
@@ -35,3 +35,13 @@ Waves: UI happy path, error/limit, and observability smoke suites can be develop
 <!-- SECTION:NOTES:BEGIN -->
 M7-Plan: Welle 1 TASK-9.1 (Runner). Welle 2 TASK-9.2-9.5 nach Runner.
 <!-- SECTION:NOTES:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-21 02:40
+---
+M7 acceptance complete (PRs #68-#71, #74).
+---
+<!-- COMMENTS:END -->
