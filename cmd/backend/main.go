@@ -136,6 +136,8 @@ func (s calculationStore) Save(ctx context.Context, c backend.Calculation) error
 		Result:    c.Result,
 		Status:    c.Status,
 		CreatedAt: c.CreatedAt,
+		OwnerSub:  c.OwnerSub,
+		OwnerName: c.OwnerName,
 	})
 }
 

@@ -99,30 +99,27 @@ WHERE owner_sub = $1
 ORDER BY created_at DESC
 LIMIT $2`
 
-// selectAdminHistory keeps the newest row per owner. The window function
-// ranks each owner's rows newest first; only rank 1 survives.
+// selectAdminHistory returns the union of all owners' retained rows, newest
+// first. Retention per owner is enforced by Prune, so no ranking is needed.
 const selectAdminHistory = `
-WITH ranked AS (
-	SELECT id, operator, left_operand, right_operand, result, status, created_at,
-		row_number() OVER (PARTITION BY owner_sub ORDER BY created_at DESC) AS rank
-	FROM calculations
-)
 SELECT id, operator, left_operand, right_operand, result, status, created_at
-FROM ranked
-WHERE rank = 1
+FROM calculations
 ORDER BY created_at DESC
 LIMIT $1`
 
 const pruneCalculations = `
 DELETE FROM calculations
 WHERE id NOT IN (
-	SELECT id FROM calculations
-	ORDER BY created_at DESC
-	LIMIT $1
+	SELECT id FROM (
+		SELECT id, row_number() OVER (PARTITION BY owner_sub ORDER BY created_at DESC) AS rank
+		FROM calculations
+	) ranked
+	WHERE rank <= $1
 )`
 
-// Prune deletes all calculations except the newest keep rows and returns the
-// number of deleted rows. A non-positive keep is rejected without SQL.
+// Prune deletes all calculations except the newest keep rows per owner and
+// returns the number of deleted rows. A non-positive keep is rejected without
+// SQL.
 func (p *Postgres) Prune(ctx context.Context, keep int) (int64, error) {
 	if keep <= 0 {
 		return 0, fmt.Errorf("store: prune: keep must be positive, got %d", keep)
@@ -171,8 +168,8 @@ func (p *Postgres) HistoryForOwner(ctx context.Context, ownerSub string, limit i
 	return p.queryHistory(ctx, selectHistoryForOwner, ownerSub, int64(limit))
 }
 
-// AdminHistory returns the newest calculation per owner, newest first, at
-// most limit rows.
+// AdminHistory returns the newest calculations across all owners, at most
+// limit rows.
 func (p *Postgres) AdminHistory(ctx context.Context, limit int) ([]Calculation, error) {
 	return p.queryHistory(ctx, selectAdminHistory, int64(limit))
 }

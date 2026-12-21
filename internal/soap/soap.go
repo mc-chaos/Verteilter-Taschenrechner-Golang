@@ -19,11 +19,15 @@ const (
 	Namespace = "urn:verteilter-taschenrechner:soap:v1"
 )
 
-// SubmitRequest is the payload of a SubmitCalculation call.
+// SubmitRequest is the payload of a SubmitCalculation call. OwnerSub and
+// OwnerName identify the signed-in user; they are optional on the wire so an
+// anonymous submission stays valid.
 type SubmitRequest struct {
-	Operator string
-	Left     string
-	Right    string
+	Operator  string
+	Left      string
+	Right     string
+	OwnerSub  string
+	OwnerName string
 }
 
 // SubmitResponse is the payload of a SubmitCalculation answer.
@@ -44,10 +48,12 @@ func (f Fault) Error() string {
 }
 
 type submitCalculation struct {
-	XMLName  xml.Name `xml:"urn:verteilter-taschenrechner:soap:v1 SubmitCalculation"`
-	Operator string   `xml:"operator"`
-	Left     string   `xml:"left"`
-	Right    string   `xml:"right"`
+	XMLName   xml.Name `xml:"urn:verteilter-taschenrechner:soap:v1 SubmitCalculation"`
+	Operator  string   `xml:"operator"`
+	Left      string   `xml:"left"`
+	Right     string   `xml:"right"`
+	OwnerSub  string   `xml:"ownerSub,omitempty"`
+	OwnerName string   `xml:"ownerName,omitempty"`
 }
 
 type submitCalculationResponse struct {
@@ -65,9 +71,11 @@ type soapFault struct {
 // EncodeSubmitRequest encodes a SubmitCalculation request as a SOAP envelope.
 func EncodeSubmitRequest(req SubmitRequest) ([]byte, error) {
 	payload, err := xml.Marshal(submitCalculation{
-		Operator: req.Operator,
-		Left:     req.Left,
-		Right:    req.Right,
+		Operator:  req.Operator,
+		Left:      req.Left,
+		Right:     req.Right,
+		OwnerSub:  req.OwnerSub,
+		OwnerName: req.OwnerName,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("soap: encode request: %w", err)
@@ -97,6 +105,10 @@ func DecodeSubmitRequest(data []byte) (SubmitRequest, error) {
 			req.Left = value
 		case "right":
 			req.Right = value
+		case "ownerSub":
+			req.OwnerSub = value
+		case "ownerName":
+			req.OwnerName = value
 		}
 	})
 	return req, err
