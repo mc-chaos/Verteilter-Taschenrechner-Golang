@@ -7,7 +7,7 @@
 A web-based integer calculator built as a small distributed system. A
 browser-facing WebUI talks to a Go frontend, which submits calculations over
 SOAP to a Go backend. The backend persists every accepted calculation in
-PostgreSQL, hands it to Redis Streams, and operator services compute the
+PostgreSQL, hands it to Redis Streams, and the operator service computes the
 result. The frontend streams the results back and the UI polls until the
 answer arrives. The project is a reference for a cleanly separated,
 observable, reproducible service architecture.
@@ -41,7 +41,7 @@ observable, reproducible service architecture.
 - Correct integer arithmetic with arbitrary precision and an explicit,
   testable calculation contract.
 - An asynchronous request path with durable persistence before queueing.
-- Clean service boundaries: WebUI, frontend, backend and operator services.
+- Clean service boundaries: WebUI, frontend, backend and operator service.
 - Observability from the first milestone: traces, metrics and structured
   logs correlated by a correlation ID.
 - A bilingual web UI (English default, German toggle).
@@ -98,7 +98,7 @@ everything else stays on internal container networks.
 | Frontend | REST/JSON API, SOAP client, Redis stream consumer, history via read-only DB role | Go 1.27.5 |
 | Backend | SOAP server, validation, persistence, queue producer | Go 1.27.5 |
 | Result worker | Consumes the job stream, calls the operator service, writes results | Go 1.27.5 |
-| Operator services | Execute arithmetic per operator | Go 1.27.5 |
+| Operator service | Executes arithmetic per operator endpoint | Go 1.27.5 |
 | Database | Durable calculation and history storage | PostgreSQL 16 |
 | Queue | Work distribution and result stream | Redis 7 |
 | Telemetry | Receives OTLP traces, metrics and logs | OTel Collector |
@@ -122,7 +122,7 @@ WebUI (nginx) ── REST/JSON ──► Frontend (Go)
                                  └── SQL + XADD ──────► PostgreSQL / Redis
 
 result-worker (Go) ── XREADGROUP ──► Redis 7
-result-worker (Go) ── HTTP/JSON ───► Operator services (Go)
+result-worker (Go) ── HTTP/JSON ───► Operator service (Go)
 result-worker (Go) ── UPDATE + XADD ► PostgreSQL / Redis
 
 All services ── OTLP ──► OTel Collector ──► otel-tui (development)
@@ -150,7 +150,7 @@ All services ── OTLP ──► OTel Collector ──► otel-tui (developmen
   PostgreSQL, and the Redis result stream.
 - **Internal interfaces:** REST/JSON between WebUI and frontend; SOAP 1.1
   between frontend and backend; HTTP/JSON between result-worker and operator
-  services; OTLP to the collector.
+  service; OTLP to the collector.
 - **External systems:** Rauthy as OIDC provider from M10; no other external
   runtime dependency.
 
@@ -182,18 +182,18 @@ All services ── OTLP ──► OTel Collector ──► otel-tui (developmen
 
 | ID | Milestone | Target date | Status |
 |----|-----------|-------------|--------|
-| M0 | Skeleton | open | `active` |
-| M1 | Walking Skeleton (backend with dispatch seam) | open | `planned` |
-| M2 | Concept and specifications | open | `planned` |
-| M3 | Repository infrastructure | open | `planned` |
-| M4 | Calculation core | open | `planned` |
-| M5 | Services (backend microservices) | open | `planned` |
-| M6 | Database, queue and OTel | open | `planned` |
-| M7 | Acceptance tests | open | `planned` |
-| M8 | Documentation | open | `planned` |
-| M9 | GitHub CI | open | `planned` |
-| M10 | Authentication (Rauthy) | open | `planned` |
-| M11 | Human acceptance | open | `planned` |
+| M0 | Skeleton | open | `abgeschlossen` |
+| M1 | Walking Skeleton | open | `abgeschlossen` |
+| M2 | Concept and specifications | open | `abgeschlossen` |
+| M3 | Repository infrastructure | open | `abgeschlossen` |
+| M4 | Calculation core | open | `abgeschlossen` |
+| M5 | Services (backend microservices) | open | `abgeschlossen` |
+| M6 | Database, queue and OTel | open | `abgeschlossen` |
+| M7 | Acceptance tests | open | `aktiv` |
+| M8 | Documentation | open | `aktiv` |
+| M9 | GitHub CI | open | `geplant` |
+| M10 | Authentication (Rauthy) | open | `geplant` |
+| M11 | Human acceptance | open | `geplant` |
 
 The ID follows the pattern `M<number>` or `M<number>.<number>`. Milestone
 rules and allowed states are described in

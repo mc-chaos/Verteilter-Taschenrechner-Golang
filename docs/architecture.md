@@ -72,9 +72,9 @@ The backend no longer calculates. It validates the request, stores the
 calculation as `pending` and publishes the job; the result worker consumes
 the job, calls the operator service over HTTP/JSON and publishes the result.
 
-### 4.1 M5 service layout
+### 4.1 Service layout
 
-In M5 the runtime is split into separate services, each with its own
+Since M5 the runtime is split into separate services, each with its own
 healthcheck and, where applicable, its own stream access. The decision and
 its consequences are recorded in
 [ADR-011](adr/ADR-011-operator-service-split.md).
@@ -199,11 +199,13 @@ The status of a calculation moves from `pending` to `done` or `error`; the
 decision is recorded in
 [ADR-012](adr/ADR-012-async-calculation-split.md). The result worker and the
 frontend must read the same result stream: the worker defaults `RESULT_STREAM`
-to `results`, while the frontend falls back to `CALCULATION_STREAM` when it is
-unset, so the deployment sets it explicitly.
+to `results`, the frontend reads `FRONTEND_RESULT_STREAM` first and falls back
+to `RESULT_STREAM` (default `results`), so the deployment sets them
+consistently.
 
-Backpressure applies at 16 concurrently processed and 128 waiting jobs;
-further requests receive `503`.
+Backpressure applies at 16 concurrently processed and 128 waiting jobs
+(`BACKEND_MAX_CONCURRENT`, `BACKEND_MAX_WAITING`); further requests receive
+`503`.
 
 ## 6. Data model
 
@@ -222,9 +224,10 @@ further requests receive `503`.
 |-----------|------|-------------|
 | WebUI ↔ browser | REST/JSON over HTTP | `/api/calculate`, `/api/results/{id}`, `/api/history`, `/api/health` |
 | Frontend → Backend | SOAP 1.1 over HTTP | `SubmitCalculation`, namespace `urn:verteilter-taschenrechner:soap:v1`, WSDL contract, 64 KiB limit |
-| Result-worker → operator service | HTTP/JSON | `POST /add`, `/sub`, `/mul`, `/div` from M5 |
+| Result-worker → operator service | HTTP/JSON | `POST /add`, `/sub`, `/mul`, `/div` since M5 |
 | Backend/Frontend → PostgreSQL | SQL | Backend read/write, frontend read-only role |
-| Backend/Frontend → Redis | Redis protocol | `XADD`, `XREAD` (non-blocking, with `COUNT`) |
+| Backend/Frontend → Redis | Redis protocol | `XADD`, `XREAD` (with `COUNT`; the frontend uses `BLOCK`, default 5000 ms) |
+| Result-worker → Redis | Redis protocol | `XREADGROUP`, `XACK`, `XADD` (result stream) |
 | All services → Collector | OTLP | Traces, metrics, logs |
 | Frontend → Rauthy (M10) | OIDC | Authorization code with PKCE S256 |
 
@@ -279,7 +282,7 @@ otel-tui runs on the host for development.
 | nginx → frontend | Edge to application; session checks begin here (M10) |
 | frontend → backend | SOAP contract; XML parser treats the payload as hostile |
 | backend → PostgreSQL/Redis | Data boundary with service credentials |
-| backend → operator service | Arithmetic boundary with validated operands only |
+| result-worker → operator service | Arithmetic boundary with validated operands only |
 | frontend → Rauthy (M10) | Redirect boundary for OIDC; tokens are not logged |
 | all services → collector | Telemetry boundary; no secrets in span or log attributes |
 

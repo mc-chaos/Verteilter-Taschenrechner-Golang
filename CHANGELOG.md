@@ -4,12 +4,31 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versioning follows [Semantic Versioning](https://semver.org/).
 SemVer is mandatory for every project. Version tags use the format
-`v` followed by the version, for example `v{{version}}`.
+`v` followed by the value of `VERSION`.
 
 ## [Unreleased]
 
 ### Added
 
+- Asynchronous calculation split (ADR-012): the backend validates the
+  request, stores the row as `pending` and publishes the job; the
+  `result-worker` consumes the job stream in a consumer group, evaluates over
+  the operator service, updates the row to `done`/`error` and publishes the
+  result; the frontend filters result entries by `calculation_id` and `status`.
+- Redis consumer groups (`XREADGROUP` with acknowledgement) and
+  `XREAD BLOCK` for the frontend result reader.
+- Schema migrations in `internal/store/migrate.go`, applied by the backend at
+  startup.
+- OTel metrics and OTLP/HTTP metric export: `calculations.total` (counter by
+  status) and `http.server.duration` (histogram by method and route); W3C
+  `traceparent` propagation between frontend and backend.
+- Acceptance runner `scripts/acceptance.sh` with normal, timeout and overload
+  profiles, plus the M7 acceptance report
+  `docs/nachweise/m7-abnahme.md`.
+- History retention: `cmd/history-worker` prunes stored rows on an interval
+  (`HISTORY_KEEP`, `HISTORY_INTERVAL`).
+- Operator service `cmd/operator` with HTTP/JSON endpoints per operator, and
+  the separate `result-worker` and `history-worker` binaries (M5, ADR-011).
 - Security rule for proxy and client address (`docs/security.md`
   section 7): the edge proxy overwrites `X-Forwarded-For`, the frontend
   trusts the header only from its own proxy, spoofing tests are mandatory.
@@ -74,6 +93,15 @@ SemVer is mandatory for every project. Version tags use the format
 
 ### Changed
 
+- Documentation audit for M8: README rewritten for the current project state,
+  docs index completed, milestone table updated, stale statements in
+  architecture, observability, quality and testing corrected, ADR-011 title
+  corrected.
+- The backend no longer calculates: it validates, persists and queues. The
+  dispatch to the operator service moved to the result worker (ADR-012).
+- The frontend reads `FRONTEND_RESULT_STREAM` first and falls back to
+  `RESULT_STREAM` (default `results`); the result worker writes to
+  `RESULT_STREAM`.
 - Context discipline of the orchestrator anchored in `AGENTS.md` §0
   (small outputs, delegation, external memory, concise bus) and
   described in `docs/communication.md` section 1.

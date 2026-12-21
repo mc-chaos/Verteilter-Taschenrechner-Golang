@@ -72,9 +72,9 @@ Before the implementation, the executed command and the meaningful output are
 recorded:
 
 ```text
-Command: {{runner-befehl}} {{test-auswahl}}
+Command: go test ./internal/<paket> -run <Testname>
 Expected state: failed
-Output: {{relevante-fehlerausgabe}}
+Output: --- FAIL: TestEvaluate (0.00s)
 ```
 
 The red test must exist before the implementation; it must not be adapted
@@ -82,14 +82,14 @@ afterwards to behavior that is already built. The evidence belongs to the gate
 evidence in
 [Project start, Section 6](project-start.md#6-task-completion-and-evidence).
 
-### Red test for newly created crates
+### Red test for newly created packages
 
 Section 4 requires a test that exists **before** the implementation and fails
 without it. That presupposes a codebase against which the test can run. For a
-crate that does not yet exist on the base, the condition cannot be met in this
-form: there can be no test there that compiles against the base.
+Go package that does not yet exist on the base, the condition cannot be met in
+this form: there can be no test there that compiles against the base.
 
-For a newly created crate, the equivalent evidence therefore applies:
+For a newly created package, the equivalent evidence therefore applies:
 
 1. The tests are written and run **first**. The run fails, usually at compile
    time, because the library is still missing.
@@ -109,21 +109,26 @@ can fulfill.
 
 Project-specific convention:
 
-- **Location:** `tests/{{ebene}}/`
-- **File name:** `{{name}}.test.{{ext}}`
-- **Deviations or additional rules:** `{{test-konvention}}`
-
-The project enters its actual directories and naming rules here. The
-placeholders are not a commitment to a language or framework.
+- **Location:** Go unit and integration tests as `*_test.go` next to the code
+  (`internal/<pkg>/`); Robot acceptance tests under `tests/acceptance/`; hook
+  tests under `tests/unit/`.
+- **File name:** `<name>_test.go` (Go), `<suite>.robot` (Robot Framework).
+- **Deviations or additional rules:** none.
 
 ## 6. Tools and commands
 
 The project documents the concretely chosen tools and commands:
 
-- **Test framework:** `{{testframework}}`
-- **Assertion library:** `{{assertion-bibliothek}}`
-- **Runner command:** `{{runner-befehl}}`
-- **Command for hook or CI:** `{{gate-test-befehl}}`
+- **Test framework:** Go `testing`; Robot Framework with Browser Library
+  (Playwright) for acceptance tests.
+- **Assertion library:** the Go standard library `testing` (table-driven
+  tests); Robot Framework built-in assertions.
+- **Runner command:** `go test ./...`; acceptance: `scripts/acceptance.sh`
+  or `uv run --project config/robot robot -d .tmp/robot tests/acceptance`.
+- **Command for hook or CI:** `go vet ./...`,
+  `go test ./... -race -count=1` and
+  `golangci-lint run -c config/golangci.yml ./...` in
+  `.github/workflows/ci.yml`.
 
 The gate configuration must execute the same documented check. Tool and
 command names are project-specific; this concept does not prescribe a
@@ -142,7 +147,9 @@ language, runtime or implementation.
 
 ## 8. Coverage
 
-Project specification: **minimum threshold `{{coverage-schwelle}}`**.
+Project specification: **no minimum threshold is defined yet**. A threshold
+requires a documented decision; until then, coverage gaps are handled as
+findings with a documented decision (see below).
 
 Falling below it requires a documented decision with justification and scope.
 Coverage is an indication of checked code, not proof that the checked

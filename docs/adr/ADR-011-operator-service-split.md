@@ -1,4 +1,4 @@
-# ADR-011: Four separate operator services in M5
+# ADR-011: Separate service binaries in M5
 
 ## Date and author
 

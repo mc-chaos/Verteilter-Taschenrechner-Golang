@@ -172,10 +172,11 @@ following is the state that the source files prove today.
 | --- | --- | --- |
 | Browser → nginx | none | nginx is a proxy only and carries no OpenTelemetry instrumentation |
 | nginx → frontend (`/api/`) | `telemetry.Middleware` in `cmd/frontend` | span per HTTP request |
-| frontend → backend (SOAP) | `telemetry.Middleware` in `cmd/backend` | span per HTTP request, not yet a child of the frontend span |
+| frontend → backend (SOAP) | `telemetry.Middleware` in `cmd/backend` | span per HTTP request, child of the frontend span |
 | backend → PostgreSQL | none | the database client is not instrumented |
 | backend → Redis | none | the queue client is not instrumented |
 | frontend → Redis | none | the queue client is not instrumented |
+| result-worker → operator | none | the HTTP client is not instrumented |
 
 Each middleware span is a server span named `<method> <path>`, for example
 `POST /api/calculate` or `POST /ws/calculator`. It records
@@ -191,12 +192,15 @@ child of it. Without an incoming `traceparent` header the span starts a new
 root trace. Unit tests in `internal/telemetry/middleware_test.go` prove both
 cases with `propagation.TraceContext{}` installed.
 
-Two preconditions are not yet met in the running services:
+Two gaps remain in the running services:
 
-- No production code calls `otel.SetTextMapPropagator`; the default global
-  propagator is a no-op, so an incoming `traceparent` is currently not read.
-- No outgoing call injects `traceparent`, so the frontend span and the backend
-  span are not connected yet.
+- No span is created for the nginx hop, and the PostgreSQL and Redis clients
+  are not instrumented.
+- No outgoing call besides the frontend's SOAP request injects `traceparent`.
+
+`telemetry.Setup` installs `propagation.TraceContext{}` as the global
+propagator, and `internal/frontend` injects `traceparent` into the outgoing
+SOAP request, so the backend span is connected to the frontend span.
 
 ### 11.3 Log correlation with `LogAttrs`
 
@@ -209,7 +213,7 @@ service calls it yet, so current logs carry no trace ID.
 ### 11.4 OTLP endpoint
 
 `OTEL_EXPORTER_OTLP_ENDPOINT` is read at startup by frontend and backend and
-passed to `telemetry.Setup`:
+passed to `telemetry.Setup` and `telemetry.SetupMetrics`:
 
 - **Empty:** no exporter is installed. Spans are still recorded in-process by
   the SDK and are discarded at shutdown; nothing leaves the process.
@@ -219,8 +223,9 @@ passed to `telemetry.Setup`:
   `http://otel-collector:4318`.
 
 An invalid value stops startup with a configuration error instead of silently
-falling back to no export. In `podman-compose.yml` both services receive
-`http://otel-collector:4318`.
+falling back to no export. In `podman-compose.yml` all Go services receive
+`http://otel-collector:4318`; frontend and backend read the variable at
+startup.
 
 ### 11.5 Collector pipeline
 
@@ -284,9 +289,25 @@ US-010 in [SPECS.md](SPECS.md) has three acceptance criteria.
 
 | Criterion | Check | State |
 | --- | --- | --- |
-| One trace with connected spans from nginx to database and queue | manual, trace inspection | open: only frontend and backend create spans; propagation is not configured; nginx, PostgreSQL and Redis are not instrumented |
-| Logs and metrics reference the trace ID | automated unit test for `LogAttrs`, manual check of service logs | partial: the helper is tested, not called in services; no metrics exist yet |
+| One trace with connected spans from nginx to database and queue | manual, trace inspection | partial: frontend and backend spans are connected via `traceparent`; nginx, PostgreSQL and Redis are not instrumented |
+| Logs and metrics reference the trace ID | automated unit test for `LogAttrs`, manual check of service logs and metrics | partial: metrics exist (11.9), the `LogAttrs` helper is tested but not called in services |
 | The trace is visible in `otel-tui` | manual, see 11.6 | open: the collector exports to the debug exporter only |
+
+### 11.9 Metrics
+
+`telemetry.SetupMetrics` installs a meter provider in frontend and backend and
+defines two instruments (`internal/telemetry/metrics.go`):
+
+| Instrument | Type | Attributes | Recorded by |
+| --- | --- | --- | --- |
+| `calculations.total` | counter | `status` (`done`, `error`) | result-worker after each job |
+| `http.server.duration` | histogram (seconds) | `method`, `route` | `telemetry.Middleware` per HTTP request |
+
+An empty `OTEL_EXPORTER_OTLP_ENDPOINT` keeps the metrics in-process with a
+manual reader; a non-empty endpoint exports them over OTLP/HTTP to the
+collector. The result-worker calls `telemetry.RecordCalculation`, but does not
+call `SetupMetrics` itself, so the call is a no-op until a meter provider is
+configured in that process.
 
 Automated checks available today (run in the repository root):
 

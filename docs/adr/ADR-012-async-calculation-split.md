@@ -55,10 +55,10 @@ A calculation moves from `pending` to `done` (with `result`) or `error`
   within a bounded window and handle the timeout state. Two streams must be
   configured consistently.
 - Risks: a mismatch of `RESULT_STREAM` between worker and frontend loses
-  results (the worker defaults to `results`, the frontend falls back to
-  `CALCULATION_STREAM`), and a malformed payload or store error leaves the
-  entry unacknowledged. Mitigated by explicit configuration and the
-  unacknowledged-entry retry.
+  results (the worker defaults to `results`, the frontend reads
+  `FRONTEND_RESULT_STREAM` and otherwise falls back to `RESULT_STREAM`), and a
+  malformed payload or store error leaves the entry unacknowledged. Mitigated
+  by explicit configuration and the unacknowledged-entry retry.
 
 ## Alternatives
 

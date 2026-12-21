@@ -25,6 +25,7 @@ index and to `docs/PROJECT.md`.
 | Project documentation | [PROJECT.md](PROJECT.md) | Project overview (vision, scope, architecture) |
 | Architecture | [architecture.md](architecture.md) | Architecture skeleton (C4, interfaces) |
 | Specification | [SPECS.md](SPECS.md) | Requirements and specification skeleton |
+| API specs | [specs/rest.yaml](specs/rest.yaml), [specs/calculator.wsdl](specs/calculator.wsdl) | REST/JSON API and SOAP 1.1 contract |
 | Architecture decisions | [adr/README.md](adr/README.md) | ADR directory, template and process |
 | Product decisions | [pdr/README.md](pdr/README.md) | PDR directory, template and process |
 | Tools and sources | [tools.md](tools.md) | Sources and project-local procurement of the tools |
@@ -47,6 +48,13 @@ index and to `docs/PROJECT.md`.
 - [spec-delta.md](templates/spec-delta.md) — specification change
 - [spec.md](templates/spec.md) — template for a new specification
 - [planung.md](templates/planung.md) — Planning template: milestone → epic → story → task with backlog commands
+
+## Evidence
+
+Versioned evidence under `docs/nachweise/` (see [testing.md](testing.md#9-tests-in-the-gate-and-evidence)):
+
+- [m7-abnahme.md](nachweise/m7-abnahme.md) — M7 acceptance report (TASK-9.5)
+- [task-7-2.md](nachweise/task-7-2.md) — FR-001..FR-008 coverage audit (TASK-7.2)
 
 ## Anchor chain
 
@@ -82,18 +90,22 @@ README.md  ->  docs/index.md  ->  docs/tools.md
 README.md  ->  docs/index.md  ->  docs/robotframework-atdd.md
 README.md  ->  docs/index.md  ->  docs/abnahme.md
 README.md  ->  docs/index.md  ->  docs/threat-model.md
+README.md  ->  docs/index.md  ->  docs/specs/rest.yaml
+README.md  ->  docs/index.md  ->  docs/specs/calculator.wsdl
+README.md  ->  docs/index.md  ->  docs/nachweise/m7-abnahme.md
+README.md  ->  docs/index.md  ->  docs/nachweise/task-7-2.md
 ```
 
 - [README.md](../README.md) links to this index.
-- This index links to all existing documents under `docs/`.
+- This index links to all existing documents under `docs/`, directly or via
+  the [ADR](adr/README.md) and [PDR](pdr/README.md) indexes.
 - The detailed docs (`workflow`, `quality`, `security`, `task-management`,
   `project-start`) link back to `AGENTS.md` and this index.
 
-## Planned documents
+## Backlog
 
-- The directory `backlog/` does not exist yet after cloning. A
-  project must run `backlog init`; tasks then live in
-  `backlog/tasks/` (see [Task management](task-management.md)).
+- The backlog is initialized in this repository; tasks live in `backlog/tasks/`
+  (see [Task management](task-management.md)).
 
 ## Notes
 
