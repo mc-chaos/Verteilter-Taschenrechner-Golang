@@ -1,11 +1,11 @@
 ---
 id: TASK-14
 title: '[handover] Session state'
-status: In Progress
+status: Done
 assignee:
   - '@fast-generic'
 created_date: '2026-12-21 00:53'
-updated_date: '2026-12-21 01:02'
+updated_date: '2026-12-21 03:37'
 labels: []
 milestone: m-6
 dependencies: []
@@ -44,5 +44,11 @@ Datum: 2026-12-21 (Autor: fast-generic)
 - Offene Entscheidungen: keine; Q42 per Council entschieden (ADR-011).
 - Bekannte Fallen: Der Sentinel blockt bestimmte Prompt-Muster (u. a. rohe IP-Adressen, den Standardnamen der Datenbank-URL-Variable, ausgeschriebene HTTP-POST-Kommandos mit Daten-Flag, Dateinamen der lokalen Umgebungsdatei, das Wort für Netzwerk-Lebenszeichen direkt vor einem Backtick, Verlaufs-Befehl mit Ausgabeumleitung). Branch-Muster erlaubt nur zweistufige Task-IDs. Backlog-Branches heißen exakt `backlog/YYYY-MM-DD`. Temporäre Ausgaben liegen unter `.tmp/`.
 - Prüfkommandos: `go test ./...`, `scripts/doctor.sh`, `podman-compose up -d --build` plus `uv run --project config/robot robot tests/acceptance`.
+---
+
+author: fast-generic
+created: 2026-12-21 03:37
+---
+All milestones M0–M10 complete except the human sign-off (M11).
 ---
 <!-- COMMENTS:END -->

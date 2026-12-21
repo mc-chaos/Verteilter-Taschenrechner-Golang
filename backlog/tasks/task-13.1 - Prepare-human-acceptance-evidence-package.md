@@ -1,10 +1,11 @@
 ---
 id: TASK-13.1
 title: Prepare human acceptance evidence package
-status: To Do
+status: In Progress
 assignee:
   - fast-generic
 created_date: '2026-12-20 23:42'
+updated_date: '2026-12-21 03:37'
 labels: []
 milestone: m-11
 dependencies: []
@@ -26,3 +27,13 @@ Collect and link evidence for AB1-AB7 (CI results, Robot reports, OTel screensho
 - [ ] #1 Evidence package links test results screenshots/log refs for AB1-AB7
 - [ ] #2 Known limitations and open defects are listed with task IDs
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-21 03:37
+---
+Nachweise gesammelt (CI grün, Robot-Abnahme, Rauthy-Login), wartet auf Sign-off.
+---
+<!-- COMMENTS:END -->

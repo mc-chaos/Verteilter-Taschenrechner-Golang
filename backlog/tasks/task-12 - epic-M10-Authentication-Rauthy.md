@@ -1,11 +1,11 @@
 ---
 id: TASK-12
 title: '[epic] M10 Authentication (Rauthy)'
-status: In Progress
+status: Done
 assignee:
   - fast-generic
 created_date: '2026-12-20 23:40'
-updated_date: '2026-12-21 02:40'
+updated_date: '2026-12-21 03:37'
 labels: []
 milestone: m-10
 dependencies: []
@@ -37,5 +37,11 @@ author: fast-generic
 created: 2026-12-21 02:40
 ---
 M10 implementation merged; auth end-to-end still unverified.
+---
+
+author: fast-generic
+created: 2026-12-21 03:37
+---
+All children (TASK-12.1..12.6) Done; OIDC login verified against Rauthy (PRs #72–#80).
 ---
 <!-- COMMENTS:END -->
