@@ -1,11 +1,11 @@
 ---
 id: TASK-4.4
 title: Map US-001/002/004/006 to M1 delivery and defer US-007/008/009
-status: To Do
+status: Done
 assignee:
   - Mensch
 created_date: '2026-12-20 23:26'
-updated_date: '2026-12-20 23:26'
+updated_date: '2026-12-21 00:12'
 labels: []
 milestone: m-2
 dependencies: []
@@ -47,5 +47,11 @@ author: backlog
 created: 2026-12-20 23:26
 ---
 US-007/008/009 kept as To Do (deferred to M10) rather than Cancelled because they remain planned scope for M10.
+---
+
+author: fast-generic
+created: 2026-12-21 00:12
+---
+US-001/002/004/006 mapped to M1 delivery; US-007/008/009 deferred to M10.
 ---
 <!-- COMMENTS:END -->

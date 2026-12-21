@@ -1,10 +1,11 @@
 ---
 id: TASK-4.2.2
 title: Document observability trace flow
-status: To Do
+status: Done
 assignee:
   - governance
 created_date: '2026-12-20 23:25'
+updated_date: '2026-12-21 00:12'
 labels: []
 milestone: m-2
 dependencies:
@@ -27,3 +28,13 @@ Add observability documentation section describing trace flow nginx->frontend->b
 - [ ] #1 Docs describe end-to-end trace flow and correlation IDs
 - [ ] #2 Docs explain how to verify traces in otel-tui
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-21 00:12
+---
+otel-tui v0.7.6 project-local, compose profile, collector debug exporter (PR #46).
+---
+<!-- COMMENTS:END -->
