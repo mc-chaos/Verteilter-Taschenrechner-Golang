@@ -96,7 +96,20 @@ type Entry struct {
 	CreatedAt     time.Time `json:"created_at"`
 }
 
-const historyLimit = 10
+// History page sizes. Admins see the union across owners, so they get a larger
+// page; the store applies its own cap on top of whatever limit we pass.
+const (
+	historyLimitUser  = 10
+	historyLimitAdmin = 30
+)
+
+// historyLimit returns the page size for the session's role.
+func historyLimit(r *http.Request) int {
+	if sess, ok := auth.SessionFrom(r.Context()); ok && sess.Role == "admin" {
+		return historyLimitAdmin
+	}
+	return historyLimitUser
+}
 
 // maxBodyBytes bounds the request body of the submit endpoint (64 KiB).
 const maxBodyBytes = 64 * 1024
@@ -216,7 +229,7 @@ func (h *handler) result(w http.ResponseWriter, r *http.Request, id string) {
 }
 
 func (h *handler) history(w http.ResponseWriter, r *http.Request) {
-	entries, err := h.deps.History.History(r.Context(), historyLimit)
+	entries, err := h.deps.History.History(r.Context(), historyLimit(r))
 	if err != nil {
 		writeDependencyError(w, err)
 		return
