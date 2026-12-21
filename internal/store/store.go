@@ -87,7 +87,8 @@ func (p *Postgres) History(ctx context.Context, limit int) ([]Calculation, error
 	if err != nil {
 		return nil, fmt.Errorf("store: history: %w", err)
 	}
-	defer rows.Close()
+	// rows.Err() below reports any error that matters; Close only releases the cursor.
+	defer func() { _ = rows.Close() }()
 
 	var history []Calculation
 	for rows.Next() {

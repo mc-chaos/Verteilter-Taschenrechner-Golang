@@ -18,6 +18,9 @@ fi
 repo_root="$(git rev-parse --show-toplevel)"
 cd "$repo_root"
 
+# Projektlokale Werkzeuge (golangci-lint, shfmt, ...) bevorzugen.
+export PATH="$repo_root/.tools/bin:$PATH"
+
 mapfile -t staged < <(git diff --cached --name-only --diff-filter=ACMR)
 if [ "${#staged[@]}" -eq 0 ]; then
   echo "[pre-commit] Keine gestagten Dateien, Linting uebersprungen."

@@ -1,0 +1,21 @@
+---
+# golangci-lint configuration (v2 format).
+# Kept deliberately small: the standard correctness linters plus gofmt.
+# The tests/ tree is not excluded (run.tests: true).
+version: "2"
+
+run:
+  tests: true
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+
+formatters:
+  enable:
+    - gofmt

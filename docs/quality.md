@@ -67,6 +67,23 @@ If the commit hook fails because of a MegaLinter cache error, repeat the commit
 after that, it is a real finding and not a cache problem: fix the reported
 linter error instead of repeating the commit.
 
+### Local checks (outside the hooks)
+
+Prerequisites: Go 1.27 (see `go.mod`), Podman with `podman-compose`, and `uv`.
+
+| Check | Command | When needed | Blocks? |
+|-------|---------|-------------|---------|
+| Go vet | `go vet ./...` | before every commit that changes Go code | Yes, in the quality gate |
+| Go tests | `go test ./... -count=1` | before every commit that changes Go code | Yes, in the quality gate |
+| Acceptance tests (Robot Framework) | `uv run --project config/robot robot tests/acceptance` | before a merge that touches the API or the WebUI; the stack must be running (see `tests/acceptance/README.md`) | Yes, in the quality gate |
+| Repository state | `scripts/doctor.sh` | at the start of a session and after hook changes | No; exit 1 only on real errors (see Section 5) |
+| Go linting | `golangci-lint run -c config/golangci.yml ./...` | from M3 on, once the Go linting setup exists | Yes, in the quality gate once configured |
+| Hook installation | `bash .githooks/autohook.sh install` | after a fresh clone | No; prerequisite for the hook checks |
+
+The `golangci-lint` configuration `config/golangci.yml` and the project-local
+binary are set up with the Go linting task in M3. Until then the lint command
+is not available.
+
 ## 3. Push and commit checks
 
 | Hook | Check | Behavior |
