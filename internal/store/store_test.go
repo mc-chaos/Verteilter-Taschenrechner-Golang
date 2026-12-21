@@ -328,3 +328,64 @@ func TestHistoryPropagatesSQLError(t *testing.T) {
 		t.Fatalf("History must propagate the SQL error, got %v", err)
 	}
 }
+
+// Prune keeps the newest rows globally for now. Per-owner retention (the
+// "at most 10 entries per owner" criterion of US-004) arrives with M10
+// (owner_sub), so these tests only pin the global contract.
+
+func TestPruneDeletesAllButNewestKeep(t *testing.T) {
+	sqlDB, fake := openFake(t, func(string, []driver.Value) ([]string, [][]driver.Value, error) {
+		return nil, nil, nil
+	})
+
+	got, err := New(sqlDB).Prune(context.Background(), 10)
+	if err != nil {
+		t.Fatalf("Prune: unexpected error: %v", err)
+	}
+	// The fake reports RowsAffected(1); Prune must return that count.
+	if got != 1 {
+		t.Fatalf("Prune returned %d, want the fake's RowsAffected (1)", got)
+	}
+
+	q := singleQuery(t, fake)
+	requireMentionsCalculations(t, q.query)
+	upper := strings.ToUpper(q.query)
+	if !strings.Contains(upper, "DELETE") {
+		t.Fatalf("Prune must DELETE, got %q", q.query)
+	}
+	// Bound the delete to the newest keep rows: a subselect ordered newest
+	// first and limited by the keep parameter.
+	if !strings.Contains(upper, "ORDER BY") || !strings.Contains(upper, "DESC") || !strings.Contains(upper, "LIMIT") {
+		t.Fatalf("Prune must limit to the newest rows (ORDER BY ... DESC LIMIT), got %q", q.query)
+	}
+	requireArgs(t, q.args, int64(10))
+}
+
+func TestPruneNonPositiveKeepDoesNotDelete(t *testing.T) {
+	for _, keep := range []int{0, -5} {
+		t.Run(fmt.Sprintf("keep=%d", keep), func(t *testing.T) {
+			sqlDB, fake := openFake(t, func(string, []driver.Value) ([]string, [][]driver.Value, error) {
+				return nil, nil, nil
+			})
+
+			if _, err := New(sqlDB).Prune(context.Background(), keep); err == nil {
+				t.Fatalf("Prune(%d) must return an error", keep)
+			}
+			if queries := fake.recorded(); len(queries) != 0 {
+				t.Fatalf("Prune(%d) must not execute SQL, got %#v", keep, queries)
+			}
+		})
+	}
+}
+
+func TestPrunePropagatesDriverError(t *testing.T) {
+	driverErr := errors.New("driver: deadlock")
+	sqlDB, _ := openFake(t, func(string, []driver.Value) ([]string, [][]driver.Value, error) {
+		return nil, nil, driverErr
+	})
+
+	_, err := New(sqlDB).Prune(context.Background(), 10)
+	if !errors.Is(err, driverErr) {
+		t.Fatalf("Prune must propagate the driver error, got %v", err)
+	}
+}
