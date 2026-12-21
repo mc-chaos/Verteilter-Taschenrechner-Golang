@@ -251,7 +251,7 @@ services:
     <<: *hardening
     image: ghcr.io/sebadob/rauthy:0.38.4
     environment:
-      PUB_URL: ${RAUTHY_PUB_URL:-localhost:8080/auth}
+      PUB_URL: ${RAUTHY_PUB_URL:-localhost:8100/auth}
       # Scheme of the public issuer URL. Rauthy assumes TLS (https) unless
       # told otherwise; a plain-HTTP local stack sets this to http.
       LISTEN_SCHEME: ${RAUTHY_LISTEN_SCHEME:-http_https}
@@ -267,7 +267,7 @@ services:
       ENC_KEY_ACTIVE: ${RAUTHY_ENC_KEY_ACTIVE}
       BOOTSTRAP_ADMIN_PASSWORD_PLAIN: ${RAUTHY_ADMIN_PASSWORD}
       RP_ID: ${RAUTHY_RP_ID:-localhost}
-      RP_ORIGIN: ${RAUTHY_RP_ORIGIN:-http://localhost:8080}
+      RP_ORIGIN: ${RAUTHY_RP_ORIGIN:-http://localhost:8100}
       RP_NAME: ${RAUTHY_RP_NAME:-Verteilter Taschenrechner}
       # Cluster secrets are mandatory even for a single node.
       HQL_SECRET_RAFT: ${HQL_SECRET_RAFT}
@@ -306,7 +306,7 @@ services:
     image: localhost/verteilter-taschenrechner-webui:0.1.0
     # Loopback only: the WebUI is the sole published service (ADR-006).
     ports:
-      - "127.0.0.1:8080:80"
+      - "127.0.0.1:8100:80"
     # read_only root filesystem: nginx writes pid and caches below these.
     tmpfs:
       - /tmp
