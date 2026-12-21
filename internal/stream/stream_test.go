@@ -185,7 +185,7 @@ func TestRead(t *testing.T) {
 	}
 
 	args := <-received
-	want := []string{"XREAD", "COUNT", "2", "STREAMS", "jobs", "0-0"}
+	want := []string{"XREAD", "COUNT", "2", "BLOCK", "5000", "STREAMS", "jobs", "0-0"}
 	if len(args) != len(want) {
 		t.Fatalf("XREAD command = %q, want %q", args, want)
 	}
@@ -216,6 +216,62 @@ func TestReadEmptyReply(t *testing.T) {
 	if len(entries) != 0 {
 		t.Fatalf("Read on empty reply returned %d entries, want 0: %#v", len(entries), entries)
 	}
+}
+
+// FR-017 contract: the frontend consumes results with "XREAD BLOCK 5000".
+//
+//   - Client.ReadBlock (time.Duration) configures the BLOCK option of Read.
+//   - DefaultReadBlock is the default New installs: 5000 ms.
+//   - Read sends "BLOCK <ms>" between COUNT and STREAMS when ReadBlock > 0;
+//     with ReadBlock == 0 no BLOCK option is sent.
+//   - The value is truncated to whole milliseconds.
+//   - ReadGroup is out of scope: FR-017 names XREAD only, not XREADGROUP.
+const fr017ReadBlock = 5000 * time.Millisecond
+
+func TestDefaultReadBlock(t *testing.T) {
+	if DefaultReadBlock != fr017ReadBlock {
+		t.Fatalf("DefaultReadBlock = %v, want %v", DefaultReadBlock, fr017ReadBlock)
+	}
+	conn, _, _ := startFake(t, func(args []string) string { return "$-1\r\n" })
+	c := New(conn)
+	t.Cleanup(func() { _ = c.Close() })
+	if c.ReadBlock != DefaultReadBlock {
+		t.Fatalf("New(...).ReadBlock = %v, want %v", c.ReadBlock, DefaultReadBlock)
+	}
+}
+
+func TestReadBlockConfigured(t *testing.T) {
+	conn, received, _ := startFake(t, func(args []string) string {
+		if len(args) > 0 && args[0] == "XREAD" {
+			return "$-1\r\n"
+		}
+		return "-ERR unexpected command\r\n"
+	})
+	c := New(conn)
+	t.Cleanup(func() { _ = c.Close() })
+	c.ReadBlock = 250 * time.Millisecond
+
+	if _, err := c.Read(context.Background(), "jobs", "0-0", 2); err != nil {
+		t.Fatalf("Read returned error: %v", err)
+	}
+	assertCommand(t, <-received, []string{"XREAD", "COUNT", "2", "BLOCK", "250", "STREAMS", "jobs", "0-0"})
+}
+
+func TestReadBlockDisabled(t *testing.T) {
+	conn, received, _ := startFake(t, func(args []string) string {
+		if len(args) > 0 && args[0] == "XREAD" {
+			return "$-1\r\n"
+		}
+		return "-ERR unexpected command\r\n"
+	})
+	c := New(conn)
+	t.Cleanup(func() { _ = c.Close() })
+	c.ReadBlock = 0
+
+	if _, err := c.Read(context.Background(), "jobs", "0-0", 2); err != nil {
+		t.Fatalf("Read returned error: %v", err)
+	}
+	assertCommand(t, <-received, []string{"XREAD", "COUNT", "2", "STREAMS", "jobs", "0-0"})
 }
 
 func TestErrorReply(t *testing.T) {
