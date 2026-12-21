@@ -123,6 +123,34 @@ set_profile_var() {
   mv "$tmp" "$env_file"
 }
 
+# Loads KEY=VALUE lines of the environment file without evaluating shell code
+# and without logging any value.
+load_env_file() {
+  local line key value
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+    "" | '#'*) continue ;;
+    esac
+    key="${line%%=*}"
+    value="${line#*=}"
+    case "$key" in
+    *[!A-Za-z0-9_]*) continue ;;
+    esac
+    export "$key=$value"
+  done <"$env_file"
+}
+
+# Runs Robot in a subshell with the environment file exported, so the suites
+# see HISTORY_KEEP, HISTORY_INTERVAL and the degraded profile values.
+run_robot() {
+  local log_file="$1"
+  shift
+  (
+    load_env_file
+    uv run --project config/robot robot "$@"
+  ) >"$log_file" 2>&1
+}
+
 # Runs one degraded profile with its own stack restart, then restores the
 # environment file. A failure is recorded but does not stop the other runs.
 run_degraded() {
@@ -143,9 +171,9 @@ run_degraded() {
   local rc=0
   if start_stack >"$logdir/degraded-$name-up.log" 2>&1 &&
     wait_for_webui >>"$logdir/degraded-$name-up.log" 2>&1; then
-    if env "${assignments[@]}" uv run --project config/robot robot \
+    if run_robot "$logdir/degraded-$name-robot.log" \
       -d "$logdir/robot-$name" --include degraded \
-      tests/acceptance >"$logdir/degraded-$name-robot.log" 2>&1; then
+      tests/acceptance; then
       echo "acceptance: Degraded-Profil '$name' gruen"
     else
       rc=$?
@@ -166,8 +194,8 @@ echo "acceptance: Logs unter $logdir"
 rc=0
 if start_stack >"$logdir/up.log" 2>&1 &&
   wait_for_webui >"$logdir/health.log" 2>&1; then
-  if uv run --project config/robot robot \
-    -d "$logdir/robot" tests/acceptance >"$logdir/robot.log" 2>&1; then
+  if run_robot "$logdir/robot.log" \
+    -d "$logdir/robot" tests/acceptance; then
     echo "acceptance: Hauptlauf gruen"
   else
     rc=$?
@@ -181,7 +209,7 @@ else
 fi
 
 if [ "$degraded" = true ]; then
-  run_degraded timeout RESULT_WAIT=0s RESULT_STREAM=no-results
+  run_degraded timeout RESULT_WAIT=0s FRONTEND_RESULT_STREAM=no-results
   run_degraded overload BACKEND_MAX_CONCURRENT=0
 fi
 

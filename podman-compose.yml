@@ -162,6 +162,8 @@ services:
       RESULT_WAIT: ${RESULT_WAIT:-5s}
       # Stream that result-worker writes.
       RESULT_STREAM: ${RESULT_STREAM:-results}
+      # Frontend-only override; empty = RESULT_STREAM.
+      FRONTEND_RESULT_STREAM: ${FRONTEND_RESULT_STREAM:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     tmpfs:
       - /tmp
