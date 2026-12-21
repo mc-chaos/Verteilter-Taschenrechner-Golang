@@ -63,7 +63,8 @@ func (s *SOAPSubmitter) Submit(ctx context.Context, operator, left, right string
 	if err != nil {
 		return "", fmt.Errorf("frontend: submit: %w", err)
 	}
-	defer resp.Body.Close()
+	// The body is fully read below; a Close error carries no extra information.
+	defer func() { _ = resp.Body.Close() }()
 
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
 	if err != nil {

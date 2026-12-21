@@ -70,7 +70,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer func() {
+		if err := db.Close(); err != nil {
+			log.Printf("frontend: close database: %v", err)
+		}
+	}()
 
 	pingCtx, cancelPing := context.WithTimeout(context.Background(), startupTimeout)
 	defer cancelPing()
@@ -83,7 +87,11 @@ func run() error {
 		return err
 	}
 	streamClient := stream.New(conn)
-	defer streamClient.Close()
+	defer func() {
+		if err := streamClient.Close(); err != nil {
+			log.Printf("frontend: close stream client: %v", err)
+		}
+	}()
 
 	handler := api.New(api.Deps{
 		Submitter: frontend.NewSOAPSubmitter(backendURL, http.DefaultClient),
