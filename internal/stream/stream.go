@@ -22,20 +22,27 @@ type Entry struct {
 	Values map[string]string
 }
 
+// DefaultReadBlock is the BLOCK duration New installs on a Client.
+const DefaultReadBlock = 5000 * time.Millisecond
+
 // Client speaks RESP2 over a single connection.
 type Client struct {
 	conn net.Conn
 	r    *bufio.Reader
 	w    *bufio.Writer
 	mu   sync.Mutex
+
+	// ReadBlock is the BLOCK duration sent by Read. Zero disables BLOCK.
+	ReadBlock time.Duration
 }
 
 // New wraps conn in a Client.
 func New(conn net.Conn) *Client {
 	return &Client{
-		conn: conn,
-		r:    bufio.NewReader(conn),
-		w:    bufio.NewWriter(conn),
+		conn:      conn,
+		r:         bufio.NewReader(conn),
+		w:         bufio.NewWriter(conn),
+		ReadBlock: DefaultReadBlock,
 	}
 }
 
@@ -84,7 +91,11 @@ func (c *Client) Add(ctx context.Context, streamName string, values map[string]s
 
 // Read fetches up to count entries newer than lastID with XREAD.
 func (c *Client) Read(ctx context.Context, streamName, lastID string, count int) ([]Entry, error) {
-	args := []string{"XREAD", "COUNT", strconv.Itoa(count), "STREAMS", streamName, lastID}
+	args := []string{"XREAD", "COUNT", strconv.Itoa(count)}
+	if c.ReadBlock > 0 {
+		args = append(args, "BLOCK", strconv.FormatInt(c.ReadBlock.Milliseconds(), 10))
+	}
+	args = append(args, "STREAMS", streamName, lastID)
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
