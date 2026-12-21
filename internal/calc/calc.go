@@ -1,4 +1,18 @@
-// Package calc evaluates simple integer arithmetic on string operands.
+// Package calc is the arithmetic core of the distributed calculator. It
+// evaluates the four basic integer operations (+, -, *, /) on decimal string
+// operands and returns the canonical decimal result.
+//
+// Operands are optionally signed decimal integers with at most 100 digits
+// (sign excluded). The value zero is not a valid operand; the only exception
+// is the divisor of a division, where zero reports ErrDivisionByZero instead
+// of ErrInvalidOperand.
+//
+// Division truncates toward zero (the quotient is rounded toward zero, the
+// remainder is discarded).
+//
+// The package reports failures through sentinel errors that callers match
+// with errors.Is: ErrInvalidOperand, ErrDivisionByZero and
+// ErrUnsupportedOperator.
 package calc
 
 import (
@@ -6,10 +20,16 @@ import (
 	"math/big"
 )
 
-// Sentinel errors returned by Evaluate.
+// Sentinel errors returned by Evaluate. They are wrapped nowhere, so callers
+// compare them directly or with errors.Is.
 var (
-	ErrInvalidOperand      = errors.New("invalid operand")
-	ErrDivisionByZero      = errors.New("division by zero")
+	// ErrInvalidOperand reports an operand that is empty, longer than 100
+	// digits, not a decimal integer, or the value zero where zero is not
+	// allowed.
+	ErrInvalidOperand = errors.New("invalid operand")
+	// ErrDivisionByZero reports a division whose divisor is zero.
+	ErrDivisionByZero = errors.New("division by zero")
+	// ErrUnsupportedOperator reports an operator other than +, -, * or /.
 	ErrUnsupportedOperator = errors.New("unsupported operator")
 )
 
@@ -17,8 +37,24 @@ var (
 const maxDigits = 100
 
 // Evaluate applies operator to the integer operands left and right and returns
-// the canonical decimal result. Operands are integers with an optional leading
-// sign; the value zero is not a valid operand.
+// the canonical decimal result.
+//
+// operator is one of "+", "-", "*" or "/". left and right are optionally
+// signed decimal integers with at most 100 digits; leading "+" is accepted.
+// Except as divisor of "/", an operand must not be zero.
+//
+// It returns the result as a canonical decimal string (no leading zeros or
+// plus sign) and a nil error on success. On failure it returns an empty string
+// and one of these sentinel errors:
+//
+//   - ErrInvalidOperand: an operand is empty, too long, not a decimal integer,
+//     or zero where zero is not allowed.
+//   - ErrDivisionByZero: "/" was requested with a zero divisor.
+//   - ErrUnsupportedOperator: operator is not one of +, -, *, /.
+//
+// For "/" the quotient is truncated toward zero, e.g.
+//
+//	got, err := Evaluate("/", "-7", "2") // got == "-3", err == nil
 func Evaluate(operator, left, right string) (string, error) {
 	switch operator {
 	case "+", "-", "*", "/":
