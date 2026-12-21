@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -17,6 +18,11 @@ import (
 //     the provider advertises one, carrying post_logout_redirect_uri as the
 //     absolute URL of "/" on the requesting host. Without it, Logout
 //     redirects to "/".
+//   - The token response's id_token is kept in the app session as
+//     Session.IDToken: not logged, only retrievable through the store.
+//   - The end-session redirect carries id_token_hint (the stored ID token)
+//     and client_id. Without a stored ID token it still carries
+//     post_logout_redirect_uri and client_id, but no id_token_hint.
 
 // sessionLogin runs the full code flow against the fake IdP and returns the
 // handler, its store and the session cookie the callback set.
@@ -164,5 +170,115 @@ func TestLogout_RedirectsHomeWithoutEndSessionEndpoint(t *testing.T) {
 	}
 	if got, want := rec.Header().Get("Location"), "/"; got != want {
 		t.Errorf("Logout Location = %q, want %q", got, want)
+	}
+}
+
+// logoutLogin runs the full code flow against a provider that advertises
+// end_session_endpoint at endSessionPath and returns idToken in the token
+// response (the key is omitted when idToken is empty). It returns the store,
+// the handler and the session cookie the callback set.
+func logoutLogin(t *testing.T, endSessionPath, idToken string) (*MemoryStore, *OIDCHandler, *http.Cookie) {
+	t.Helper()
+	var srv *httptest.Server
+	mux := http.NewServeMux()
+	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, map[string]string{
+			"issuer":                 srv.URL,
+			"authorization_endpoint": srv.URL + "/authorize",
+			"token_endpoint":         srv.URL + "/token",
+			"userinfo_endpoint":      srv.URL + "/userinfo",
+			"end_session_endpoint":   srv.URL + endSessionPath,
+		})
+	})
+	mux.HandleFunc("/authorize", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	mux.HandleFunc("/token", func(w http.ResponseWriter, _ *http.Request) {
+		token := map[string]any{"access_token": "access-token-1", "token_type": "Bearer"}
+		if idToken != "" {
+			token["id_token"] = idToken
+		}
+		writeJSON(w, token)
+	})
+	mux.HandleFunc("/userinfo", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, map[string]any{"sub": "sub-1", "name": "Ada", "roles": []string{"user"}})
+	})
+	srv = httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	cfg := OIDCConfig{
+		IssuerURL:   srv.URL,
+		ClientID:    "calc-frontend",
+		RedirectURI: "http://calc.example.test/auth/callback",
+	}
+	store := NewMemoryStore()
+	h := NewOIDCHandler(cfg, store, srv.Client())
+
+	authURL, stateCookie := login(t, h)
+	rec := callback(t, h, url.Values{
+		"code":  {"code-1"},
+		"state": {authURL.Query().Get("state")},
+	}, stateCookie)
+	if rec.Code != http.StatusFound {
+		t.Fatalf("Callback status = %d, want %d (body %q)", rec.Code, http.StatusFound, rec.Body.String())
+	}
+	c := findCookie(rec.Result().Cookies(), SessionCookie)
+	if c == nil {
+		t.Fatalf("Callback set no %q cookie", SessionCookie)
+	}
+	return store, h, c
+}
+
+func TestCallback_StoresIDTokenInSession(t *testing.T) {
+	store, _, sessionCookie := logoutLogin(t, "/end-session", "id-token-1")
+
+	sess, ok := store.Get(context.Background(), sessionCookie.Value)
+	if !ok {
+		t.Fatalf("session %q is not in the store after Callback", sessionCookie.Value)
+	}
+	if got, want := sess.IDToken, "id-token-1"; got != want {
+		t.Errorf("session IDToken = %q, want %q", got, want)
+	}
+}
+
+func TestLogout_SendsIDTokenHintAndClientID(t *testing.T) {
+	_, h, sessionCookie := logoutLogin(t, "/end-session", "id-token-1")
+
+	rec := logoutRequest(h, sessionCookie)
+	if rec.Code != http.StatusFound {
+		t.Fatalf("Logout status = %d, want %d", rec.Code, http.StatusFound)
+	}
+	loc, err := url.Parse(rec.Header().Get("Location"))
+	if err != nil {
+		t.Fatalf("Logout Location is not a URL: %v", err)
+	}
+	if got, want := loc.Query().Get("id_token_hint"), "id-token-1"; got != want {
+		t.Errorf("id_token_hint = %q, want %q", got, want)
+	}
+	if got, want := loc.Query().Get("client_id"), "calc-frontend"; got != want {
+		t.Errorf("client_id = %q, want %q", got, want)
+	}
+}
+
+func TestLogout_WithoutStoredIDToken_StillSendsClientID(t *testing.T) {
+	_, h, sessionCookie := logoutLogin(t, "/end-session", "")
+
+	rec := logoutRequest(h, sessionCookie)
+	if rec.Code != http.StatusFound {
+		t.Fatalf("Logout status = %d, want %d", rec.Code, http.StatusFound)
+	}
+	loc, err := url.Parse(rec.Header().Get("Location"))
+	if err != nil {
+		t.Fatalf("Logout Location is not a URL: %v", err)
+	}
+	q := loc.Query()
+	if got, want := q.Get("post_logout_redirect_uri"), "http://calc.example.test/"; got != want {
+		t.Errorf("post_logout_redirect_uri = %q, want %q", got, want)
+	}
+	if got, want := q.Get("client_id"), "calc-frontend"; got != want {
+		t.Errorf("client_id = %q, want %q", got, want)
+	}
+	if _, ok := q["id_token_hint"]; ok {
+		t.Errorf("id_token_hint = %q present, want absent without a stored ID token", q.Get("id_token_hint"))
 	}
 }
