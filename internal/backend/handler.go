@@ -43,6 +43,8 @@ type Calculation struct {
 	Result    string    `json:"result"`
 	Status    string    `json:"status"`
 	CreatedAt time.Time `json:"created_at"`
+	OwnerSub  string    `json:"owner_sub"`
+	OwnerName string    `json:"owner_name"`
 }
 
 // Store persists accepted calculations.
@@ -138,6 +140,8 @@ func handleSubmit(w http.ResponseWriter, r *http.Request, deps Deps) {
 		Result:    "",
 		Status:    statusPending,
 		CreatedAt: time.Now().UTC(),
+		OwnerSub:  req.OwnerSub,
+		OwnerName: req.OwnerName,
 	}
 
 	if err := deps.Store.Save(r.Context(), c); err != nil {

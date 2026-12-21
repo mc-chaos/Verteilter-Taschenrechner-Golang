@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -40,14 +41,28 @@ type SOAPSubmitter struct {
 	client   *http.Client
 }
 
+// submitPath is the backend's SOAP route. It is appended when the configured
+// endpoint is only a base URL without a path.
+const submitPath = "/ws/calculator"
+
 // NewSOAPSubmitter builds a Submitter that posts to endpoint with client.
 func NewSOAPSubmitter(endpoint string, client *http.Client) *SOAPSubmitter {
+	if u, err := url.Parse(endpoint); err == nil && (u.Path == "" || u.Path == "/") {
+		endpoint = strings.TrimRight(endpoint, "/") + submitPath
+	}
 	return &SOAPSubmitter{endpoint: endpoint, client: client}
 }
 
-// Submit sends one calculation and returns the backend's calculation ID.
+// Submit sends one calculation and returns the backend's calculation ID. A
+// session in ctx identifies the owner, which travels with the SOAP request so
+// the backend persists the row under that user.
 func (s *SOAPSubmitter) Submit(ctx context.Context, operator, left, right string) (string, error) {
-	body, err := soap.EncodeSubmitRequest(soap.SubmitRequest{Operator: operator, Left: left, Right: right})
+	soapReq := soap.SubmitRequest{Operator: operator, Left: left, Right: right}
+	if sess, ok := auth.SessionFrom(ctx); ok {
+		soapReq.OwnerSub = sess.Sub
+		soapReq.OwnerName = sess.Name
+	}
+	body, err := soap.EncodeSubmitRequest(soapReq)
 	if err != nil {
 		return "", fmt.Errorf("frontend: submit: %w", err)
 	}
@@ -265,8 +280,8 @@ func NewHistory(source HistorySource) *History {
 }
 
 // History returns at most limit calculations as API entries. Without a
-// session it falls back to the unfiltered history; an admin sees the newest
-// entry per owner, every other session only its own calculations.
+// session it falls back to the unfiltered history; an admin sees the union of
+// every owner's retained rows, every other session only its own calculations.
 func (h *History) History(ctx context.Context, limit int) ([]api.Entry, error) {
 	var (
 		calcs []store.Calculation
