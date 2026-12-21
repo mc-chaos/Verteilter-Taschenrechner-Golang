@@ -4,7 +4,7 @@ title: Require login for calculator usage
 status: Done
 assignee: []
 created_date: '2026-12-21 17:55'
-updated_date: '2026-12-21 18:39'
+updated_date: '2026-12-21 18:56'
 labels: []
 dependencies: []
 type: feature
@@ -63,5 +63,11 @@ author: fast-generic
 created: 2026-12-21 18:39
 ---
 Ursache: Logout löschte nur serverseitig, setzte Cookie ohne SameSite/MaxAge-Attribute des Logins und leitete nur auf / um (kein SSO-Ende). Fix: Cookie mit SameSite=Lax+MaxAge=-1 abgelaufen, End-Session-Endpoint aus Discovery (auf Public-Issuer gepinnt) mit post_logout_redirect_uri=<request-base>/, Fallback /. PR #99 (merge ff a065b35, commits 149a52a/f80df79).
+---
+
+author: fast-generic
+created: 2026-12-21 18:56
+---
+PR #101 merged (e762d3a, adf6ea7). End-session sends id_token_hint+client_id; tests green.
 ---
 <!-- COMMENTS:END -->
