@@ -1,10 +1,11 @@
 ---
 id: TASK-7
 title: '[epic] M4 Calculation core'
-status: To Do
+status: Done
 assignee:
   - fast-generic
 created_date: '2026-12-20 23:40'
+updated_date: '2026-12-21 00:33'
 labels: []
 milestone: m-4
 dependencies: []
@@ -26,5 +27,15 @@ Waves: operator implementations and validation/error-mapping can be sliced indep
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Integer calculation core implements FR-001..FR-008 with property/unit tests and stable errors
+- [x] #1 Integer calculation core implements FR-001..FR-008 with property/unit tests and stable errors
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: backlog
+created: 2026-12-21 00:33
+---
+M4 abgeschlossen: TASK-7.1..7.3 Done (PR #53/#54).
+---
+<!-- COMMENTS:END -->
