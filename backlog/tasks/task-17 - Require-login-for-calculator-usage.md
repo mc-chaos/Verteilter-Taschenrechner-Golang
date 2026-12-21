@@ -4,7 +4,7 @@ title: Require login for calculator usage
 status: Done
 assignee: []
 created_date: '2026-12-21 17:55'
-updated_date: '2026-12-21 18:28'
+updated_date: '2026-12-21 18:33'
 labels: []
 dependencies: []
 type: feature
@@ -51,5 +51,11 @@ author: fast-generic
 created: 2026-12-21 18:28
 ---
 Ursache 403: Bind-Mounts von webui/ und config/default.conf führten nach Dateiänderungen zu SELinux-MCS-Mismatch (403). Fix: WebUI und nginx-Konfig per config/webui.Containerfile ins Image gebacken, Bind-Mounts aus podman-compose.yml entfernt. Verifiziert: / 200 (Login-Gate), /api/health 200, /api/calculate 401 ohne Cookie. PR #95, Merge-Commit 2ba8494.
+---
+
+author: fast-generic
+created: 2026-12-21 18:33
+---
+Stale cache hid the login gate; nginx now sends no-cache for static assets (PR #97). Headless browser check: gate visible, calculator hidden.
 ---
 <!-- COMMENTS:END -->
