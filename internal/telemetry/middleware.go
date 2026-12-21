@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -20,6 +21,7 @@ const tracerName = "github.com/mc-chaos/Verteilter-Taschenrechner-Golang/interna
 // is passed through unchanged.
 func Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
 		ctx := otel.GetTextMapPropagator().Extract(r.Context(), propagation.HeaderCarrier(r.Header))
 		ctx, span := otel.Tracer(tracerName).Start(ctx,
 			r.Method+" "+r.URL.Path,
@@ -39,6 +41,8 @@ func Middleware(next http.Handler) http.Handler {
 		if rec.status >= http.StatusInternalServerError {
 			span.SetStatus(codes.Error, http.StatusText(rec.status))
 		}
+
+		RecordRequest(ctx, r.Method, r.URL.Path, time.Since(start).Seconds())
 	})
 }
 

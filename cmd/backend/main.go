@@ -61,6 +61,19 @@ func run() error {
 		}()
 	}
 
+	shutdownMetrics, _, metricsErr := telemetry.SetupMetrics(context.Background(), "calc-backend", os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"))
+	if metricsErr != nil {
+		log.Printf("calc-backend: metrics setup: %v", metricsErr)
+	} else {
+		defer func() {
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := shutdownMetrics(shutdownCtx); err != nil {
+				log.Printf("calc-backend: metrics shutdown: %v", err)
+			}
+		}()
+	}
+
 	dsn := os.Getenv("PG_DSN")
 	if dsn == "" {
 		return errors.New("PG_DSN is required")
