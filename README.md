@@ -30,6 +30,37 @@ uv sync --project config/robot
 uv run --project config/robot robot -d .tmp/robot tests/acceptance
 ```
 
+## Local checks
+
+Prerequisites: Go 1.27 (see `go.mod`), Podman with `podman-compose`, and `uv`.
+
+```bash
+# Static checks and tests
+go vet ./...
+go test ./... -count=1
+
+# Acceptance tests (the stack must be running; see tests/acceptance/README.md)
+uv run --project config/robot robot tests/acceptance
+
+# Repository state: hooks, lockfiles, backlog, version source
+scripts/doctor.sh
+```
+
+Git hooks are not installed after a fresh clone:
+
+```bash
+bash .githooks/autohook.sh install
+```
+
+Linting with `golangci-lint` (configuration `config/golangci.yml`) comes with
+the Go linting setup in M3:
+
+```bash
+golangci-lint run -c config/golangci.yml ./...
+```
+
+Until that setup exists, the command is not available yet.
+
 ## Purpose
 
 {{Why does this project exist? Which problem does it solve, and for whom?}}
