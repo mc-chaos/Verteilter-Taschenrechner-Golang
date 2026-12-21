@@ -1,11 +1,11 @@
 ---
 id: TASK-8
 title: '[epic] M6 Database, queue and OTel'
-status: To Do
+status: Done
 assignee:
   - fast-generic
 created_date: '2026-12-20 23:40'
-updated_date: '2026-12-21 00:53'
+updated_date: '2026-12-21 01:26'
 labels: []
 milestone: m-6
 dependencies: []
@@ -34,5 +34,15 @@ M6 wave plan (TASK-8.1..8.6):
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 PostgreSQL persistence, Redis stream flow, retention and OTel collector wiring work end to end per SPECS
+- [x] #1 PostgreSQL persistence, Redis stream flow, retention and OTel collector wiring work end to end per SPECS
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: orchestrator
+created: 2026-12-21 01:26
+---
+Alle Kinder Done (8.1-8.6). M6 abgeschlossen.
+---
+<!-- COMMENTS:END -->

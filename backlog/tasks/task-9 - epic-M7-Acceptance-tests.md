@@ -5,6 +5,7 @@ status: To Do
 assignee:
   - fast-generic
 created_date: '2026-12-20 23:40'
+updated_date: '2026-12-21 01:27'
 labels: []
 milestone: m-7
 dependencies: []
@@ -28,3 +29,9 @@ Waves: UI happy path, error/limit, and observability smoke suites can be develop
 <!-- AC:BEGIN -->
 - [ ] #1 Robot Framework acceptance suite covers AB1-AB7 happy error timeout overload and observability paths
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+M7-Plan: Welle 1 TASK-9.1 (Runner). Welle 2 TASK-9.2-9.5 nach Runner.
+<!-- SECTION:NOTES:END -->
