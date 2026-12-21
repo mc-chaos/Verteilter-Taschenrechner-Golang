@@ -81,6 +81,31 @@ FROM calculations
 ORDER BY created_at DESC
 LIMIT $1`
 
+const pruneCalculations = `
+DELETE FROM calculations
+WHERE id NOT IN (
+	SELECT id FROM calculations
+	ORDER BY created_at DESC
+	LIMIT $1
+)`
+
+// Prune deletes all calculations except the newest keep rows and returns the
+// number of deleted rows. A non-positive keep is rejected without SQL.
+func (p *Postgres) Prune(ctx context.Context, keep int) (int64, error) {
+	if keep <= 0 {
+		return 0, fmt.Errorf("store: prune: keep must be positive, got %d", keep)
+	}
+	res, err := p.db.ExecContext(ctx, pruneCalculations, int64(keep))
+	if err != nil {
+		return 0, fmt.Errorf("store: prune: %w", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("store: prune rows affected: %w", err)
+	}
+	return affected, nil
+}
+
 // History returns the newest calculations first, at most limit rows.
 func (p *Postgres) History(ctx context.Context, limit int) ([]Calculation, error) {
 	rows, err := p.db.QueryContext(ctx, selectHistory, int64(limit))
