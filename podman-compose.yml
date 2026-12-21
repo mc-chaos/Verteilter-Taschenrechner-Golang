@@ -169,6 +169,9 @@ services:
       # OIDC login (M10/M11). Empty values keep auth disabled
       # (cmd/frontend/main.go:139-149).
       RAUTHY_ISSUER_URL: ${RAUTHY_ISSUER_URL:-}
+      # Internal OIDC base for server-to-server discovery, token and userinfo
+      # (e.g. http://rauthy:8080/auth/v1); the public base stays the issuer.
+      RAUTHY_INTERNAL_URL: ${RAUTHY_INTERNAL_URL:-}
       RAUTHY_CLIENT_ID: ${RAUTHY_CLIENT_ID:-}
       RAUTHY_CLIENT_SECRET: ${RAUTHY_CLIENT_SECRET:-}
       RAUTHY_REDIRECT_URI: ${RAUTHY_REDIRECT_URI:-}
