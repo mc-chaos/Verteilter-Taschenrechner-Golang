@@ -242,7 +242,7 @@ services:
     <<: *hardening
     image: ghcr.io/sebadob/rauthy:0.38.4
     environment:
-      PUB_URL: ${RAUTHY_PUB_URL:-http://localhost:8080/auth}
+      PUB_URL: ${RAUTHY_PUB_URL:-localhost:8080/auth}
       LISTEN_ADDRESS: 0.0.0.0
       LISTEN_PORT_HTTP: "8080"
       HIQLITE: "false"
@@ -254,9 +254,22 @@ services:
       ENC_KEYS: ${RAUTHY_ENC_KEYS}
       ENC_KEY_ACTIVE: ${RAUTHY_ENC_KEY_ACTIVE}
       BOOTSTRAP_ADMIN_PASSWORD_PLAIN: ${RAUTHY_ADMIN_PASSWORD}
+      RP_ID: ${RAUTHY_RP_ID:-localhost}
+      RP_ORIGIN: ${RAUTHY_RP_ORIGIN:-http://localhost:8080}
+      RP_NAME: ${RAUTHY_RP_NAME:-Verteilter Taschenrechner}
+      # Cluster secrets are mandatory even for a single node.
+      HQL_SECRET_RAFT: ${HQL_SECRET_RAFT}
+      HQL_SECRET_API: ${HQL_SECRET_API}
+      HQL_NODE_ID: "1"
+      # Persistent Rauthy state (data dir, generated TLS material).
+      HQL_DATA_DIR: /app/data
+    volumes:
+      - rauthydata:/app/data
     tmpfs:
       - /tmp
-    read_only: true
+    # Distroless Rauthy writes TLS/state outside the data dir; the E2E
+    # override needs a writable root filesystem. cap_drop stays in place.
+    read_only: false
     # No healthcheck: the image is distroless and ships no shell or HTTP
     # client, so a probe command would not be available.
     depends_on:
@@ -329,3 +342,4 @@ networks:
 
 volumes:
   pgdata:
+  rauthydata:
