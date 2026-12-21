@@ -98,6 +98,7 @@ Create a new ADR file based on this template:
 | [ADR-009](ADR-009-idiomatic-go-layout.md) | Idiomatic Go Layout Instead of the Template's src/ | accepted |
 | [ADR-010](ADR-010-robot-playwright-acceptance.md) | Robot Framework and Playwright for Acceptance Tests Only | accepted |
 | [ADR-011](ADR-011-operator-service-split.md) | Four separate operator services in M5 | accepted |
+| [ADR-012](ADR-012-async-calculation-split.md) | Asynchronous Calculation Split Between Backend and Result Worker | accepted |
 
 ## Process
 

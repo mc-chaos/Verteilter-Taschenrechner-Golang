@@ -58,9 +58,9 @@ telemetry.
 |---------------------|----------------|------------|
 | WebUI (nginx) | Serve static assets, terminate the browser edge, proxy `/api/*` | nginx, pinned image |
 | Frontend | REST/JSON API, session handling (M10), SOAP client, stream consumer, history via read-only role | Go 1.27.5 |
-| Backend | SOAP server, input validation, persistence, queue producer, dispatch to operators | Go 1.27.5 |
+| Backend | SOAP server, input validation, persistence as `pending`, queue producer | Go 1.27.5 |
 | Operator service | HTTP/JSON arithmetic endpoints `/add`, `/sub`, `/mul`, `/div`, `/health`; pure calculation | Go 1.27.5, `math/big` |
-| Result worker | Consumes the calculation stream; logs entries today (the async compute split is a later step) | Go 1.27.5 |
+| Result worker | Consumes the job stream in a consumer group, evaluates over the operator service, updates `done`/`error`, publishes results | Go 1.27.5 |
 | History worker | Prunes stored history on an interval (`HISTORY_KEEP`, `HISTORY_INTERVAL`) | Go 1.27.5 |
 | PostgreSQL | Durable calculations, owner metadata, retention | PostgreSQL 16 |
 | Redis | Work stream and result stream, backpressure signals | Redis 7 |
@@ -68,9 +68,9 @@ telemetry.
 | Rauthy | OIDC login, roles `admin`/`user` | Rauthy 0.38.4 (M10) |
 | `otel-tui` | Developer trace viewer on the host | host tool |
 
-The backend keeps a dispatch seam so that M1 can run without a separate
-operator service; from M5 the seam calls the operator service over
-HTTP/JSON.
+The backend no longer calculates. It validates the request, stores the
+calculation as `pending` and publishes the job; the result worker consumes
+the job, calls the operator service over HTTP/JSON and publishes the result.
 
 ### 4.1 M5 service layout
 
@@ -82,15 +82,16 @@ its consequences are recorded in
 ```text
              HTTP                      REST API / SOAP client
 Browser ──────────► nginx ──────────► frontend ──SOAP 1.1──► backend
-                                                              │
-                              ┌───────────────┬───────────────┘
-                              │ HTTP/JSON     │ SQL + XADD
-                              ▼               ▼
-                           operator     PostgreSQL / Redis
-                           (calc)         │           │
-                                          │           │
-                                history-worker    result-worker
-                                (retention)       (stream consumer)
+                                        ▲                      │
+                                        │ XREAD result stream │ SQL + XADD
+                                        │                      ▼
+                                        │               PostgreSQL / Redis
+                                        │                │            │
+                                        │         history-worker  result-worker
+                                        │         (retention)     (stream consumer)
+                                        │                              │ HTTP/JSON
+                                        │                              ▼
+                                                                   operator (calc)
 ```
 
 - **operator** (`cmd/operator`, `internal/operator`): one HTTP/JSON service
@@ -100,28 +101,34 @@ Browser ──────────► nginx ──────────�
   (`DIVISION_BY_ZERO`, `INVALID_OPERAND`, `INVALID_REQUEST`); the request
   body is limited to 64 KiB.
 - **result-worker** (`cmd/result-worker`, `internal/worker`): consumes the
-  calculation stream (`CALCULATION_STREAM`, default `calculations`) from
-  `REDIS_ADDR` and logs each entry with shortened fields.
+  job stream (`JOB_STREAM`, default `calculations`) from `REDIS_ADDR` as a
+  member of the consumer group (`CONSUMER_GROUP`, default `result-workers`,
+  consumer `CONSUMER_NAME`, default `result-worker-1`). For each job it
+  evaluates over the operator service (`OPERATOR_URL`, default
+  `http://localhost:8082`), updates the stored row to `done` or `error` and
+  publishes the outcome to the result stream (`RESULT_STREAM`, default
+  `results`). It requires `PG_DSN`.
 - **history-worker** (`cmd/history-worker`): prunes history on an interval
   through `worker.RetentionLoop` and `store.Postgres.Prune`; it requires
   `PG_DSN` (section 4.3).
 
 ### 4.2 Dispatch seam
 
-The backend calls the operator service through the `backend.Dispatcher`
-interface (`Calculate(ctx, operator, left, right) (string, error)`), which
-replaces the local `calc.Evaluate` when configured:
+The result worker, not the backend, calls the operator service. The backend
+validates, stores `pending` and publishes the job; `worker.ProcessJob`
+evaluates it through `internal/operator.Client`:
 
 - `internal/operator.Client` posts `{"left": …, "right": …}` to the matching
   endpoint and reads `{"result": …}`. It bounds the response to 64 KiB.
 - A 4xx answer becomes a `RemoteError` carrying `code` and `detail`; an
   unreachable service, a read error or a 5xx answer wraps
   `operator.ErrUnavailable`.
-- `cmd/backend` wires an adapter that maps `operator.ErrUnavailable` to
-  `backend.ErrOperatorUnavailable`. The handler answers that with the SOAP
-  fault code `Server.UNAVAILABLE`; any other dispatcher error becomes a
-  `Server` fault. Without a dispatcher the handler falls back to local
-  `calc.Evaluate` and reports invalid input as a `Client` fault.
+- On a calculation error the worker stores the row as `error` (empty result)
+  and publishes `{"status": "error", "error": {"code": "CALCULATION_FAILED",
+  "detail": …}}`. On success it stores `done` with the result and publishes
+  `{"status": "done", "result": …}`.
+- A malformed job payload or a store error returns an error, so the entry
+  stays unacknowledged instead of being lost.
 - The frontend maps a server fault to `503 UNAVAILABLE` (section 9).
 
 ### 4.3 Retention
@@ -165,26 +172,38 @@ Backend ──accepted + calculation_id──► Frontend ──202──► Bro
 ### 5.2 Asynchronous result path
 
 ```text
-Operator service ──HTTP/JSON result──► Backend ──XADD result stream──► Redis
-Frontend ──XREAD BLOCK 5000──► Redis
+Backend ──XADD job──► JOB_STREAM (Redis)
+result-worker ──XREADGROUP──► JOB_STREAM
+result-worker ──HTTP/JSON──► Operator service
+result-worker ──UPDATE done|error + XADD──► PostgreSQL / RESULT_STREAM
+Frontend ──XREAD──► RESULT_STREAM
 Browser ──GET /api/results/{id} every 500 ms──► Frontend
 ```
 
-1. An operator service (or the dispatch seam before M5) consumes a job and
-   computes the result.
-2. The backend stores the result and appends it to the result stream.
-3. The frontend reads the stream with `XREAD BLOCK 5000`.
-4. The UI polls `GET /api/results/{id}` every 500 ms for at most 5 s.
-5. After 5 s the API returns `504` and the UI shows a timeout state.
+1. The backend stores the calculation as `pending` and publishes the job
+   (`calculation_id`, operator, operands and a JSON `payload`) to the job
+   stream (`CALCULATION_STREAM` in the backend, `JOB_STREAM` in the worker;
+   both default to `calculations`).
+2. The result worker reads the job stream in the consumer group
+   (`CONSUMER_GROUP`/`CONSUMER_NAME`) and computes the result over the
+   operator service.
+3. It updates the row to `done` or `error` and appends the outcome to the
+   result stream (`RESULT_STREAM`, default `results`).
+4. The frontend reads `RESULT_STREAM` and filters entries by
+   `calculation_id` and `status`. A job entry carries no `status` and is not
+   a result; the frontend keeps waiting for the matching result entry.
+5. The UI polls `GET /api/results/{id}` every 500 ms for at most 5 s.
+6. After 5 s the API returns `504` and the UI shows a timeout state.
+
+The status of a calculation moves from `pending` to `done` or `error`; the
+decision is recorded in
+[ADR-012](adr/ADR-012-async-calculation-split.md). The result worker and the
+frontend must read the same result stream: the worker defaults `RESULT_STREAM`
+to `results`, while the frontend falls back to `CALCULATION_STREAM` when it is
+unset, so the deployment sets it explicitly.
 
 Backpressure applies at 16 concurrently processed and 128 waiting jobs;
 further requests receive `503`.
-
-**Note:** Today the backend calculates synchronously through the operator
-service, persists the result and publishes it to the stream the frontend
-reads. The asynchronous compute split — the backend queues a job instead of
-calculating it — is a later milestone step; the result worker consumes the
-calculation stream but only logs entries for now.
 
 ## 6. Data model
 
