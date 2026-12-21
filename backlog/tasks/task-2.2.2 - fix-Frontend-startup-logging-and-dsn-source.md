@@ -1,10 +1,11 @@
 ---
 id: TASK-2.2.2
 title: '[fix] Frontend startup logging and dsn source'
-status: In Progress
+status: Done
 assignee:
   - fast-generic
 created_date: '2026-12-20 23:21'
+updated_date: '2026-12-21 02:40'
 labels: []
 dependencies: []
 parent_task_id: TASK-2.2
@@ -24,3 +25,13 @@ Startup-Info-Zeile in cmd/frontend/main.go (Adresse, effektive DB-Rollen-Quelle 
 - [ ] #2 Keine Secrets im Log
 - [ ] #3 go vet ./... und go test ./... grün
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-21 02:40
+---
+Startup log lines present in cmd/frontend+backend; no secrets logged; covered by main/CI.
+---
+<!-- COMMENTS:END -->

@@ -1,10 +1,11 @@
 ---
 id: TASK-12.3
 title: '[story] US-008 Keep a per-user history'
-status: To Do
+status: In Review
 assignee:
   - fast-generic
 created_date: '2026-12-20 23:41'
+updated_date: '2026-12-21 02:40'
 labels: []
 milestone: m-10
 dependencies: []
@@ -28,3 +29,13 @@ As a signed-in user I see only my own calculations for privacy between users. Re
 - [ ] #2 A user sees only their own history
 - [ ] #3 Retention applies per owner
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-21 02:40
+---
+Implementation merged; end-to-end login against Rauthy not yet verified.
+---
+<!-- COMMENTS:END -->

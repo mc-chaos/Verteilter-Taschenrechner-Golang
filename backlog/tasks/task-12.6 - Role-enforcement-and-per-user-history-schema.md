@@ -1,10 +1,11 @@
 ---
 id: TASK-12.6
 title: Role enforcement and per-user history schema
-status: To Do
+status: Done
 assignee:
   - fast-generic
 created_date: '2026-12-20 23:41'
+updated_date: '2026-12-21 02:40'
 labels: []
 milestone: m-10
 dependencies:
@@ -30,3 +31,13 @@ Enforce Rauthy roles (admin/user), add M10 schema columns, per-user retention/hi
 - [ ] #2 Schema adds owner_sub owner_name status with forward migration
 - [ ] #3 History is per user and admin sees union of newest 10 per user max 30
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-21 02:40
+---
+Role enforcement and per-user schema merged (PRs #72-#77).
+---
+<!-- COMMENTS:END -->
