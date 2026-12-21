@@ -62,9 +62,18 @@ type oidcDiscovery struct {
 	UserinfoEndpoint      string `json:"userinfo_endpoint"`
 }
 
+// discover fetches the OIDC discovery document. Discovery is a
+// server-to-server call, so it targets the internal issuer when one is
+// configured, and the public issuer otherwise. The advertised endpoints are
+// then pinned to their base: the browser redirect keeps the public issuer,
+// the token and userinfo calls use the internal one.
 func (h *OIDCHandler) discover(ctx context.Context) (oidcDiscovery, error) {
 	var d oidcDiscovery
-	endpoint := strings.TrimRight(h.cfg.IssuerURL, "/") + "/.well-known/openid-configuration"
+	issuer := h.cfg.IssuerURL
+	if h.cfg.InternalIssuerURL != "" {
+		issuer = h.cfg.InternalIssuerURL
+	}
+	endpoint := strings.TrimRight(issuer, "/") + "/.well-known/openid-configuration"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return d, err
@@ -83,6 +92,11 @@ func (h *OIDCHandler) discover(ctx context.Context) (oidcDiscovery, error) {
 	if d.AuthorizationEndpoint == "" || d.TokenEndpoint == "" || d.UserinfoEndpoint == "" {
 		return d, errors.New("discovery document is incomplete")
 	}
+	// The document may advertise either base. Pin the browser endpoint to the
+	// public issuer and the server-to-server endpoints to the internal one.
+	d.AuthorizationEndpoint = endpointOnBase(d.AuthorizationEndpoint, h.cfg.InternalIssuerURL, h.cfg.IssuerURL)
+	d.TokenEndpoint = endpointOnBase(d.TokenEndpoint, h.cfg.IssuerURL, h.cfg.InternalIssuerURL)
+	d.UserinfoEndpoint = endpointOnBase(d.UserinfoEndpoint, h.cfg.IssuerURL, h.cfg.InternalIssuerURL)
 	return d, nil
 }
 
@@ -159,12 +173,12 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "identity provider unavailable", http.StatusBadGateway)
 		return
 	}
-	accessToken, err := h.exchange(ctx, h.serverSideEndpoint(d.TokenEndpoint), code, verifier)
+	accessToken, err := h.exchange(ctx, d.TokenEndpoint, code, verifier)
 	if err != nil {
 		http.Error(w, "token exchange failed", http.StatusBadGateway)
 		return
 	}
-	claims, err := h.userinfo(ctx, h.serverSideEndpoint(d.UserinfoEndpoint), accessToken)
+	claims, err := h.userinfo(ctx, d.UserinfoEndpoint, accessToken)
 	if err != nil {
 		http.Error(w, "userinfo failed", http.StatusBadGateway)
 		return
@@ -194,20 +208,15 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusFound)
 }
 
-// serverSideEndpoint maps a discovery endpoint onto the internal issuer when
-// one is configured. Only endpoints below the public issuer are rewritten; any
-// other endpoint is returned unchanged. The browser redirect never passes
-// through this function, so it always keeps the public authorization endpoint.
-func (h *OIDCHandler) serverSideEndpoint(endpoint string) string {
-	internal := strings.TrimRight(h.cfg.InternalIssuerURL, "/")
-	if internal == "" {
+// endpointOnBase maps endpoint from the from base onto the to base. It returns
+// endpoint unchanged when either base is empty or endpoint lies outside from.
+func endpointOnBase(endpoint, from, to string) string {
+	from = strings.TrimRight(from, "/")
+	to = strings.TrimRight(to, "/")
+	if from == "" || to == "" || !strings.HasPrefix(endpoint, from) {
 		return endpoint
 	}
-	public := strings.TrimRight(h.cfg.IssuerURL, "/")
-	if public == "" || !strings.HasPrefix(endpoint, public) {
-		return endpoint
-	}
-	return internal + strings.TrimPrefix(endpoint, public)
+	return to + strings.TrimPrefix(endpoint, from)
 }
 
 func (h *OIDCHandler) exchange(ctx context.Context, endpoint, code, verifier string) (string, error) {
