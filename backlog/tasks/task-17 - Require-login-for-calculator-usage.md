@@ -1,0 +1,37 @@
+---
+id: TASK-17
+title: Require login for calculator usage
+status: In Review
+assignee: []
+created_date: '2026-12-21 17:55'
+updated_date: '2026-12-21 18:00'
+labels: []
+dependencies: []
+type: feature
+ordinal: 84000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+Human decision: the calculator is only usable with a Rauthy login. This supersedes ADR-007 (Anonymous First).
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 POST /api/calculate without session cookie answers 401
+- [ ] #2 POST /api/calculate with a valid session answers 202
+- [ ] #3 GET /api/history without session cookie answers 401
+- [ ] #4 GET /api/health stays open without session (200)
+- [ ] #5 GET /api/session without session stays 401
+<!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-21 18:00
+---
+PR #89 merged (https://github.com/mc-chaos/Verteilter-Taschenrechner-Golang/pull/89). Commits: f1ca929 (smith, api+auth), 7a7ab0e (prover, test). E2E-Abnahme fehlt, daher nicht Done.
+---
+<!-- COMMENTS:END -->
