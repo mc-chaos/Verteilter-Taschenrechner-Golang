@@ -82,6 +82,12 @@ func run() error {
 		return err
 	}
 
+	migrateCtx, cancelMigrate := context.WithTimeout(context.Background(), startupTimeout)
+	defer cancelMigrate()
+	if err := store.Migrate(migrateCtx, db, store.Migrations); err != nil {
+		return err
+	}
+
 	conn, err := net.DialTimeout("tcp", redisAddr, startupTimeout)
 	if err != nil {
 		return err
