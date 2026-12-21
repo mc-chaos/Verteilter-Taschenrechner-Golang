@@ -4,7 +4,7 @@ title: Require login for calculator usage
 status: Done
 assignee: []
 created_date: '2026-12-21 17:55'
-updated_date: '2026-12-21 18:56'
+updated_date: '2026-12-21 19:10'
 labels: []
 dependencies: []
 type: feature
@@ -69,5 +69,11 @@ author: fast-generic
 created: 2026-12-21 18:56
 ---
 PR #101 merged (e762d3a, adf6ea7). End-session sends id_token_hint+client_id; tests green.
+---
+
+author: fast-generic
+created: 2026-12-21 19:10
+---
+Fix: config/nginx.conf ^~ /auth/ (kein Shadowing durch Asset-Regex) + Host  (Port erhalten) fuer gueltiges post_logout_redirect_uri. Verifiziert: /auth/* 200, Logout-Redirect valid, / 200 Login-Gate. PR #103 gemergt (c994fcc).
 ---
 <!-- COMMENTS:END -->
