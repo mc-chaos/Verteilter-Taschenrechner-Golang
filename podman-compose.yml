@@ -251,10 +251,16 @@ services:
     <<: *hardening
     image: ghcr.io/sebadob/rauthy:0.38.4
     environment:
-      PUB_URL: ${RAUTHY_PUB_URL:-localhost:8100/auth}
-      # Scheme of the public issuer URL. Rauthy assumes TLS (https) unless
-      # told otherwise; a plain-HTTP local stack sets this to http.
-      LISTEN_SCHEME: ${RAUTHY_LISTEN_SCHEME:-http_https}
+      PUB_URL: ${RAUTHY_PUB_URL:-localhost:8100}
+      # Scheme of the internal listener. TLS terminates at the WebUI edge
+      # (nginx), so Rauthy itself speaks plain HTTP inside the network.
+      # Rauthy rejects a scheme inside PUB_URL; the public https origin is
+      # taken from the forwarded headers (PROXY_MODE below).
+      LISTEN_SCHEME: ${RAUTHY_LISTEN_SCHEME:-http}
+      # Trust the WebUI edge's forwarded headers (X-Forwarded-Proto https)
+      # so Rauthy advertises https://localhost:8100/auth/v1 as issuer.
+      PROXY_MODE: ${RAUTHY_PROXY_MODE:-true}
+      TRUSTED_PROXIES: ${RAUTHY_TRUSTED_PROXIES:-10.89.9.0/24}
       LISTEN_ADDRESS: 0.0.0.0
       LISTEN_PORT_HTTP: "8080"
       HIQLITE: "false"
@@ -267,7 +273,7 @@ services:
       ENC_KEY_ACTIVE: ${RAUTHY_ENC_KEY_ACTIVE}
       BOOTSTRAP_ADMIN_PASSWORD_PLAIN: ${RAUTHY_ADMIN_PASSWORD}
       RP_ID: ${RAUTHY_RP_ID:-localhost}
-      RP_ORIGIN: ${RAUTHY_RP_ORIGIN:-http://localhost:8100}
+      RP_ORIGIN: ${RAUTHY_RP_ORIGIN:-https://localhost:8100}
       RP_NAME: ${RAUTHY_RP_NAME:-Verteilter Taschenrechner}
       # Cluster secrets are mandatory even for a single node.
       HQL_SECRET_RAFT: ${HQL_SECRET_RAFT}
@@ -305,8 +311,13 @@ services:
       dockerfile: config/webui.Containerfile
     image: localhost/verteilter-taschenrechner-webui:0.1.0
     # Loopback only: the WebUI is the sole published service (ADR-006).
+    # TLS terminates here; plain HTTP on container port 80 is only a redirect.
     ports:
-      - "127.0.0.1:8100:80"
+      - "127.0.0.1:8100:443"
+    volumes:
+      # Self-signed certificate generated at container start
+      # (config/webui-entrypoint.sh). Runtime state, never committed.
+      - webuitls:/etc/nginx/certs
     # read_only root filesystem: nginx writes pid and caches below these.
     tmpfs:
       - /tmp
@@ -333,8 +344,8 @@ services:
       test:
         - CMD-SHELL
         - >
-          wget -q -O /dev/null
-          "http://$(getent ahostsv4 localhost | awk 'NR==1{print $1}')/"
+          wget -q --no-check-certificate -O /dev/null
+          "https://$(getent ahostsv4 localhost | awk 'NR==1{print $1}')/"
       interval: 10s
       timeout: 3s
       retries: 5
@@ -366,3 +377,4 @@ networks:
 volumes:
   pgdata:
   rauthydata:
+  webuitls:

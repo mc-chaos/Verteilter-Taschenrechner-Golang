@@ -6,5 +6,9 @@
 # Build from the repository root:
 #   podman build -f config/webui.Containerfile .
 FROM docker.io/library/nginx:1.27.0-alpine
+# openssl is needed by the entrypoint to create the self-signed certificate.
+RUN apk add --no-cache openssl
 COPY webui/ /usr/share/nginx/html/
 COPY config/nginx.conf /etc/nginx/conf.d/default.conf
+COPY config/webui-entrypoint.sh /docker-entrypoint.d/40-tls-certs.sh
+RUN chmod 755 /docker-entrypoint.d/40-tls-certs.sh
