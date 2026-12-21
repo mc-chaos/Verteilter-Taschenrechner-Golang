@@ -4,7 +4,7 @@ title: Require login for calculator usage
 status: In Review
 assignee: []
 created_date: '2026-12-21 17:55'
-updated_date: '2026-12-21 18:00'
+updated_date: '2026-12-21 18:07'
 labels: []
 dependencies: []
 type: feature
@@ -33,5 +33,11 @@ author: fast-generic
 created: 2026-12-21 18:00
 ---
 PR #89 merged (https://github.com/mc-chaos/Verteilter-Taschenrechner-Golang/pull/89). Commits: f1ca929 (smith, api+auth), 7a7ab0e (prover, test). E2E-Abnahme fehlt, daher nicht Done.
+---
+
+author: fast-generic
+created: 2026-12-21 18:07
+---
+PR #91 (M11/task-17-webui-gate) gemerged: WebUI-Login-Gate + Robot-Akzeptanz + ADR-013. Status bleibt In Review (E2E-Abnahme fehlt).
 ---
 <!-- COMMENTS:END -->
