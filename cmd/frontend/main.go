@@ -38,7 +38,7 @@ func run() error {
 	backendURL := envOr("BACKEND_URL", "http://localhost:8081/ws/calculator")
 	redisAddr := envOr("REDIS_ADDR", "localhost:6379")
 	streamName := envOr("CALCULATION_STREAM", "calculations")
-	resultStream := envOr("RESULT_STREAM", streamName)
+	resultStream := envOr("RESULT_STREAM", "results")
 
 	shutdownTelemetry, telErr := telemetry.Setup(context.Background(), "calc-frontend", os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"))
 	if telErr != nil {
