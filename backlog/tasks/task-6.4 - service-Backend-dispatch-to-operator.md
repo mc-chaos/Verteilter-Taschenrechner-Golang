@@ -1,10 +1,11 @@
 ---
 id: TASK-6.4
 title: '[service] Backend dispatch to operator'
-status: To Do
+status: Done
 assignee:
   - '@smith'
 created_date: '2026-12-21 00:34'
+updated_date: '2026-12-21 00:51'
 labels: []
 milestone: m-5
 dependencies:
@@ -22,5 +23,15 @@ Dispatch-Seam im Backend durch HTTP-Client zum Operator-Service ersetzen (URL pe
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Bestehende Backend-Tests angepasst/grün, neue Tests für Dispatch-Fehler
+- [x] #1 Bestehende Backend-Tests angepasst/grün, neue Tests für Dispatch-Fehler
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @backlog
+created: 2026-12-21 00:51
+---
+Done. PRs #56-#59. Backend-Dispatch per HTTP-Client zum Operator-Service, Fehlerabbildung umgesetzt.
+---
+<!-- COMMENTS:END -->

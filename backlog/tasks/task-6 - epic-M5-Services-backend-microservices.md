@@ -1,10 +1,11 @@
 ---
 id: TASK-6
 title: '[epic] M5 Services (backend microservices)'
-status: To Do
+status: Done
 assignee:
   - fast-generic
 created_date: '2026-12-20 23:40'
+updated_date: '2026-12-21 00:52'
 labels: []
 milestone: m-5
 dependencies: []
@@ -26,5 +27,15 @@ Waves: REST/UI-facing endpoints, SOAP contract, and operator services can procee
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Frontend/backend/operator services expose REST/SOAP/HTTP contracts per SPECS with dispatch seam replaced by operator services
+- [x] #1 Frontend/backend/operator services expose REST/SOAP/HTTP contracts per SPECS with dispatch seam replaced by operator services
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @backlog
+created: 2026-12-21 00:52
+---
+M5 abgeschlossen. Alle Kinder TASK-6.1..6.7 Done (PRs #56-#59). Services/Operator/Worker/Compose/Docs geliefert.
+---
+<!-- COMMENTS:END -->

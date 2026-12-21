@@ -1,10 +1,11 @@
 ---
 id: TASK-6.7
 title: '[deploy] Compose topology for all services'
-status: To Do
+status: Done
 assignee:
   - '@warden'
 created_date: '2026-12-21 00:34'
+updated_date: '2026-12-21 00:52'
 labels: []
 milestone: m-5
 dependencies:
@@ -25,5 +26,15 @@ Alle neuen Binaries/Container plus Operator in podman-compose.yml, Healthchecks,
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 podman-compose config 0, Stack startbar
+- [x] #1 podman-compose config 0, Stack startbar
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @backlog
+created: 2026-12-21 00:52
+---
+Done. PRs #56-#59 (Compose). Alle Binaries/Container in podman-compose.yml, Healthchecks, Abhängigkeiten.
+---
+<!-- COMMENTS:END -->
