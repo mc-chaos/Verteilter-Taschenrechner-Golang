@@ -43,6 +43,11 @@
         down: 'A service is unavailable'
       },
       lang: { label: 'Language' },
+      gate: {
+        title: 'Sign in to calculate',
+        text: 'The calculator is only available to signed-in users. Sign in with your account to calculate and keep your results.',
+        action: 'Sign in'
+      },
       account: { label: 'Account', signIn: 'Sign in', signOut: 'Sign out', role: 'Role' },
       error: { code: 'Code', detailLabel: 'Server message' },
       log: {
@@ -95,6 +100,11 @@
         down: 'Ein Dienst ist nicht erreichbar'
       },
       lang: { label: 'Sprache' },
+      gate: {
+        title: 'Zum Rechnen anmelden',
+        text: 'Der Rechner steht nur angemeldeten Nutzern zur Verf\u00fcgung. Melden Sie sich mit Ihrem Konto an, um zu rechnen und Ihre Ergebnisse zu speichern.',
+        action: 'Anmelden'
+      },
       account: { label: 'Konto', signIn: 'Anmelden', signOut: 'Abmelden', role: 'Rolle' },
       error: { code: 'Code', detailLabel: 'Meldung des Servers' },
       log: {
@@ -159,6 +169,9 @@
     ui.langButtons = Array.prototype.slice.call(document.querySelectorAll('[data-lang]'));
     ui.account = byId('account');
     ui.signIn = byId('sign-in');
+    ui.main = byId('app-main');
+    ui.gate = byId('login-gate');
+    ui.skipLink = document.querySelector('.skip-link');
     ui.accountIdentity = byId('account-identity');
     ui.accountName = byId('account-name');
     ui.accountRole = byId('account-role');
@@ -278,6 +291,34 @@
     } else {
       ui.accountRole.setAttribute('title', dict('account.role') + ': ' + session.role);
     }
+    renderGate();
+  }
+
+  /* The calculator and its list are only rendered for a signed-in visitor.
+   * While the session is still loading neither side is shown, and every
+   * unresolved or anonymous state lands on the login gate. */
+  function renderGate() {
+    var signedIn = state.session.state === 'signed-in';
+    var loading = state.session.state === 'loading';
+    ui.main.hidden = !signedIn;
+    ui.gate.hidden = signedIn || loading;
+    if (ui.skipLink) {
+      ui.skipLink.setAttribute('href', signedIn ? '#calculator' : '#login-gate');
+    }
+  }
+
+  function handleUnauthorized() {
+    if (state.session.state === 'anonymous' && state.logState === 'idle') {
+      return;
+    }
+    state.session = anonymousSession();
+    state.logEntries = [];
+    state.logState = 'idle';
+    state.busy = false;
+    setBusy(false);
+    showResult({ kind: 'idle', expression: '', value: '', code: '', detail: '' });
+    renderAccount();
+    renderLog();
   }
 
   function applySessionBody(body) {
@@ -299,6 +340,10 @@
 
   function loadSession() {
     return request('GET', '/api/session').then(function (response) {
+      if (response.status === 401) {
+        handleUnauthorized();
+        return;
+      }
       if (response.ok && response.body && typeof response.body === 'object') {
         applySessionBody(response.body);
         return;
@@ -501,6 +546,9 @@
       renderLog();
     }
     return request('GET', '/api/history').then(function (response) {
+      if (response.status === 401) {
+        return;
+      }
       if (!response.ok || !Array.isArray(response.body)) {
         state.logState = 'error';
         renderLog();
@@ -538,6 +586,11 @@
         }
         return { ok: response.ok, status: response.status, body: payload };
       });
+    }).then(function (response) {
+      if (response.status === 401) {
+        handleUnauthorized();
+      }
+      return response;
     });
   }
 
@@ -551,6 +604,9 @@
    * hint empty: 504 is the timeout state, OVERLOADED the busy hint, anything
    * else the server's code and detail or a generic fallback. */
   function showApiError(response) {
+    if (response && response.status === 401) {
+      return;
+    }
     var body = response && response.body && typeof response.body === 'object' ? response.body : {};
     var code = typeof body.code === 'string' ? body.code : '';
     var detail = typeof body.detail === 'string' ? body.detail : '';

@@ -64,7 +64,7 @@ Priorities use `must`, `should` and `could`. Each criterion is testable.
 | FR-011 | Publish accepted work on the Redis Stream via `XADD` after persistence. | must | Each accepted request produces exactly one stream entry with the calculation ID. |
 | FR-012 | Reject invalid input with `400`, a JSON object `{detail, code}` and no database row and no queue job. | must | Counts of rows and stream entries stay unchanged for invalid requests. |
 | FR-013 | Expose `GET /api/results/{id}` returning `200` with the result, `404` for an unknown ID and `504` when the result is not available within the timeout window. | must | All three responses are covered by API tests. |
-| FR-014 | Expose `GET /api/history` returning the visible history for the caller. | must | Anonymous callers see the anonymous owner's history; from M10 users see their own. |
+| FR-014 | Expose `GET /api/history` returning the visible history for the caller. | must | Callers see their own history; unauthenticated callers get `401` (ADR-013). |
 | FR-015 | Expose `GET /api/health` reporting the availability of frontend, backend, PostgreSQL and Redis. | must | Healthy returns `200`; an unavailable dependency is reported with a non-healthy state. |
 | FR-016 | Poll `GET /api/results/{id}` from the UI every 500 ms for at most 5 s. | must | The UI stops polling after a result, an error or 5 s and shows a timeout state. |
 | FR-017 | Consume results in the frontend with `XREAD BLOCK 5000`. | must | The frontend receives result entries within the blocking window without busy waiting. |
@@ -79,7 +79,7 @@ Priorities use `must`, `should` and `could`. Each criterion is testable.
 | FR-026 | Enforce retention: after every insert, delete all but the newest 10 rows per owner in the same transaction under an advisory lock. | must | Inserting row 11 removes the oldest row atomically for that owner. |
 | FR-027 | Show admins the union of the newest 10 rows per user, at most 30 rows. | must | With four users the admin view shows at most 30 rows, newest 10 each. |
 | FR-028 | Keep history across restarts. | must | After a container restart `GET /api/history` returns the same entries. |
-| FR-029 | Use one anonymous owner before M10. | must | All pre-M10 calculations share one owner identity. |
+| FR-029 | ~~Use one anonymous owner before M10.~~ Superseded by ADR-013: login is required, there is no anonymous owner. | must | Obsolete; covered by FR-030. |
 | FR-030 | Authenticate from M10 with Rauthy (OIDC, PKCE S256), roles `admin`/`user`, a session cookie for `/api/*` and per-user history. | must | Login, role checks and per-user history pass acceptance tests. |
 | FR-031 | Read the history in the frontend through a read-only database role. | must | The frontend role cannot insert, update or delete. |
 | FR-032 | Provide a bilingual WebUI: English by default with a German toggle, project name in the header. | must | Every visible string switches language and the choice survives a reload. |
@@ -315,7 +315,8 @@ represent the same states.
   GPL-3.0; project-local tools only.
 - **Deployment constraints:** one host, rootless Podman and Compose, only the
   WebUI on loopback, pinned images, no secrets in the repository.
-- **Assumptions:** one anonymous owner before M10; the IdP is the only
+- **Assumptions:** login via the IdP is required (ADR-013, no anonymous
+  owner); the IdP is the only
   account source; operator services may be simulated until M5; a single host
   is sufficient because availability is not a goal.
 

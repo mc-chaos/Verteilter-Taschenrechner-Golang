@@ -93,12 +93,13 @@ Create a new ADR file based on this template:
 | [ADR-004](ADR-004-postgres-history.md) | PostgreSQL as the Single History Store | accepted |
 | [ADR-005](ADR-005-static-webui-nginx.md) | Static WebUI Behind nginx | accepted |
 | [ADR-006](ADR-006-rootless-podman-compose.md) | Rootless Podman and Compose on a Single Host | accepted |
-| [ADR-007](ADR-007-anonymous-first-rauthy-m10.md) | Anonymous First, Rauthy Authentication in M10 | accepted |
+| [ADR-007](ADR-007-anonymous-first-rauthy-m10.md) | Anonymous First, Rauthy Authentication in M10 | superseded by ADR-013 |
 | [ADR-008](ADR-008-opentelemetry-otel-tui.md) | OpenTelemetry from the Start, Displayed with otel-tui | accepted |
 | [ADR-009](ADR-009-idiomatic-go-layout.md) | Idiomatic Go Layout Instead of the Template's src/ | accepted |
 | [ADR-010](ADR-010-robot-playwright-acceptance.md) | Robot Framework and Playwright for Acceptance Tests Only | accepted |
 | [ADR-011](ADR-011-operator-service-split.md) | Separate service binaries in M5 | accepted |
 | [ADR-012](ADR-012-async-calculation-split.md) | Asynchronous Calculation Split Between Backend and Result Worker | accepted |
+| [ADR-013](ADR-013-login-required.md) | Login Required, No Anonymous Use | accepted |
 
 ## Process
 
