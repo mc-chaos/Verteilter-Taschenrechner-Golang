@@ -29,7 +29,7 @@ func startFake(t *testing.T, reply func(args []string) string) (net.Conn, <-chan
 	done := make(chan error, 1)
 	t.Cleanup(func() { _ = clientConn.Close() })
 	go func() {
-		defer serverConn.Close()
+		defer func() { _ = serverConn.Close() }()
 		r := bufio.NewReader(serverConn)
 		for {
 			args, err := readCommand(r)

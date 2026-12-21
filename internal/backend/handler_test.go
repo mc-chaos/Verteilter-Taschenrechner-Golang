@@ -233,7 +233,8 @@ func TestInvalidCalculationReturnsClientFault(t *testing.T) {
 	// 5/0 is a division by zero, i.e. invalid input.
 	rec := doSOAP(t, f.handler, validBody(t, "/", "5", "0"), nil)
 
-	requireFault(t, rec, "Client")
+	// The fault itself is asserted by requireFault; the value is not needed.
+	_ = requireFault(t, rec, "Client")
 	assertNoSideEffects(t, f)
 }
 
@@ -242,7 +243,7 @@ func TestMalformedXMLReturnsClientFault(t *testing.T) {
 
 	rec := doSOAP(t, f.handler, []byte("<soap:Envelope><unclosed>"), nil)
 
-	requireFault(t, rec, "Client")
+	_ = requireFault(t, rec, "Client")
 	assertNoSideEffects(t, f)
 }
 
@@ -295,7 +296,7 @@ func TestWrongSOAPAction(t *testing.T) {
 		r.Header.Set("SOAPAction", "urn:verteilter-taschenrechner:soap:v1#SomethingElse")
 	})
 
-	requireFault(t, rec, "Client")
+	_ = requireFault(t, rec, "Client")
 	assertNoSideEffects(t, f)
 }
 
@@ -307,7 +308,7 @@ func TestStoreErrorReturnsServerFault(t *testing.T) {
 
 	rec := doSOAP(t, f.handler, validBody(t, "+", "1", "2"), nil)
 
-	requireFault(t, rec, "Server")
+	_ = requireFault(t, rec, "Server")
 	if f.pub.publishCalls != 0 {
 		t.Errorf("Publisher.Publish called %d times after a store error, want 0", f.pub.publishCalls)
 	}
@@ -319,7 +320,7 @@ func TestPublisherErrorReturnsServerFault(t *testing.T) {
 
 	rec := doSOAP(t, f.handler, validBody(t, "+", "1", "2"), nil)
 
-	requireFault(t, rec, "Server")
+	_ = requireFault(t, rec, "Server")
 	if len(f.store.saved) != 1 {
 		t.Errorf("Store saved %d calculations, want 1 (the calculation stays persisted)", len(f.store.saved))
 	}
