@@ -96,6 +96,9 @@ type Entry struct {
 
 const historyLimit = 10
 
+// maxBodyBytes bounds the request body of the submit endpoint (64 KiB).
+const maxBodyBytes = 64 * 1024
+
 // New builds the HTTP handler for the REST API.
 func New(deps Deps) http.Handler {
 	return &handler{deps: deps}
@@ -143,7 +146,13 @@ func (h *handler) submit(w http.ResponseWriter, r *http.Request) {
 		Left     string `json:"left"`
 		Right    string `json:"right"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			writeError(w, http.StatusRequestEntityTooLarge, "INVALID_REQUEST", "request body too large")
+			return
+		}
 		writeError(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid JSON body")
 		return
 	}
