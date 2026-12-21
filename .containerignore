@@ -25,3 +25,19 @@ skills-lock.json
 *.md
 *.log
 podman-compose.yml
+# Python/Node/editor artifacts (mirror .gitignore)
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+dist/
+build/
+*.egg-info/
+node_modules/
+.idea/
+.vscode/
+.DS_Store
+.superpowers/
