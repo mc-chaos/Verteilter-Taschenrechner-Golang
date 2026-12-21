@@ -19,6 +19,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/api"
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/auth"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/soap"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/store"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/stream"
@@ -296,6 +297,122 @@ func TestHistoryError(t *testing.T) {
 	}
 }
 
+// sessionContext builds a request context that carries sess, the same way
+// auth.Middleware places it there.
+func sessionContext(t *testing.T, sess auth.Session) context.Context {
+	t.Helper()
+	sessions := auth.NewMemoryStore()
+	sessions.Put(context.Background(), "sess-1", sess)
+
+	var ctx context.Context
+	handler := auth.Middleware(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		ctx = r.Context()
+	}), sessions)
+	req := httptest.NewRequest(http.MethodGet, "/api/history", nil)
+	req.AddCookie(&http.Cookie{Name: auth.SessionCookie, Value: "sess-1"})
+	handler.ServeHTTP(httptest.NewRecorder(), req)
+	if ctx == nil {
+		t.Fatal("auth.Middleware did not deliver a request context")
+	}
+	return ctx
+}
+
+func TestHistoryWithoutSessionUsesHistory(t *testing.T) {
+	src := &fakeHistorySource{}
+
+	if _, err := NewHistory(src).History(context.Background(), 5); err != nil {
+		t.Fatalf("History() error = %v, want nil", err)
+	}
+	if want := []string{"History"}; !reflect.DeepEqual(src.calls, want) {
+		t.Fatalf("source calls = %v, want %v", src.calls, want)
+	}
+	if src.gotLimit != 5 {
+		t.Fatalf("source limit = %d, want 5", src.gotLimit)
+	}
+}
+
+func TestHistoryUserSessionUsesOwnerHistory(t *testing.T) {
+	src := &fakeHistorySource{}
+	ctx := sessionContext(t, auth.Session{Sub: "u1", Name: "Ada", Role: "user"})
+
+	if _, err := NewHistory(src).History(ctx, 7); err != nil {
+		t.Fatalf("History() error = %v, want nil", err)
+	}
+	if want := []string{"HistoryForOwner"}; !reflect.DeepEqual(src.calls, want) {
+		t.Fatalf("source calls = %v, want %v", src.calls, want)
+	}
+	if src.gotOwner != "u1" {
+		t.Fatalf("source owner = %q, want %q", src.gotOwner, "u1")
+	}
+	if src.gotLimit != 7 {
+		t.Fatalf("source limit = %d, want 7", src.gotLimit)
+	}
+}
+
+func TestHistoryAdminSessionUsesAdminHistory(t *testing.T) {
+	src := &fakeHistorySource{}
+	ctx := sessionContext(t, auth.Session{Sub: "a1", Name: "Root", Role: "admin"})
+
+	if _, err := NewHistory(src).History(ctx, 3); err != nil {
+		t.Fatalf("History() error = %v, want nil", err)
+	}
+	if want := []string{"AdminHistory"}; !reflect.DeepEqual(src.calls, want) {
+		t.Fatalf("source calls = %v, want %v", src.calls, want)
+	}
+	if src.gotLimit != 3 {
+		t.Fatalf("source limit = %d, want 3", src.gotLimit)
+	}
+}
+
+// TestHistoryMapsDescendingCalculations proves that the store rows arrive in
+// their descending order and map field by field onto API entries.
+func TestHistoryMapsDescendingCalculations(t *testing.T) {
+	newest := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
+	older := newest.Add(-time.Hour)
+	src := &fakeHistorySource{calcs: []store.Calculation{
+		{ID: "c-3", Operator: "*", Left: "4", Right: "5", Result: "20", CreatedAt: newest},
+		{ID: "c-2", Operator: "-", Left: "5", Right: "3", Result: "2", CreatedAt: older},
+	}}
+
+	got, err := NewHistory(src).History(context.Background(), 2)
+	if err != nil {
+		t.Fatalf("History() error = %v, want nil", err)
+	}
+	want := []api.Entry{
+		{CalculationID: "c-3", Operator: "*", Left: "4", Right: "5", Result: "20", CreatedAt: newest},
+		{CalculationID: "c-2", Operator: "-", Left: "5", Right: "3", Result: "2", CreatedAt: older},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("History() = %+v, want %+v", got, want)
+	}
+}
+
+func TestHistoryPropagatesSourceErrors(t *testing.T) {
+	wantErr := errors.New("db down")
+	cases := []struct {
+		name     string
+		ctx      context.Context
+		wantCall string
+	}{
+		{name: "without session", ctx: context.Background(), wantCall: "History"},
+		{name: "user", ctx: sessionContext(t, auth.Session{Sub: "u1", Role: "user"}), wantCall: "HistoryForOwner"},
+		{name: "admin", ctx: sessionContext(t, auth.Session{Sub: "a1", Role: "admin"}), wantCall: "AdminHistory"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			src := &fakeHistorySource{err: wantErr}
+
+			_, err := NewHistory(src).History(tc.ctx, 10)
+			if !errors.Is(err, wantErr) {
+				t.Fatalf("History() error = %v, want %v", err, wantErr)
+			}
+			if want := []string{tc.wantCall}; !reflect.DeepEqual(src.calls, want) {
+				t.Fatalf("source calls = %v, want %v", src.calls, want)
+			}
+		})
+	}
+}
+
 func TestHealthHealthy(t *testing.T) {
 	if err := NewHealth(fakePinger{}, "localhost:6379").Healthy(context.Background()); err != nil {
 		t.Fatalf("Healthy() error = %v, want nil", err)
@@ -441,14 +558,31 @@ func (f *fakeStreamReader) Read(ctx context.Context, streamName, lastID string, 
 	return f.entries, f.err
 }
 
-// fakeHistorySource is a hand-written HistorySource.
+// fakeHistorySource is a hand-written HistorySource. It also offers the
+// owner-aware methods so a test can observe which one the adapter picks.
 type fakeHistorySource struct {
 	calcs    []store.Calculation
 	err      error
 	gotLimit int
+	gotOwner string
+	calls    []string
 }
 
-func (f *fakeHistorySource) History(ctx context.Context, limit int) ([]store.Calculation, error) {
+func (f *fakeHistorySource) History(_ context.Context, limit int) ([]store.Calculation, error) {
+	f.calls = append(f.calls, "History")
+	f.gotLimit = limit
+	return f.calcs, f.err
+}
+
+func (f *fakeHistorySource) HistoryForOwner(_ context.Context, ownerSub string, limit int) ([]store.Calculation, error) {
+	f.calls = append(f.calls, "HistoryForOwner")
+	f.gotOwner = ownerSub
+	f.gotLimit = limit
+	return f.calcs, f.err
+}
+
+func (f *fakeHistorySource) AdminHistory(_ context.Context, limit int) ([]store.Calculation, error) {
+	f.calls = append(f.calls, "AdminHistory")
 	f.gotLimit = limit
 	return f.calcs, f.err
 }
