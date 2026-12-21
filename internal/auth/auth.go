@@ -64,16 +64,33 @@ func (s *MemoryStore) Delete(_ context.Context, id string) {
 
 type sessionKey struct{}
 
-// SessionFrom returns the session placed in ctx by Middleware.
+type resolvedKey struct{}
+
+// SessionFrom returns the session placed in ctx by Middleware or
+// OptionalSession.
 func SessionFrom(ctx context.Context) (Session, bool) {
 	sess, ok := ctx.Value(sessionKey{}).(Session)
 	return sess, ok
+}
+
+// SessionResolved reports whether a session middleware (Middleware or
+// OptionalSession) handled the request. Callers that must distinguish a
+// missing session from an unresolved one use it: the API enforces a login
+// only when a session source is actually wired in front of it.
+func SessionResolved(ctx context.Context) bool {
+	resolved, _ := ctx.Value(resolvedKey{}).(bool)
+	return resolved
+}
+
+func withResolved(ctx context.Context) context.Context {
+	return context.WithValue(ctx, resolvedKey{}, true)
 }
 
 // Middleware resolves the session cookie and puts the session into the
 // request context. Requests without a valid session receive 401.
 func Middleware(next http.Handler, store SessionStore) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = r.WithContext(withResolved(r.Context()))
 		cookie, err := r.Cookie(SessionCookie)
 		if err != nil {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -95,6 +112,7 @@ func Middleware(next http.Handler, store SessionStore) http.Handler {
 // context.
 func OptionalSession(next http.Handler, store SessionStore) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = r.WithContext(withResolved(r.Context()))
 		cookie, err := r.Cookie(SessionCookie)
 		if err != nil {
 			next.ServeHTTP(w, r)
