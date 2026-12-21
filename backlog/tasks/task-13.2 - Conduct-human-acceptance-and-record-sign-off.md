@@ -1,10 +1,11 @@
 ---
 id: TASK-13.2
 title: Conduct human acceptance and record sign-off
-status: To Do
+status: In Progress
 assignee:
   - Mensch
 created_date: '2026-12-20 23:42'
+updated_date: '2026-12-21 17:40'
 labels: []
 milestone: m-11
 dependencies:
@@ -27,3 +28,13 @@ Human walks through acceptance catalog AB1-AB7 on the running stack. Record outc
 - [ ] #1 Human reviews AB1-AB7 against running system
 - [ ] #2 Sign-off or blocking defects are recorded in backlog with task IDs
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-21 17:40
+---
+All evidence available; awaiting the human sign-off for M11.
+---
+<!-- COMMENTS:END -->
