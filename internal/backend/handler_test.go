@@ -578,3 +578,122 @@ func TestDefaultCapacityMatchesSpec(t *testing.T) {
 		t.Errorf("DefaultCapacity.MaxWaiting = %d, want 128", DefaultCapacity.MaxWaiting)
 	}
 }
+
+// --- calculation dispatch seam ---------------------------------------------
+//
+// Contract pinned by these tests:
+//
+//	type Dispatcher interface {
+//	    Calculate(ctx context.Context, operator, left, right string) (string, error)
+//	}
+//	Deps.Dispatcher Dispatcher // nil means the local calc.Evaluate fallback
+//
+// A dispatcher replaces the local calculation. Its result is what gets
+// persisted; its error is a SOAP Server fault. A dispatcher error that wraps
+// ErrOperatorUnavailable carries the code UNAVAILABLE.
+
+// fakeDispatcher records every Calculate call and returns a fixed result or
+// error.
+type fakeDispatcher struct {
+	calls    int
+	operator string
+	left     string
+	right    string
+	result   string
+	err      error
+}
+
+func (d *fakeDispatcher) Calculate(_ context.Context, operator, left, right string) (string, error) {
+	d.calls++
+	d.operator, d.left, d.right = operator, left, right
+	if d.err != nil {
+		return "", d.err
+	}
+	return d.result, nil
+}
+
+// newFixtureWithDispatcher builds the fixture with an injected dispatcher.
+func newFixtureWithDispatcher(d Dispatcher) *fixture {
+	f := newFixture()
+	f.handler = New(Deps{Store: f.store, Publisher: f.pub, Dispatcher: d})
+	return f
+}
+
+func TestDispatcherResultIsUsed(t *testing.T) {
+	d := &fakeDispatcher{result: "42"}
+	f := newFixtureWithDispatcher(d)
+
+	rec := doSOAP(t, f.handler, validBody(t, "+", "1", "2"), nil)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body: %s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	if d.calls != 1 {
+		t.Fatalf("Dispatcher.Calculate called %d times, want 1", d.calls)
+	}
+	if d.operator != "+" || d.left != "1" || d.right != "2" {
+		t.Errorf("Dispatcher called with (%q, %q, %q), want (%q, %q, %q)",
+			d.operator, d.left, d.right, "+", "1", "2")
+	}
+
+	if len(f.store.saved) != 1 {
+		t.Fatalf("Store saved %d calculations, want 1", len(f.store.saved))
+	}
+	saved := f.store.saved[0]
+	if saved.Result != "42" {
+		t.Errorf("saved Result = %q, want the dispatcher result %q", saved.Result, "42")
+	}
+
+	// The WSDL response carries only the id, so the dispatcher result is
+	// proven through the persisted calculation; the response must still be
+	// the accepted answer for exactly that calculation.
+	resp, err := soap.DecodeSubmitResponse(rec.Body.Bytes())
+	if err != nil {
+		t.Fatalf("decode response: %v; body: %s", err, rec.Body.String())
+	}
+	if !resp.Accepted {
+		t.Errorf("accepted = false, want true")
+	}
+	if resp.CalculationID != saved.ID {
+		t.Errorf("response calculationId = %q, want saved ID %q", resp.CalculationID, saved.ID)
+	}
+}
+
+func TestDispatcherErrorReturnsServerFault(t *testing.T) {
+	d := &fakeDispatcher{err: errors.New("operator unreachable")}
+	f := newFixtureWithDispatcher(d)
+
+	rec := doSOAP(t, f.handler, validBody(t, "+", "1", "2"), nil)
+
+	_ = requireFault(t, rec, "Server")
+	assertNoSideEffects(t, f)
+}
+
+func TestNilDispatcherFallsBackToLocalCalculation(t *testing.T) {
+	f := newFixture() // Dispatcher is nil
+
+	rec := doSOAP(t, f.handler, validBody(t, "*", "6", "7"), nil)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body: %s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	if len(f.store.saved) != 1 {
+		t.Fatalf("Store saved %d calculations, want 1", len(f.store.saved))
+	}
+	if saved := f.store.saved[0]; saved.Result != "42" {
+		t.Errorf("saved Result = %q, want the local result %q", saved.Result, "42")
+	}
+}
+
+func TestDispatcherUnavailableReturnsUnavailableFault(t *testing.T) {
+	d := &fakeDispatcher{err: ErrOperatorUnavailable}
+	f := newFixtureWithDispatcher(d)
+
+	rec := doSOAP(t, f.handler, validBody(t, "+", "1", "2"), nil)
+
+	fault := requireFault(t, rec, "Server")
+	if !strings.Contains(fault.Code, "UNAVAILABLE") {
+		t.Errorf("fault code = %q, want it to carry %q", fault.Code, "UNAVAILABLE")
+	}
+	assertNoSideEffects(t, f)
+}
