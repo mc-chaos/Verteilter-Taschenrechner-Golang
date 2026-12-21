@@ -77,12 +77,11 @@ Prerequisites: Go 1.27 (see `go.mod`), Podman with `podman-compose`, and `uv`.
 | Go tests | `go test ./... -count=1` | before every commit that changes Go code | Yes, in the quality gate |
 | Acceptance tests (Robot Framework) | `uv run --project config/robot robot tests/acceptance` | before a merge that touches the API or the WebUI; the stack must be running (see `tests/acceptance/README.md`) | Yes, in the quality gate |
 | Repository state | `scripts/doctor.sh` | at the start of a session and after hook changes | No; exit 1 only on real errors (see Section 5) |
-| Go linting | `golangci-lint run -c config/golangci.yml ./...` | from M3 on, once the Go linting setup exists | Yes, in the quality gate once configured |
+| Go linting | `golangci-lint run -c config/golangci.yml ./...` | before every commit that changes Go code | No hook runs it; manual check before the merge |
 | Hook installation | `bash .githooks/autohook.sh install` | after a fresh clone | No; prerequisite for the hook checks |
 
-The `golangci-lint` configuration `config/golangci.yml` and the project-local
-binary are set up with the Go linting task in M3. Until then the lint command
-is not available.
+The `golangci-lint` configuration is `config/golangci.yml` (v2 format). The
+binary is installed project-locally, never globally.
 
 ## 3. Push and commit checks
 
@@ -127,12 +126,11 @@ file that actually exists; if it is missing, there is a warning with the
 affected paths. Entries with `skillPathScope: "upstream"` refer to the upstream
 repository and are not checked. Exit 1 is returned only for real errors.
 
-In the template's as-delivered state, the hooks are not installed. The startup
-check derives five expected hook types from the directories under
-`.githooks/hooks/` and reports the five missing types as errors; there are 13
-hook scripts in total. It ends with exit 1. This is expected and not a defect
-of the template; after `bash .githooks/autohook.sh install` it runs without
-errors.
+If the hooks are not installed, the startup check derives five expected hook
+types from the directories under `.githooks/hooks/` and reports the five
+missing types as errors; there are 15 hook scripts in total. It ends with
+exit 1. This is expected and not a defect; after
+`bash .githooks/autohook.sh install` it runs without errors.
 
 ## 6. Normalizing Markdown indentation
 

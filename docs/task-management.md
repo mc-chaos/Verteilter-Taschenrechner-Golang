@@ -2,8 +2,8 @@
 
 [README](../README.md) → [docs/index.md](index.md) → **task-management.md**
 
-Task management with backlog.md. The backlog is not yet initialized after
-cloning; the project must run `backlog init` for that.
+Task management with backlog.md. The backlog is initialized; tasks live
+under `backlog/tasks/`.
 Back reference: [AGENTS.md](../AGENTS.md)
 
 ## 1. Tool
@@ -15,7 +15,7 @@ Back reference: [AGENTS.md](../AGENTS.md)
 ## 2. Commands
 
 ```bash
-# Initialize the backlog (once)
+# Initialize the backlog (only if backlog/ is missing)
 # --agent-instructions none prevents backlog from writing its own AGENTS.md
 # and overwriting the project rules.
 backlog init "Verteilter-Taschenrechner-Golang" --agent-instructions none
