@@ -95,7 +95,7 @@ History Is Pruned To
     ${expected}=    Evaluate    list(reversed($ids))[:$keep]
     Should Be Equal    ${entry_ids}    ${expected}
     ${created}=    Evaluate
-    ...    [datetime.fromisoformat(entry['created_at'].replace('Z', '+00:00')) for entry in $entries]
+    ...    [datetime.datetime.fromisoformat(entry['created_at'].replace('Z', '+00:00')) for entry in $entries]
     ...    modules=datetime
     ${sorted}=    Evaluate    sorted($created, reverse=True)
     Should Be Equal    ${created}    ${sorted}
