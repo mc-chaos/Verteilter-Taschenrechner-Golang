@@ -107,6 +107,97 @@ func (c *Client) Read(ctx context.Context, streamName, lastID string, count int)
 	return parseEntries(rep)
 }
 
+// CreateGroup creates the consumer group group on streamName with XGROUP
+// CREATE, starting at startID. The stream is created if it does not exist
+// (MKSTREAM).
+func (c *Client) CreateGroup(ctx context.Context, streamName, group, startID string) error {
+	args := []string{"XGROUP", "CREATE", streamName, group, startID, "MKSTREAM"}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	var rep reply
+	err := c.withContext(ctx, func() error {
+		if err := c.writeCommand(args); err != nil {
+			return err
+		}
+		var err error
+		rep, err = c.readReply()
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if rep.typ == '-' {
+		return errors.New(rep.text)
+	}
+	if rep.typ != '+' {
+		return fmt.Errorf("stream: unexpected XGROUP CREATE reply %q", rep.typ)
+	}
+	return nil
+}
+
+// ReadGroup reads up to count new entries from streamName for consumer of
+// group with XREADGROUP.
+func (c *Client) ReadGroup(ctx context.Context, streamName, group, consumer string, count int) ([]Entry, error) {
+	args := []string{
+		"XREADGROUP", "GROUP", group, consumer,
+		"COUNT", strconv.Itoa(count),
+		"STREAMS", streamName, ">",
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	var rep reply
+	err := c.withContext(ctx, func() error {
+		if err := c.writeCommand(args); err != nil {
+			return err
+		}
+		var err error
+		rep, err = c.readReply()
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if rep.typ == '-' {
+		return nil, errors.New(rep.text)
+	}
+	return parseEntries(rep)
+}
+
+// Ack acknowledges the entries ids of streamName for group with XACK and
+// returns how many of them were pending.
+func (c *Client) Ack(ctx context.Context, streamName, group string, ids ...string) (int, error) {
+	args := make([]string, 0, 3+len(ids))
+	args = append(args, "XACK", streamName, group)
+	args = append(args, ids...)
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	var rep reply
+	err := c.withContext(ctx, func() error {
+		if err := c.writeCommand(args); err != nil {
+			return err
+		}
+		var err error
+		rep, err = c.readReply()
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	if rep.typ == '-' {
+		return 0, errors.New(rep.text)
+	}
+	if rep.typ != ':' {
+		return 0, fmt.Errorf("stream: unexpected XACK reply %q", rep.typ)
+	}
+	return int(rep.num), nil
+}
+
 // withContext runs fn while honouring ctx: it installs the context deadline on
 // the connection and unblocks a pending read or write when ctx is canceled.
 func (c *Client) withContext(ctx context.Context, fn func() error) error {
