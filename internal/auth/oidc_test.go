@@ -73,7 +73,7 @@ func newFakeIdP(t *testing.T) *fakeIdP {
 		if status != 0 {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(status)
-			fmt.Fprint(w, `{"error":"invalid_grant"}`)
+			_, _ = fmt.Fprint(w, `{"error":"invalid_grant"}`)
 			return
 		}
 		writeJSON(w, map[string]any{

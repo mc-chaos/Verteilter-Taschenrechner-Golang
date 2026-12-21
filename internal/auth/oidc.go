@@ -65,7 +65,7 @@ func (h *OIDCHandler) discover(ctx context.Context) (oidcDiscovery, error) {
 	if err != nil {
 		return d, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }() // Schließen kann nach dem Lesen nicht mehr fehlschlagen, die Antwort ist bereits verarbeitet.
 	if resp.StatusCode != http.StatusOK {
 		return d, fmt.Errorf("discovery endpoint: %s", resp.Status)
 	}
@@ -204,7 +204,7 @@ func (h *OIDCHandler) exchange(ctx context.Context, endpoint, code, verifier str
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }() // Schließen kann nach dem Lesen nicht mehr fehlschlagen, die Antwort ist bereits verarbeitet.
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("token endpoint: %s", resp.Status)
 	}
@@ -237,7 +237,7 @@ func (h *OIDCHandler) userinfo(ctx context.Context, endpoint, accessToken string
 	if err != nil {
 		return claims, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }() // Schließen kann nach dem Lesen nicht mehr fehlschlagen, die Antwort ist bereits verarbeitet.
 	if resp.StatusCode != http.StatusOK {
 		return claims, fmt.Errorf("userinfo endpoint: %s", resp.Status)
 	}

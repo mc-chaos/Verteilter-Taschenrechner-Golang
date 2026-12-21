@@ -89,6 +89,27 @@ func Middleware(next http.Handler, store SessionStore) http.Handler {
 	})
 }
 
+// OptionalSession resolves the session cookie if present and puts the session
+// into the request context. Unlike Middleware it never rejects: a missing or
+// unknown session simply passes the request on without a session in the
+// context.
+func OptionalSession(next http.Handler, store SessionStore) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cookie, err := r.Cookie(SessionCookie)
+		if err != nil {
+			next.ServeHTTP(w, r)
+			return
+		}
+		sess, ok := store.Get(r.Context(), cookie.Value)
+		if !ok {
+			next.ServeHTTP(w, r)
+			return
+		}
+		ctx := context.WithValue(r.Context(), sessionKey{}, sess)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
 // RequireRole allows the request only if its session has one of roles.
 // It answers 401 without a session and 403 for a wrong role. It must run
 // after Middleware.

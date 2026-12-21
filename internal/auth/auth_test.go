@@ -231,3 +231,78 @@ func TestRequireRole_NoSession(t *testing.T) {
 		t.Errorf("status = %d, want %d", rec.Code, http.StatusUnauthorized)
 	}
 }
+
+func TestOptionalSession_NoCookie(t *testing.T) {
+	store := newMemStore()
+	called := false
+	var ok bool
+	handler := OptionalSession(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		called = true
+		_, ok = SessionFrom(r.Context())
+	}), store)
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/history", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Errorf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	if !called {
+		t.Error("handler was not called without a session cookie")
+	}
+	if ok {
+		t.Error("SessionFrom(ctx) reported a session without a cookie")
+	}
+}
+
+func TestOptionalSession_ValidSession(t *testing.T) {
+	store := newMemStore()
+	want := Session{Sub: "sub-1", Name: "Ada", Role: "user"}
+	store.Put(context.Background(), "sess-1", want)
+
+	var seen Session
+	var ok bool
+	handler := OptionalSession(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		seen, ok = SessionFrom(r.Context())
+	}), store)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/history", nil)
+	req.AddCookie(&http.Cookie{Name: SessionCookie, Value: "sess-1"})
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Errorf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	if !ok {
+		t.Fatal("SessionFrom(ctx) reported no session for a valid cookie")
+	}
+	if seen != want {
+		t.Errorf("SessionFrom(ctx) = %+v, want %+v", seen, want)
+	}
+}
+
+func TestOptionalSession_UnknownSession(t *testing.T) {
+	store := newMemStore()
+	called := false
+	var ok bool
+	handler := OptionalSession(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		called = true
+		_, ok = SessionFrom(r.Context())
+	}), store)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/history", nil)
+	req.AddCookie(&http.Cookie{Name: SessionCookie, Value: "does-not-exist"})
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Errorf("status = %d, want %d (OptionalSession must not reject)", rec.Code, http.StatusOK)
+	}
+	if !called {
+		t.Error("handler was not called for an unknown session ID")
+	}
+	if ok {
+		t.Error("SessionFrom(ctx) reported a session for an unknown session ID")
+	}
+}
