@@ -166,6 +166,12 @@ services:
       RESULT_STREAM: ${RESULT_STREAM:-results}
       # Frontend-only override; empty = RESULT_STREAM.
       FRONTEND_RESULT_STREAM: ${FRONTEND_RESULT_STREAM:-}
+      # OIDC login (M10/M11). Empty values keep auth disabled
+      # (cmd/frontend/main.go:139-149).
+      RAUTHY_ISSUER_URL: ${RAUTHY_ISSUER_URL:-}
+      RAUTHY_CLIENT_ID: ${RAUTHY_CLIENT_ID:-}
+      RAUTHY_CLIENT_SECRET: ${RAUTHY_CLIENT_SECRET:-}
+      RAUTHY_REDIRECT_URI: ${RAUTHY_REDIRECT_URI:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
     tmpfs:
       - /tmp
