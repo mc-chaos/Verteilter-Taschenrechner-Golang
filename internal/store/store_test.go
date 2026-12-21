@@ -428,12 +428,23 @@ func TestHistoryForOwnerPropagatesSQLError(t *testing.T) {
 	}
 }
 
-func TestAdminHistorySelectsNewestPerOwnerWithLimit(t *testing.T) {
+// TestAdminHistoryReturnsUnionAcrossOwners pins US-009: the admin view is the
+// union of every owner's retained rows (at most 10 per owner, 30 in total),
+// not a single row per owner.
+func TestAdminHistoryReturnsUnionAcrossOwners(t *testing.T) {
+	base := time.Date(2026, 12, 20, 8, 0, 0, 0, time.UTC)
+	rows := []Calculation{
+		{ID: "a-newest", Operator: "+", Left: "1", Right: "1", Result: "2", Status: "done", CreatedAt: base.Add(3 * time.Hour), OwnerSub: "owner-a"},
+		{ID: "a-older", Operator: "+", Left: "2", Right: "2", Result: "4", Status: "done", CreatedAt: base.Add(2 * time.Hour), OwnerSub: "owner-a"},
+		{ID: "b-only", Operator: "-", Left: "5", Right: "3", Result: "2", Status: "done", CreatedAt: base.Add(time.Hour), OwnerSub: "owner-b"},
+	}
+
 	sqlDB, _ := openFake(t, func(query string, args []driver.Value) ([]string, [][]driver.Value, error) {
 		requireMentionsCalculations(t, query)
 		upper := strings.ToUpper(query)
-		if !strings.Contains(upper, "OWNER_SUB") {
-			t.Fatalf("AdminHistory must group by owner_sub, got %q", query)
+		// The buggy query ranked each owner's rows and kept only rank 1.
+		if strings.Contains(upper, "RANK = 1") || strings.Contains(upper, "RANK=1") {
+			t.Fatalf("AdminHistory must not collapse each owner to its newest row, got %q", query)
 		}
 		if !strings.Contains(upper, "ORDER BY") || !strings.Contains(upper, "DESC") {
 			t.Fatalf("AdminHistory must order newest first, got %q", query)
@@ -441,17 +452,23 @@ func TestAdminHistorySelectsNewestPerOwnerWithLimit(t *testing.T) {
 		if !strings.Contains(upper, "LIMIT") {
 			t.Fatalf("AdminHistory must cap the result with LIMIT, got %q", query)
 		}
-		// Newest rows per owner: a window function or an equivalent query.
-		if !strings.Contains(upper, "OVER") && !strings.Contains(upper, "DISTINCT ON") &&
-			!strings.Contains(upper, "LATERAL") {
-			t.Fatalf("AdminHistory must select the newest rows per owner, got %q", query)
-		}
 		requireArgs(t, args, int64(30))
-		return calculationColumns, nil, nil
+		values := make([][]driver.Value, 0, len(rows))
+		for _, row := range rows {
+			values = append(values, rowValues(row))
+		}
+		return calculationColumns, values, nil
 	})
 
-	if _, err := New(sqlDB).AdminHistory(context.Background(), 30); err != nil {
+	got, err := New(sqlDB).AdminHistory(context.Background(), 30)
+	if err != nil {
 		t.Fatalf("AdminHistory: unexpected error: %v", err)
+	}
+	if len(got) != len(rows) {
+		t.Fatalf("AdminHistory returned %d rows, want %d (all rows of both owners)", len(got), len(rows))
+	}
+	for i, want := range rows {
+		requireCalculation(t, got[i], want)
 	}
 }
 
@@ -467,11 +484,11 @@ func TestAdminHistoryPropagatesSQLError(t *testing.T) {
 	}
 }
 
-// Prune keeps the newest rows globally for now. Per-owner retention (the
-// "at most 10 entries per owner" criterion of US-004) arrives with M10
-// (owner_sub), so these tests only pin the global contract.
+// TestPruneKeepsNewestPerOwner pins FR-026 and US-008: retention keeps the
+// newest rows of every owner and never deletes another owner's rows just
+// because one owner has more than keep rows.
 
-func TestPruneDeletesAllButNewestKeep(t *testing.T) {
+func TestPruneKeepsNewestPerOwner(t *testing.T) {
 	sqlDB, fake := openFake(t, func(string, []driver.Value) ([]string, [][]driver.Value, error) {
 		return nil, nil, nil
 	})
@@ -491,10 +508,13 @@ func TestPruneDeletesAllButNewestKeep(t *testing.T) {
 	if !strings.Contains(upper, "DELETE") {
 		t.Fatalf("Prune must DELETE, got %q", q.query)
 	}
-	// Bound the delete to the newest keep rows: a subselect ordered newest
-	// first and limited by the keep parameter.
-	if !strings.Contains(upper, "ORDER BY") || !strings.Contains(upper, "DESC") || !strings.Contains(upper, "LIMIT") {
-		t.Fatalf("Prune must limit to the newest rows (ORDER BY ... DESC LIMIT), got %q", q.query)
+	// The kept set is computed per owner: without owner_sub the global newest
+	// rows win and one busy owner can wipe out every other owner.
+	if !strings.Contains(upper, "OWNER_SUB") {
+		t.Fatalf("Prune must scope retention to each owner (owner_sub), got %q", q.query)
+	}
+	if !strings.Contains(upper, "ORDER BY") || !strings.Contains(upper, "DESC") {
+		t.Fatalf("Prune must keep the newest rows per owner (ORDER BY ... DESC), got %q", q.query)
 	}
 	requireArgs(t, q.args, int64(10))
 }
