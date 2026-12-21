@@ -185,6 +185,54 @@ func TestSubmitInvalidInputReturnsBadRequest(t *testing.T) {
 	}
 }
 
+// TestSubmitRejectsOversizedBody pins NFR-002: request bodies are bounded.
+// The API answers a body above 64 KiB with 413 and the shared error object
+// and never forwards it to the submitter. A body just below the limit is
+// still accepted, so the bound is not set too small.
+func TestSubmitRejectsOversizedBody(t *testing.T) {
+	const limit = 64 * 1024
+
+	t.Run("above limit returns 413", func(t *testing.T) {
+		f := newFixture()
+		h := New(f.deps)
+
+		oversized := `{"operator":"+","left":"` + strings.Repeat("1", 70*1024) + `","right":"3"}`
+		if len(oversized) <= limit {
+			t.Fatalf("test body is %d bytes, want more than %d", len(oversized), limit)
+		}
+
+		rec := doJSON(t, h, http.MethodPost, "/api/calculate", oversized)
+
+		if rec.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("status = %d, want %d; body: %s", rec.Code, http.StatusRequestEntityTooLarge, rec.Body.String())
+		}
+		decodeError(t, rec)
+
+		if len(f.sub.calls) != 0 {
+			t.Errorf("Submit was called %d times for an oversized body, want 0", len(f.sub.calls))
+		}
+	})
+
+	t.Run("below limit is accepted", func(t *testing.T) {
+		f := newFixture()
+		h := New(f.deps)
+
+		underLimit := `{"operator":"+","left":"` + strings.Repeat("1", 60*1024) + `","right":"3"}`
+		if len(underLimit) >= limit {
+			t.Fatalf("test body is %d bytes, want less than %d", len(underLimit), limit)
+		}
+
+		rec := doJSON(t, h, http.MethodPost, "/api/calculate", underLimit)
+
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("status = %d, want %d; body: %s", rec.Code, http.StatusAccepted, rec.Body.String())
+		}
+		if len(f.sub.calls) != 1 {
+			t.Errorf("Submit called %d times for an in-limit body, want 1", len(f.sub.calls))
+		}
+	})
+}
+
 // wrappedErr proves the mapping unwraps instead of matching a concrete type.
 type wrappedErr struct{ err error }
 
