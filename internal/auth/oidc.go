@@ -1,0 +1,264 @@
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// oidcStateCookieName is the cookie that carries the OAuth state and the PKCE
+// verifier between Login and Callback.
+const oidcStateCookieName = "oidc_state"
+
+const (
+	oidcStateTTL = 10 * time.Minute
+	sessionTTL   = 24 * time.Hour
+)
+
+// OIDCConfig is the client configuration for the OpenID Connect code flow.
+type OIDCConfig struct {
+	IssuerURL    string
+	ClientID     string
+	ClientSecret string
+	RedirectURI  string
+}
+
+// OIDCHandler implements the login, callback and logout endpoints of the
+// OpenID Connect code flow with PKCE.
+type OIDCHandler struct {
+	cfg    OIDCConfig
+	store  SessionStore
+	client *http.Client
+}
+
+// NewOIDCHandler returns an OIDCHandler. A nil client falls back to
+// http.DefaultClient.
+func NewOIDCHandler(cfg OIDCConfig, store SessionStore, client *http.Client) *OIDCHandler {
+	if client == nil {
+		client = http.DefaultClient
+	}
+	return &OIDCHandler{cfg: cfg, store: store, client: client}
+}
+
+type oidcDiscovery struct {
+	AuthorizationEndpoint string `json:"authorization_endpoint"`
+	TokenEndpoint         string `json:"token_endpoint"`
+	UserinfoEndpoint      string `json:"userinfo_endpoint"`
+}
+
+func (h *OIDCHandler) discover(ctx context.Context) (oidcDiscovery, error) {
+	var d oidcDiscovery
+	endpoint := strings.TrimRight(h.cfg.IssuerURL, "/") + "/.well-known/openid-configuration"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return d, err
+	}
+	resp, err := h.client.Do(req)
+	if err != nil {
+		return d, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return d, fmt.Errorf("discovery endpoint: %s", resp.Status)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&d); err != nil {
+		return d, err
+	}
+	if d.AuthorizationEndpoint == "" || d.TokenEndpoint == "" || d.UserinfoEndpoint == "" {
+		return d, errors.New("discovery document is incomplete")
+	}
+	return d, nil
+}
+
+func randomToken() (string, error) {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(buf), nil
+}
+
+// Login starts the code flow: it creates PKCE and state, stores both in a
+// short-lived cookie and redirects the browser to the authorization endpoint.
+func (h *OIDCHandler) Login(w http.ResponseWriter, r *http.Request) {
+	d, err := h.discover(r.Context())
+	if err != nil {
+		http.Error(w, "identity provider unavailable", http.StatusBadGateway)
+		return
+	}
+	verifier, challenge, err := NewPKCE()
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	state, err := randomToken()
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     oidcStateCookieName,
+		Value:    state + "." + verifier,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   int(oidcStateTTL.Seconds()),
+	})
+	target := AuthURL(d.AuthorizationEndpoint, h.cfg.ClientID, h.cfg.RedirectURI, state, challenge)
+	http.Redirect(w, r, target, http.StatusFound)
+}
+
+// Callback completes the code flow: it validates the state, exchanges the code
+// for an access token, reads the userinfo claims, stores a session and sets the
+// session cookie. IdP failures answer 502, state failures 400.
+func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	state := r.URL.Query().Get("state")
+	code := r.URL.Query().Get("code")
+
+	cookie, err := r.Cookie(oidcStateCookieName)
+	if err != nil {
+		http.Error(w, "invalid state", http.StatusBadRequest)
+		return
+	}
+	cookieState, verifier, ok := strings.Cut(cookie.Value, ".")
+	if !ok || state == "" || subtle.ConstantTimeCompare([]byte(cookieState), []byte(state)) != 1 {
+		http.Error(w, "invalid state", http.StatusBadRequest)
+		return
+	}
+	if code == "" {
+		http.Error(w, "missing code", http.StatusBadRequest)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     oidcStateCookieName,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		MaxAge:   -1,
+	})
+
+	d, err := h.discover(ctx)
+	if err != nil {
+		http.Error(w, "identity provider unavailable", http.StatusBadGateway)
+		return
+	}
+	accessToken, err := h.exchange(ctx, d.TokenEndpoint, code, verifier)
+	if err != nil {
+		http.Error(w, "token exchange failed", http.StatusBadGateway)
+		return
+	}
+	claims, err := h.userinfo(ctx, d.UserinfoEndpoint, accessToken)
+	if err != nil {
+		http.Error(w, "userinfo failed", http.StatusBadGateway)
+		return
+	}
+
+	role := "user"
+	for _, claimRole := range claims.Roles {
+		if claimRole == "admin" {
+			role = "admin"
+			break
+		}
+	}
+	id, err := randomToken()
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	h.store.Put(ctx, id, Session{Sub: claims.Sub, Name: claims.Name, Role: role})
+	http.SetCookie(w, &http.Cookie{
+		Name:     SessionCookie,
+		Value:    id,
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   int(sessionTTL.Seconds()),
+	})
+	http.Redirect(w, r, "/", http.StatusFound)
+}
+
+func (h *OIDCHandler) exchange(ctx context.Context, endpoint, code, verifier string) (string, error) {
+	form := url.Values{}
+	form.Set("grant_type", "authorization_code")
+	form.Set("code", code)
+	form.Set("code_verifier", verifier)
+	form.Set("client_id", h.cfg.ClientID)
+	form.Set("client_secret", h.cfg.ClientSecret)
+	form.Set("redirect_uri", h.cfg.RedirectURI)
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	resp, err := h.client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("token endpoint: %s", resp.Status)
+	}
+	var token struct {
+		AccessToken string `json:"access_token"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&token); err != nil {
+		return "", err
+	}
+	if token.AccessToken == "" {
+		return "", errors.New("token response has no access_token")
+	}
+	return token.AccessToken, nil
+}
+
+type oidcClaims struct {
+	Sub   string   `json:"sub"`
+	Name  string   `json:"name"`
+	Roles []string `json:"roles"`
+}
+
+func (h *OIDCHandler) userinfo(ctx context.Context, endpoint, accessToken string) (oidcClaims, error) {
+	var claims oidcClaims
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return claims, err
+	}
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+	resp, err := h.client.Do(req)
+	if err != nil {
+		return claims, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return claims, fmt.Errorf("userinfo endpoint: %s", resp.Status)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&claims); err != nil {
+		return claims, err
+	}
+	return claims, nil
+}
+
+// Logout deletes the session behind the session cookie and expires the cookie.
+func (h *OIDCHandler) Logout(w http.ResponseWriter, r *http.Request) {
+	if cookie, err := r.Cookie(SessionCookie); err == nil {
+		h.store.Delete(r.Context(), cookie.Value)
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     SessionCookie,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		MaxAge:   -1,
+		Expires:  time.Unix(0, 0),
+	})
+	http.Redirect(w, r, "/", http.StatusFound)
+}
