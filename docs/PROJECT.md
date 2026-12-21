@@ -96,7 +96,8 @@ everything else stays on internal container networks.
 |-----------|----------------|------------|
 | WebUI / nginx | Serves static UI assets and proxies the REST API | nginx (pinned image) |
 | Frontend | REST/JSON API, SOAP client, Redis stream consumer, history via read-only DB role | Go 1.27.5 |
-| Backend | SOAP server, validation, persistence, queue producer, dispatch | Go 1.27.5 |
+| Backend | SOAP server, validation, persistence, queue producer | Go 1.27.5 |
+| Result worker | Consumes the job stream, calls the operator service, writes results | Go 1.27.5 |
 | Operator services | Execute arithmetic per operator | Go 1.27.5 |
 | Database | Durable calculation and history storage | PostgreSQL 16 |
 | Queue | Work distribution and result stream | Redis 7 |
@@ -117,9 +118,12 @@ WebUI (nginx) ── REST/JSON ──► Frontend (Go)
                                  │ SOAP 1.1 (SubmitCalculation)
                                  ▼
                               Backend (Go)
-                                 │  │
-                                 │  └── SQL + XADD ──────► PostgreSQL / Redis
-                                 └── HTTP/JSON ─────────► Operator services (Go)
+                                 │
+                                 └── SQL + XADD ──────► PostgreSQL / Redis
+
+result-worker (Go) ── XREADGROUP ──► Redis 7
+result-worker (Go) ── HTTP/JSON ───► Operator services (Go)
+result-worker (Go) ── UPDATE + XADD ► PostgreSQL / Redis
 
 All services ── OTLP ──► OTel Collector ──► otel-tui (development)
 ```
@@ -145,7 +149,7 @@ All services ── OTLP ──► OTel Collector ──► otel-tui (developmen
 - **Data sources:** user input from the WebUI, the `calculations` table in
   PostgreSQL, and the Redis result stream.
 - **Internal interfaces:** REST/JSON between WebUI and frontend; SOAP 1.1
-  between frontend and backend; HTTP/JSON between backend and operator
+  between frontend and backend; HTTP/JSON between result-worker and operator
   services; OTLP to the collector.
 - **External systems:** Rauthy as OIDC provider from M10; no other external
   runtime dependency.
@@ -211,7 +215,8 @@ rules and allowed states are described in
 - The target environment is one Linux host with rootless Podman and Compose.
 - Until M10 there is exactly one anonymous owner; per-user history starts
   with Rauthy.
-- Operator services may be simulated by the backend dispatch seam until M5.
+- Operator services are called by the result-worker over HTTP/JSON; the
+  backend only enqueues jobs.
 - Container images can be pulled and pinned by digest or tag at deployment.
 
 ## 13. Open questions

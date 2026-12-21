@@ -16,8 +16,9 @@
 ## Context
 
 Today the project ships two binaries, `cmd/frontend` and `cmd/backend`. Q3
-decided that backend microservices are introduced only from M5 onward, so the
-backend currently dispatches calculation jobs through a seam. ADR-002
+decided that backend microservices are introduced only from M5 onward, so at that time the
+backend dispatched calculation jobs through a seam (since ADR-012 the
+result-worker dispatches to the operator service). ADR-002
 established Redis Streams with consumer groups as the transport between
 backend, operator services and frontend: the backend appends jobs to a stream,
 a consumer reads them with a consumer group, and results flow back on a result
