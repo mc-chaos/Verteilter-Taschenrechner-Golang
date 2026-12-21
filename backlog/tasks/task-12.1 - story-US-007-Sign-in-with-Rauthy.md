@@ -1,11 +1,11 @@
 ---
 id: TASK-12.1
 title: '[story] US-007 Sign in with Rauthy'
-status: In Review
+status: Done
 assignee:
   - fast-generic
 created_date: '2026-12-20 23:41'
-updated_date: '2026-12-21 02:40'
+updated_date: '2026-12-21 03:37'
 labels: []
 milestone: m-10
 dependencies: []
@@ -37,5 +37,11 @@ author: fast-generic
 created: 2026-12-21 02:40
 ---
 Implementation merged; end-to-end login against Rauthy not yet verified.
+---
+
+author: fast-generic
+created: 2026-12-21 03:37
+---
+Verified: Rauthy boots healthy; OIDC PKCE S256 login (admin, PoW solved) and authorization_code exchange return access and id tokens (Bearer, 1800s, openid profile email). PRs #72–#80. Note: the login flow was proven by a lane script under .tmp/, not yet by a committed Robot test.
 ---
 <!-- COMMENTS:END -->
