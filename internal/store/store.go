@@ -22,6 +22,8 @@ type Calculation struct {
 	Result    string
 	Status    string
 	CreatedAt time.Time
+	OwnerSub  string
+	OwnerName string
 }
 
 // Postgres is the PostgreSQL-backed history store.
@@ -35,20 +37,22 @@ func New(db *sql.DB) *Postgres {
 }
 
 const insertCalculation = `
-INSERT INTO calculations (id, operator, left_operand, right_operand, result, status, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO calculations (id, operator, left_operand, right_operand, result, status, created_at, owner_sub, owner_name)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (id) DO UPDATE SET
 	operator = EXCLUDED.operator,
 	left_operand = EXCLUDED.left_operand,
 	right_operand = EXCLUDED.right_operand,
 	result = EXCLUDED.result,
 	status = EXCLUDED.status,
-	created_at = EXCLUDED.created_at`
+	created_at = EXCLUDED.created_at,
+	owner_sub = EXCLUDED.owner_sub,
+	owner_name = EXCLUDED.owner_name`
 
 // Save inserts a calculation or replaces the row with the same id.
 func (p *Postgres) Save(ctx context.Context, c Calculation) error {
 	if _, err := p.db.ExecContext(ctx, insertCalculation,
-		c.ID, c.Operator, c.Left, c.Right, c.Result, c.Status, c.CreatedAt,
+		c.ID, c.Operator, c.Left, c.Right, c.Result, c.Status, c.CreatedAt, c.OwnerSub, c.OwnerName,
 	); err != nil {
 		return fmt.Errorf("store: save calculation %q: %w", c.ID, err)
 	}
@@ -60,12 +64,19 @@ SELECT id, operator, left_operand, right_operand, result, status, created_at
 FROM calculations
 WHERE id = $1`
 
+// scanCalculation reads the columns of selectCalculation and selectHistory
+// into a Calculation.
+func scanCalculation(scanner interface{ Scan(...any) error }) (Calculation, error) {
+	var c Calculation
+	err := scanner.Scan(&c.ID, &c.Operator, &c.Left, &c.Right, &c.Result, &c.Status, &c.CreatedAt)
+	return c, err
+}
+
 // Result returns the calculation with the given id, or ErrNotFound.
 func (p *Postgres) Result(ctx context.Context, id string) (Calculation, error) {
 	row := p.db.QueryRowContext(ctx, selectCalculation, id)
 
-	var c Calculation
-	err := row.Scan(&c.ID, &c.Operator, &c.Left, &c.Right, &c.Result, &c.Status, &c.CreatedAt)
+	c, err := scanCalculation(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Calculation{}, fmt.Errorf("store: result %q: %w", id, ErrNotFound)
 	}
@@ -78,6 +89,27 @@ func (p *Postgres) Result(ctx context.Context, id string) (Calculation, error) {
 const selectHistory = `
 SELECT id, operator, left_operand, right_operand, result, status, created_at
 FROM calculations
+ORDER BY created_at DESC
+LIMIT $1`
+
+const selectHistoryForOwner = `
+SELECT id, operator, left_operand, right_operand, result, status, created_at
+FROM calculations
+WHERE owner_sub = $1
+ORDER BY created_at DESC
+LIMIT $2`
+
+// selectAdminHistory keeps the newest row per owner. The window function
+// ranks each owner's rows newest first; only rank 1 survives.
+const selectAdminHistory = `
+WITH ranked AS (
+	SELECT id, operator, left_operand, right_operand, result, status, created_at,
+		row_number() OVER (PARTITION BY owner_sub ORDER BY created_at DESC) AS rank
+	FROM calculations
+)
+SELECT id, operator, left_operand, right_operand, result, status, created_at
+FROM ranked
+WHERE rank = 1
 ORDER BY created_at DESC
 LIMIT $1`
 
@@ -130,7 +162,24 @@ func (p *Postgres) UpdateResult(ctx context.Context, id, result, status string) 
 
 // History returns the newest calculations first, at most limit rows.
 func (p *Postgres) History(ctx context.Context, limit int) ([]Calculation, error) {
-	rows, err := p.db.QueryContext(ctx, selectHistory, int64(limit))
+	return p.queryHistory(ctx, selectHistory, int64(limit))
+}
+
+// HistoryForOwner returns the newest calculations of one owner first, at
+// most limit rows.
+func (p *Postgres) HistoryForOwner(ctx context.Context, ownerSub string, limit int) ([]Calculation, error) {
+	return p.queryHistory(ctx, selectHistoryForOwner, ownerSub, int64(limit))
+}
+
+// AdminHistory returns the newest calculation per owner, newest first, at
+// most limit rows.
+func (p *Postgres) AdminHistory(ctx context.Context, limit int) ([]Calculation, error) {
+	return p.queryHistory(ctx, selectAdminHistory, int64(limit))
+}
+
+// queryHistory runs a history query and scans every returned row.
+func (p *Postgres) queryHistory(ctx context.Context, query string, args ...any) ([]Calculation, error) {
+	rows, err := p.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: history: %w", err)
 	}
@@ -139,8 +188,8 @@ func (p *Postgres) History(ctx context.Context, limit int) ([]Calculation, error
 
 	var history []Calculation
 	for rows.Next() {
-		var c Calculation
-		if err := rows.Scan(&c.ID, &c.Operator, &c.Left, &c.Right, &c.Result, &c.Status, &c.CreatedAt); err != nil {
+		c, err := scanCalculation(rows)
+		if err != nil {
 			return nil, fmt.Errorf("store: history scan: %w", err)
 		}
 		history = append(history, c)
