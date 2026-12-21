@@ -1,10 +1,10 @@
 ---
 id: TASK-17
 title: Require login for calculator usage
-status: In Review
+status: Done
 assignee: []
 created_date: '2026-12-21 17:55'
-updated_date: '2026-12-21 18:07'
+updated_date: '2026-12-21 18:19'
 labels: []
 dependencies: []
 type: feature
@@ -39,5 +39,11 @@ author: fast-generic
 created: 2026-12-21 18:07
 ---
 PR #91 (M11/task-17-webui-gate) gemerged: WebUI-Login-Gate + Robot-Akzeptanz + ADR-013. Status bleibt In Review (E2E-Abnahme fehlt).
+---
+
+author: fast-generic
+created: 2026-12-21 18:19
+---
+E2E accepted: anonymous / = login gate, /api/calculate 401, health 200; after OIDC login calc_session set, /api/session 200, 7*8 -> 56; webui healthy. PRs #89-#93.
 ---
 <!-- COMMENTS:END -->

@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - Mensch
 created_date: '2026-12-20 23:42'
-updated_date: '2026-12-21 17:40'
+updated_date: '2026-12-21 18:19'
 labels: []
 milestone: m-11
 dependencies:
@@ -36,5 +36,11 @@ author: fast-generic
 created: 2026-12-21 17:40
 ---
 All evidence available; awaiting the human sign-off for M11.
+---
+
+author: fast-generic
+created: 2026-12-21 18:19
+---
+All acceptance evidence is available (M0-M10 closed, OIDC end-to-end accepted, login now mandatory per ADR-013). Human sign-off requested.
 ---
 <!-- COMMENTS:END -->
