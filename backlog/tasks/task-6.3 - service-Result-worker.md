@@ -1,10 +1,11 @@
 ---
 id: TASK-6.3
 title: '[service] Result worker'
-status: To Do
+status: Done
 assignee:
   - '@smith'
 created_date: '2026-12-21 00:34'
+updated_date: '2026-12-21 00:51'
 labels: []
 milestone: m-5
 dependencies: []
@@ -21,5 +22,15 @@ cmd/result-worker konsumiert den Ergebnis-Stream (RESP-Client) und aktualisiert 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Unit-Tests mit Fake, Compose-fähig
+- [x] #1 Unit-Tests mit Fake, Compose-fähig
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @backlog
+created: 2026-12-21 00:51
+---
+Done. PRs #56-#59 (Worker-Binaries). Result-Worker konsumiert Ergebnis-Stream, Status-Update in PostgreSQL, Compose-fähig.
+---
+<!-- COMMENTS:END -->

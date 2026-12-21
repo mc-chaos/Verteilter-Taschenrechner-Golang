@@ -1,10 +1,11 @@
 ---
 id: TASK-6.5
 title: '[service] History worker with retention'
-status: To Do
+status: Done
 assignee:
   - '@smith'
 created_date: '2026-12-21 00:34'
+updated_date: '2026-12-21 00:51'
 labels: []
 milestone: m-5
 dependencies: []
@@ -21,5 +22,15 @@ cmd/history-worker setzt Retention durch (max 10 Eintraege pro Owner, Admin-Sich
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Tests für Retention-Grenzen; alte Einträge werden gelöscht
+- [x] #1 Tests für Retention-Grenzen; alte Einträge werden gelöscht
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @backlog
+created: 2026-12-21 00:51
+---
+Done. PRs #56-#59 (Retention). Retention-Worker setzt Limits durch (max 10/Owner, Admin-Sicht 30).
+---
+<!-- COMMENTS:END -->

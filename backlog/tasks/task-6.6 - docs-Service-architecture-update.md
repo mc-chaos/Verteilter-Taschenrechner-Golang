@@ -1,10 +1,11 @@
 ---
 id: TASK-6.6
 title: '[docs] Service architecture update'
-status: To Do
+status: Done
 assignee:
   - '@governance'
 created_date: '2026-12-21 00:34'
+updated_date: '2026-12-21 00:52'
 labels: []
 milestone: m-5
 dependencies: []
@@ -21,5 +22,15 @@ docs/architecture.md/ADR-011-Bezug um Operator- und Worker-Services ergänzen.
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Dokumentiert
+- [x] #1 Dokumentiert
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: @backlog
+created: 2026-12-21 00:52
+---
+Done. PRs #56-#59. Architektur-Doku/ADR-011-Bezug um Operator- und Worker-Services ergänzt.
+---
+<!-- COMMENTS:END -->
