@@ -70,6 +70,31 @@ uv run --project config/robot robot -d .tmp/robot-webui \
     --variable BROWSER:firefox tests/acceptance/webui.robot
 ```
 
+## Retention
+
+`retention.robot` prüft den Prune des `history-worker`: Es legt zwölf
+Berechnungen an und wartet, bis `GET /api/history` nur noch die neuesten
+`HISTORY_KEEP` Einträge enthält, neueste zuerst.
+
+Voraussetzung ist eine kleine Prüfperiode und ein `HISTORY_KEEP` **kleiner
+als 10** – das API-Limit von `GET /api/history`; sonst wäre ein ausgefallener
+Prune unsichtbar und die Suite überspringt sich. In der lokalen
+Umgebungsdatei des Stacks (`.env`, Vorlage: `config/env.example`) setzen:
+
+```bash
+HISTORY_INTERVAL=2s
+HISTORY_KEEP=5
+```
+
+Danach den Stack neu starten und die Werte auch in der Shell einlesen (die
+Suite liest `HISTORY_KEEP` aus der Umgebung des Robot-Prozesses):
+
+```bash
+set -a; . ./.env; set +a
+podman-compose up -d
+uv run --project config/robot robot -d .tmp/retention tests/acceptance/retention.robot
+```
+
 ## Degradierte Fälle (Timeout und Überlast)
 
 `degraded.robot` prüft die beiden Fehlerbilder der WebUI: die Timeout-Meldung
@@ -109,5 +134,6 @@ ankommen; `podman-compose.yml` reicht sie derzeit nicht durch.
 - `api.robot` – REST-Abnahme mit `RequestsLibrary`
 - `webui.robot` – Browser-Abnahme mit der Browser Library (Playwright)
 - `degraded.robot` – Timeout- und Überlast-Fälle der WebUI (`--include degraded`)
+- `retention.robot` – Prune der Historie durch den `history-worker`
 - `resources/common.resource` – gemeinsame Variablen
 - `../../config/robot/pyproject.toml` – gepinnte Abhängigkeiten für `uv`
