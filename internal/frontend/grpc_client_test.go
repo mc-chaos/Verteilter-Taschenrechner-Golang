@@ -128,7 +128,7 @@ func TestGRPCSubmitterInternalIsUpstream(t *testing.T) {
 }
 
 // TestGRPCSubmitterPropagatesOwner proves the submitter carries the signed-in
-// user's sub and name in the gRPC request, mirroring the SOAP owner path.
+// user's sub and name in the gRPC request.
 func TestGRPCSubmitterPropagatesOwner(t *testing.T) {
 	srv := &fakeCalcServer{resp: &grpcapi.SubmitCalculationResponse{Accepted: true, CalculationId: "calc-1"}}
 	sub := startGRPCSubmitter(t, srv)

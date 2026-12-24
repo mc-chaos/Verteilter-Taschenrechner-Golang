@@ -4,105 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
-	"strconv"
-	"strings"
 	"testing"
 	"time"
 
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/propagation"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-	"go.opentelemetry.io/otel/sdk/trace/tracetest"
-
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/api"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/auth"
-	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/soap"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/store"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/stream"
 )
-
-const submitAction = "urn:verteilter-taschenrechner:soap:v1#SubmitCalculation"
-
-func TestSOAPSubmitterSubmit(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			t.Errorf("method = %s, want POST", r.Method)
-		}
-		if got := r.Header.Get("SOAPAction"); got != submitAction {
-			t.Errorf("SOAPAction = %q, want %q", got, submitAction)
-		}
-		body, err := io.ReadAll(r.Body)
-		if err != nil {
-			t.Errorf("read request body: %v", err)
-			return
-		}
-		req, err := soap.DecodeSubmitRequest(body)
-		if err != nil {
-			t.Errorf("DecodeSubmitRequest: %v", err)
-			return
-		}
-		if req.Operator != "+" || req.Left != "2" || req.Right != "3" {
-			t.Errorf("request = %+v, want operator + left 2 right 3", req)
-		}
-		resp, err := soap.EncodeSubmitResponse(soap.SubmitResponse{Accepted: true, CalculationID: "calc-1"})
-		if err != nil {
-			t.Errorf("EncodeSubmitResponse: %v", err)
-			return
-		}
-		w.Header().Set("Content-Type", "text/xml; charset=utf-8")
-		_, _ = w.Write(resp)
-	}))
-	defer srv.Close()
-
-	id, err := NewSOAPSubmitter(srv.URL, srv.Client()).Submit(context.Background(), "+", "2", "3")
-	if err != nil {
-		t.Fatalf("Submit() error = %v, want nil", err)
-	}
-	if id != "calc-1" {
-		t.Fatalf("Submit() id = %q, want %q", id, "calc-1")
-	}
-}
-
-func TestSOAPSubmitterSubmitFault(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fault, err := soap.EncodeFault(soap.Fault{Code: "Client", Message: "INVALID_OPERAND: operand must not be empty"})
-		if err != nil {
-			t.Errorf("EncodeFault: %v", err)
-			return
-		}
-		w.Header().Set("Content-Type", "text/xml; charset=utf-8")
-		w.WriteHeader(http.StatusInternalServerError)
-		_, _ = w.Write(fault)
-	}))
-	defer srv.Close()
-
-	_, err := NewSOAPSubmitter(srv.URL, srv.Client()).Submit(context.Background(), "+", "", "3")
-	if err == nil {
-		t.Fatal("Submit() error = nil, want fault error")
-	}
-	if got := err.Error(); !contains(got, "INVALID_OPERAND") || !contains(got, "operand must not be empty") {
-		t.Fatalf("Submit() error = %q, want it to carry the fault text", got)
-	}
-}
-
-func TestSOAPSubmitterSubmitHTTPError(t *testing.T) {
-	for _, status := range []int{http.StatusUnsupportedMediaType, http.StatusInternalServerError} {
-		t.Run(strconv.Itoa(status), func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				http.Error(w, "boom", status)
-			}))
-			defer srv.Close()
-
-			if _, err := NewSOAPSubmitter(srv.URL, srv.Client()).Submit(context.Background(), "+", "2", "3"); err == nil {
-				t.Fatalf("Submit() error = nil, want error for HTTP %d", status)
-			}
-		})
-	}
-}
 
 func TestStreamResultsResult(t *testing.T) {
 	r := &fakeStreamReader{entries: []stream.Entry{
@@ -426,128 +338,6 @@ func TestHealthUnhealthy(t *testing.T) {
 	}
 }
 
-func TestSOAPSubmitterClientFaultIsInvalidInput(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fault, err := soap.EncodeFault(soap.Fault{Code: "Client", Message: "division by zero"})
-		if err != nil {
-			t.Errorf("EncodeFault: %v", err)
-			return
-		}
-		w.Header().Set("Content-Type", "text/xml; charset=utf-8")
-		w.WriteHeader(http.StatusInternalServerError)
-		_, _ = w.Write(fault)
-	}))
-	defer srv.Close()
-
-	_, err := NewSOAPSubmitter(srv.URL, srv.Client()).Submit(context.Background(), "/", "1", "0")
-	if err == nil {
-		t.Fatal("Submit() error = nil, want fault error")
-	}
-	var invalid *api.InvalidInputError
-	if !errors.As(err, &invalid) {
-		t.Fatalf("Submit() error = %v, want api.InvalidInputError", err)
-	}
-	if invalid.Detail != "division by zero" {
-		t.Fatalf("InvalidInputError.Detail = %q, want %q", invalid.Detail, "division by zero")
-	}
-}
-
-func TestSOAPSubmitterServerFaultIsUnavailable(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fault, err := soap.EncodeFault(soap.Fault{Code: "Server", Message: "backend exploded"})
-		if err != nil {
-			t.Errorf("EncodeFault: %v", err)
-			return
-		}
-		w.Header().Set("Content-Type", "text/xml; charset=utf-8")
-		w.WriteHeader(http.StatusInternalServerError)
-		_, _ = w.Write(fault)
-	}))
-	defer srv.Close()
-
-	_, err := NewSOAPSubmitter(srv.URL, srv.Client()).Submit(context.Background(), "+", "2", "3")
-	if err == nil {
-		t.Fatal("Submit() error = nil, want fault error")
-	}
-	var invalid *api.InvalidInputError
-	if errors.As(err, &invalid) {
-		t.Fatalf("Submit() error = %v, want a server fault, not api.InvalidInputError", err)
-	}
-
-	h := api.New(api.Deps{Submitter: stubSubmitter{err: err}})
-	req := httptest.NewRequest(http.MethodPost, "/api/calculate",
-		strings.NewReader(`{"operator":"+","left":"2","right":"3"}`))
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d, want %d; body: %s", rec.Code, http.StatusServiceUnavailable, rec.Body.String())
-	}
-	var body struct {
-		Code string `json:"code"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode error body %q: %v", rec.Body.String(), err)
-	}
-	if body.Code != "UNAVAILABLE" {
-		t.Fatalf("code = %q, want %q", body.Code, "UNAVAILABLE")
-	}
-}
-
-// TestSOAPSubmitterOverloadedFaultMapsToServiceUnavailable proves the whole
-// chain: a SOAP server fault with code OVERLOADED becomes an api.OverloadError
-// carrying the fault message, and the REST API answers it with 503 and
-// code OVERLOADED plus that message as detail.
-func TestSOAPSubmitterOverloadedFaultMapsToServiceUnavailable(t *testing.T) {
-	const faultMessage = "backend queue is full"
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fault, err := soap.EncodeFault(soap.Fault{Code: "OVERLOADED", Message: faultMessage})
-		if err != nil {
-			t.Errorf("EncodeFault: %v", err)
-			return
-		}
-		w.Header().Set("Content-Type", "text/xml; charset=utf-8")
-		w.WriteHeader(http.StatusInternalServerError)
-		_, _ = w.Write(fault)
-	}))
-	defer srv.Close()
-
-	_, err := NewSOAPSubmitter(srv.URL, srv.Client()).Submit(context.Background(), "+", "2", "3")
-	if err == nil {
-		t.Fatal("Submit() error = nil, want overload fault error")
-	}
-
-	h := api.New(api.Deps{Submitter: stubSubmitter{err: err}})
-	req := httptest.NewRequest(http.MethodPost, "/api/calculate",
-		strings.NewReader(`{"operator":"+","left":"2","right":"3"}`))
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d, want %d; body: %s", rec.Code, http.StatusServiceUnavailable, rec.Body.String())
-	}
-	var body struct {
-		Code   string `json:"code"`
-		Detail string `json:"detail"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode error body %q: %v", rec.Body.String(), err)
-	}
-	if body.Code != "OVERLOADED" {
-		t.Errorf("code = %q, want %q", body.Code, "OVERLOADED")
-	}
-	if body.Detail != faultMessage {
-		t.Errorf("detail = %q, want %q", body.Detail, faultMessage)
-	}
-}
-
-// stubSubmitter is a hand-written api.Submitter returning a fixed error.
-type stubSubmitter struct{ err error }
-
-func (s stubSubmitter) Submit(context.Context, string, string, string) (string, error) {
-	return "", s.err
-}
-
 // fakeStreamReader is a hand-written StreamReader.
 type fakeStreamReader struct {
 	entries []stream.Entry
@@ -594,61 +384,4 @@ type fakePinger struct {
 
 func (f fakePinger) PingContext(ctx context.Context) error {
 	return f.err
-}
-
-// TestSOAPSubmitterInjectsTraceparent proves that Submit propagates the span
-// in the context: the outgoing HTTP request carries a traceparent header whose
-// trace id and span id are exactly those of the current span.
-func TestSOAPSubmitterInjectsTraceparent(t *testing.T) {
-	prev := otel.GetTextMapPropagator()
-	otel.SetTextMapPropagator(propagation.TraceContext{})
-	t.Cleanup(func() { otel.SetTextMapPropagator(prev) })
-
-	var gotTraceparent string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotTraceparent = r.Header.Get("traceparent")
-		resp, err := soap.EncodeSubmitResponse(soap.SubmitResponse{Accepted: true, CalculationID: "calc-1"})
-		if err != nil {
-			t.Errorf("EncodeSubmitResponse: %v", err)
-			return
-		}
-		w.Header().Set("Content-Type", "text/xml; charset=utf-8")
-		_, _ = w.Write(resp)
-	}))
-	defer srv.Close()
-
-	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(tracetest.NewSpanRecorder()))
-	defer func() { _ = tp.Shutdown(context.Background()) }()
-
-	ctx, span := tp.Tracer("frontend-test").Start(context.Background(), "submit")
-	defer span.End()
-	wantTraceID := span.SpanContext().TraceID().String()
-	wantSpanID := span.SpanContext().SpanID().String()
-
-	if _, err := NewSOAPSubmitter(srv.URL, srv.Client()).Submit(ctx, "+", "2", "3"); err != nil {
-		t.Fatalf("Submit() error = %v, want nil", err)
-	}
-
-	if gotTraceparent == "" {
-		t.Fatal("HTTP request carried no traceparent header")
-	}
-	parts := strings.Split(gotTraceparent, "-")
-	if len(parts) != 4 {
-		t.Fatalf("traceparent = %q, want the 4-field W3C format", gotTraceparent)
-	}
-	if parts[1] != wantTraceID {
-		t.Errorf("traceparent trace id = %q, want %q", parts[1], wantTraceID)
-	}
-	if parts[2] != wantSpanID {
-		t.Errorf("traceparent span id = %q, want %q", parts[2], wantSpanID)
-	}
-}
-
-func contains(s, sub string) bool {
-	for i := 0; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub {
-			return true
-		}
-	}
-	return false
 }

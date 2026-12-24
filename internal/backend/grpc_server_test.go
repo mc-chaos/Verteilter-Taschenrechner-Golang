@@ -1,9 +1,8 @@
 package backend
 
 // These tests pin the gRPC Calculator service: it reuses the same validation,
-// limiter and Save-before-Publish order as the SOAP endpoint, and reports
-// failures through gRPC status codes (InvalidArgument, ResourceExhausted,
-// Internal) instead of SOAP faults.
+// limiter and Save-before-Publish order, and reports failures through gRPC
+// status codes (InvalidArgument, ResourceExhausted, Internal).
 
 import (
 	"context"
