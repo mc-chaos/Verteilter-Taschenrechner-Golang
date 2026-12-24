@@ -1,9 +1,10 @@
 ---
 id: TASK-13.3
 title: '[decision] Q45: accept M11 and close TASK-13.2'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-24 20:44'
+updated_date: '2026-12-24 21:01'
 labels: []
 milestone: m-11
 dependencies: []
@@ -18,3 +19,13 @@ ordinal: 94000
 Frage an das Council: Gilt M11 (menschliche Abnahme mit Sign-off in TASK-13.2) mit dem vorliegenden Nachweis als abgenommen und TASK-13.2 sowie TASK-13 geschlossen?
 Nachweis: go test ./... 0, go vet 0, gofmt leer; Robot-Auth-Suite 5/5 PASS (Login, Sperre ohne Login, Logout, Userwechsel, getrennte History); OIDC-Login/Logout gegen Rauthy belegt; Login-Pflicht (ADR-013), History pro Owner inkl. Admin-Union 30 und Retention pro Owner; gRPC statt SOAP mit TLS (ADR-014); WebUI über HTTPS auf Port 8100; CI grün; M0–M10 und M12 abgeschlossen und archiviert.
 <!-- SECTION:DESCRIPTION:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-24 21:01
+---
+Council Q45: 1 vote (Workroot: ja). Result: M11 accepted; TASK-13.2 and TASK-13 closed. Evidence: go test ./... 0, go vet 0, gofmt clean; Robot auth suite 5/5; OIDC login/logout against Rauthy; login required (ADR-013); per-owner history with admin union 30 and per-owner retention; gRPC with TLS (ADR-014); WebUI HTTPS on 8100; CI green. Rundruf 2026-12-24T20:45Z, Frist 15 min.
+---
+<!-- COMMENTS:END -->
