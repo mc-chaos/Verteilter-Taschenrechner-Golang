@@ -8,7 +8,6 @@ package backend
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -17,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/calc"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/soap"
 )
 
@@ -82,16 +80,6 @@ func New(deps Deps) http.Handler {
 }
 
 func handleSubmit(w http.ResponseWriter, r *http.Request, deps Deps) {
-	if err := deps.Limiter.acquire(r.Context()); err != nil {
-		if errors.Is(err, errOverloaded) {
-			writeFault(w, "Server", "OVERLOADED: too many requests")
-		} else {
-			writeFault(w, "Client", "request cancelled while waiting for capacity")
-		}
-		return
-	}
-	defer deps.Limiter.release()
-
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "text/xml" {
 		http.Error(w, "unsupported media type", http.StatusUnsupportedMediaType)
@@ -121,46 +109,9 @@ func handleSubmit(w http.ResponseWriter, r *http.Request, deps Deps) {
 		return
 	}
 
-	if err := calc.Validate(req.Operator, req.Left, req.Right); err != nil {
-		writeFault(w, "Client", "invalid calculation: "+err.Error())
-		return
-	}
-
-	id, err := newUUID()
+	c, err := submitCalculation(r.Context(), deps, req.Operator, req.Left, req.Right, req.OwnerSub, req.OwnerName)
 	if err != nil {
-		writeFault(w, "Server", "cannot create calculation id")
-		return
-	}
-
-	c := Calculation{
-		ID:        id,
-		Operator:  req.Operator,
-		Left:      req.Left,
-		Right:     req.Right,
-		Result:    "",
-		Status:    statusPending,
-		CreatedAt: time.Now().UTC(),
-		OwnerSub:  req.OwnerSub,
-		OwnerName: req.OwnerName,
-	}
-
-	if err := deps.Store.Save(r.Context(), c); err != nil {
-		writeFault(w, "Server", "cannot persist calculation")
-		return
-	}
-
-	payload, err := json.Marshal(job{
-		CalculationID: c.ID,
-		Operator:      c.Operator,
-		Left:          c.Left,
-		Right:         c.Right,
-	})
-	if err != nil {
-		writeFault(w, "Server", "cannot encode calculation")
-		return
-	}
-	if err := deps.Publisher.Publish(r.Context(), c.ID, payload); err != nil {
-		writeFault(w, "Server", "cannot queue calculation")
+		writeSubmitFault(w, err.(*submitError))
 		return
 	}
 
@@ -181,6 +132,18 @@ type job struct {
 	Operator      string `json:"operator"`
 	Left          string `json:"left"`
 	Right         string `json:"right"`
+}
+
+// writeSubmitFault translates a *submitError into a SOAP 1.1 fault. Validation
+// failures and cancelled waits are client faults; overload and internal
+// failures are server faults.
+func writeSubmitFault(w http.ResponseWriter, se *submitError) {
+	switch se.code {
+	case codeInvalid, codeCancelled:
+		writeFault(w, "Client", se.detail)
+	default:
+		writeFault(w, "Server", se.detail)
+	}
 }
 
 // writeFault answers with a SOAP 1.1 fault. SOAP 1.1 faults use HTTP 500.

@@ -17,8 +17,10 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"google.golang.org/grpc"
 
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/backend"
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/grpcapi"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/store"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/stream"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/telemetry"
@@ -27,6 +29,9 @@ import (
 const (
 	startupTimeout  = 5 * time.Second
 	shutdownTimeout = 10 * time.Second
+	// maxRecvMsgSize bounds a single gRPC request to 64 KiB, matching the
+	// SOAP body limit.
+	maxRecvMsgSize = 64 * 1024
 )
 
 func main() {
@@ -37,6 +42,7 @@ func main() {
 
 func run() error {
 	addr := envOr("BACKEND_ADDR", ":8081")
+	grpcAddr := envOr("BACKEND_GRPC_ADDR", ":8083")
 	redisAddr := envOr("REDIS_ADDR", "localhost:6379")
 	streamName := envOr("CALCULATION_STREAM", "calculations")
 	maxConcurrent, err := envInt("BACKEND_MAX_CONCURRENT", backend.DefaultCapacity.MaxConcurrent)
@@ -118,8 +124,15 @@ func run() error {
 		Limiter:   &backend.Limiter{MaxConcurrent: maxConcurrent, MaxWaiting: maxWaiting},
 	})
 
-	log.Printf("backend listening on %s (db: %t, redis: %s, stream: %s, capacity: %d/%d)", addr, dsn != "", redisAddr, streamName, maxConcurrent, maxWaiting)
-	return serve(addr, telemetry.Middleware(handler))
+	grpcSrv := grpc.NewServer(grpc.MaxRecvMsgSize(maxRecvMsgSize))
+	grpcapi.RegisterCalculatorServer(grpcSrv, backend.NewService(backend.Deps{
+		Store:     calculationStore{store: store.New(db)},
+		Publisher: streamPublisher{client: streamClient, stream: streamName},
+		Limiter:   &backend.Limiter{MaxConcurrent: maxConcurrent, MaxWaiting: maxWaiting},
+	}))
+
+	log.Printf("backend listening on %s (grpc: %s, db: %t, redis: %s, stream: %s, capacity: %d/%d)", addr, grpcAddr, dsn != "", redisAddr, streamName, maxConcurrent, maxWaiting)
+	return serve(addr, telemetry.Middleware(handler), grpcAddr, grpcSrv)
 }
 
 // calculationStore adapts the PostgreSQL store to the backend's Store contract.
@@ -168,8 +181,9 @@ func (p streamPublisher) Publish(ctx context.Context, id string, payload []byte)
 	return err
 }
 
-// serve runs handler on addr until SIGINT or SIGTERM, then shuts it down.
-func serve(addr string, handler http.Handler) error {
+// serve runs the HTTP handler on addr and the gRPC server on grpcAddr until
+// SIGINT or SIGTERM, then shuts both down.
+func serve(addr string, handler http.Handler, grpcAddr string, grpcSrv *grpc.Server) error {
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           handler,
@@ -179,15 +193,24 @@ func serve(addr string, handler http.Handler) error {
 		IdleTimeout:       60 * time.Second,
 	}
 
+	lis, err := net.Listen("tcp", grpcAddr)
+	if err != nil {
+		return err
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	errCh := make(chan error, 1)
+	errCh := make(chan error, 2)
 	go func() { errCh <- srv.ListenAndServe() }()
+	go func() { errCh <- grpcSrv.Serve(lis) }()
 
 	select {
 	case err := <-errCh:
 		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		if errors.Is(err, grpc.ErrServerStopped) {
 			return nil
 		}
 		return err
@@ -196,6 +219,7 @@ func serve(addr string, handler http.Handler) error {
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
+	grpcSrv.GracefulStop()
 	return srv.Shutdown(shutdownCtx)
 }
 

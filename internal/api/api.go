@@ -44,6 +44,16 @@ type InvalidInputError struct {
 // Error implements error.
 func (e *InvalidInputError) Error() string { return e.Detail }
 
+// UpstreamError reports that the backend failed while handling the request.
+// The API answers it with 503 and code UNAVAILABLE, like any other unknown
+// dependency error.
+type UpstreamError struct {
+	Detail string
+}
+
+// Error implements error.
+func (e *UpstreamError) Error() string { return e.Detail }
+
 // Submitter accepts one calculation and returns its ID.
 type Submitter interface {
 	Submit(ctx context.Context, operator, left, right string) (string, error)
