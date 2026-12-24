@@ -1,9 +1,10 @@
 ---
 id: TASK-19.7
 title: '[decision] Q44: transport security for the internal gRPC connection'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-24 19:04'
+updated_date: '2026-12-24 19:22'
 labels: []
 dependencies: []
 parent_task_id: TASK-19
@@ -24,3 +25,13 @@ Frage: Wird die gRPC-Verbindung zwischen Frontend und Backend innerhalb des Comp
 <!-- AC:BEGIN -->
 - [ ] #1 Council-Mehrheit zu Q44 ist dokumentiert und im Ticket festgehalten
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-24 19:22
+---
+Council Q44: 1 vote (Workroot: nein = B). Decision: TLS for the internal gRPC connection with runtime-generated certificates; healthchecks adjusted.
+---
+<!-- COMMENTS:END -->

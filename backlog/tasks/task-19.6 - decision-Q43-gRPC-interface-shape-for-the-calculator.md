@@ -1,9 +1,10 @@
 ---
 id: TASK-19.6
 title: '[decision] Q43: gRPC interface shape for the calculator'
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-24 19:04'
+updated_date: '2026-12-24 19:22'
 labels: []
 dependencies: []
 parent_task_id: TASK-19
@@ -26,3 +27,13 @@ Kontext: Frontend ist SOAP-Client, Backend SOAP-Handler; Owner-Felder (`ownerSub
 <!-- AC:BEGIN -->
 - [ ] #1 Council-Mehrheit zu Q43 ist dokumentiert und im Ticket festgehalten
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-24 19:22
+---
+Council Q43: 1 vote (Workroot: ja = A). Decision: unary Calculate with job id; results stay on the Redis stream. Rundruf 2026-12-24T19:05Z, Frist 15 min.
+---
+<!-- COMMENTS:END -->
