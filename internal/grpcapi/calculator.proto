@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package verteilter.taschenrechner.v1;
+
+option go_package = "github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/grpcapi;grpcapi";
+
+service Calculator {
+  rpc SubmitCalculation (SubmitCalculationRequest) returns (SubmitCalculationResponse);
+}
+
+message SubmitCalculationRequest {
+  string operator = 1;
+  string left = 2;
+  string right = 3;
+  string owner_sub = 4;
+  string owner_name = 5;
+}
+
+message SubmitCalculationResponse {
+  bool accepted = 1;
+  string calculation_id = 2;
+}
