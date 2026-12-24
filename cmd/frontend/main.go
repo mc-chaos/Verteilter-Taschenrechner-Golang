@@ -3,8 +3,11 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -16,6 +19,7 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/api"
@@ -110,7 +114,11 @@ func run() error {
 		}
 	}()
 
-	grpcConn, err := grpc.NewClient(backendGRPCAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	creds, err := grpcTransportCredentials(os.Getenv("BACKEND_GRPC_TLS_CA"), envOr("BACKEND_GRPC_TLS_SERVER_NAME", "backend"))
+	if err != nil {
+		return err
+	}
+	grpcConn, err := grpc.NewClient(backendGRPCAddr, grpc.WithTransportCredentials(creds))
 	if err != nil {
 		return err
 	}
@@ -209,6 +217,27 @@ func serve(addr string, handler http.Handler) error {
 	return srv.Shutdown(shutdownCtx)
 }
 
+// grpcTransportCredentials builds the transport credentials for the backend
+// gRPC connection. When BACKEND_GRPC_TLS_CA points at a CA or server
+// certificate, the client verifies it against that trust store and pins the
+// server name to BACKEND_GRPC_TLS_SERVER_NAME (default "backend"). Without a
+// CA the connection stays plaintext for local development.
+func grpcTransportCredentials(caPath, serverName string) (credentials.TransportCredentials, error) {
+	if caPath == "" {
+		return insecure.NewCredentials(), nil
+	}
+	pemBytes, err := os.ReadFile(caPath)
+	if err != nil {
+		return nil, fmt.Errorf("frontend: read backend TLS CA: %w", err)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(pemBytes) {
+		return nil, fmt.Errorf("frontend: no certificates found in %s", caPath)
+	}
+	return credentials.NewTLS(&tls.Config{RootCAs: pool, ServerName: serverName}), nil
+}
+
+// envOr returns the value of key when set and non-empty, otherwise fallback.
 func envOr(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
