@@ -19,7 +19,7 @@ in [architecture.md](architecture.md).
 ## 2. Summary
 
 The user enters two integer operands and one operator in the WebUI. The
-frontend submits the request over SOAP 1.1 to the backend. The backend
+frontend submits the request over gRPC with TLS to the backend. The backend
 validates the input, persists the accepted calculation in PostgreSQL, then
 appends a job to a Redis Stream. Operator services consume the job, compute
 the result with `math/big` and publish it to the result stream. The frontend
@@ -69,10 +69,10 @@ Priorities use `must`, `should` and `could`. Each criterion is testable.
 | FR-016 | Poll `GET /api/results/{id}` from the UI every 500 ms for at most 5 s. | must | The UI stops polling after a result, an error or 5 s and shows a timeout state. |
 | FR-017 | Consume results in the frontend with `XREAD BLOCK 5000`. | must | The frontend receives result entries within the blocking window without busy waiting. |
 | FR-018 | Apply backpressure at 16 concurrent and 128 waiting calculations and return `503` beyond that. | must | Load tests reach the limit and receive `503` with a stable code. |
-| FR-019 | Provide a SOAP 1.1 interface between frontend and backend with operation `SubmitCalculation` in namespace `urn:verteilter-taschenrechner:soap:v1`. | must | Requests and responses validate against the WSDL contract. |
-| FR-020 | Describe the SOAP contract with a WSDL document and implement it by hand with `encoding/xml`. | must | No SOAP framework is imported; the WSDL is the reference for tests. |
+| FR-019 | Provide a unary gRPC interface between frontend and backend with RPC `SubmitCalculation` defined in `internal/grpcapi/calculator.proto` (ADR-014). | must | Requests and responses conform to the protobuf contract. |
+| FR-020 | Describe the gRPC contract with a protobuf definition and generate the Go stubs from it; `internal/grpcapi/calculator.proto` is the reference. | must | The generated stubs in `internal/grpcapi` match the proto file. |
 | FR-021 | Answer `SubmitCalculation` with a pure acceptance confirmation (`accepted` and `calculation_id`), not with the arithmetic result. | must | The response contains no result field. |
-| FR-022 | Harden the XML parser against XXE and limit request bodies to 64 KiB. | must | A payload with DOCTYPE or an external entity is rejected; an oversized body returns `413`/`400`. |
+| FR-022 | Protect the internal gRPC hop with TLS using runtime-generated certificates and limit requests to 64 KiB via `MaxRecvMsgSize`; map errors to `invalid_argument`, `resource_exhausted` and `internal`. | must | Certificates are generated at startup into `/run/grpc-tls` and configured via `BACKEND_GRPC_TLS_*`; oversized messages are rejected; error mapping is covered by tests. |
 | FR-023 | Backend enqueues the calculation; the result-worker dispatches to the operator service over HTTP/JSON. | must | Each operator has a service endpoint and the result-worker uses it. |
 | FR-024 | Store calculations in PostgreSQL 16 in the `calculations` table with a UUID, operands, operator, result and `created_at` (`TIMESTAMPTZ`) as the only timestamp source. | must | The schema migration exists and `created_at` is set by the database. |
 | FR-025 | Extend the schema in M10 with `owner_sub`, `owner_name` and `status` (`done`, `error`, `timeout`). | must | A forward migration adds the columns without data loss. |
@@ -93,7 +93,7 @@ Priorities use `must`, `should` and `could`. Each criterion is testable.
 | ID | Requirement | Category | Target value |
 |----|-------------|----------|--------------|
 | NFR-001 | Arithmetic is exact for all accepted inputs. | Correctness | Property tests compare against an independent reference implementation. |
-| NFR-002 | Untrusted input is bounded and parsed safely. | Security | 64 KiB request limit, 100 digits per operand, no DOCTYPE or external entities. |
+| NFR-002 | Untrusted input is bounded and parsed safely. | Security | 64 KiB request limit (`MaxRecvMsgSize`), 100 digits per operand, TLS on the internal gRPC hop. |
 | NFR-003 | A calculation is either answered or shown as a timeout within one waiting cycle. | Latency | UI feedback within 5 s. |
 | NFR-004 | Accepted work and history survive process restarts. | Durability | Persistence before queueing; history verified after restart. |
 | NFR-005 | Every request is traceable end to end. | Observability | One trace per request; logs and metrics correlated by trace ID. |
@@ -246,16 +246,29 @@ and `operator`. Operands are decimal integer strings; the operator is one of
 
 The machine-readable contract is [specs/rest.yaml](specs/rest.yaml).
 
-### 7.2 Internal SOAP 1.1 interface
+### 7.2 Internal gRPC interface
 
-- Transport: HTTP/1.1, SOAP 1.1 envelope.
-- Contract: WSDL document; implementation hand-written with `encoding/xml`.
-- Namespace: `urn:verteilter-taschenrechner:soap:v1`.
-- Operation: `SubmitCalculation`.
-- Response: acceptance confirmation with `accepted` and `calculation_id`;
-  never the arithmetic result.
-- Limits: 64 KiB request body; DOCTYPE and external entities are rejected.
-- Contract document: [specs/calculator.wsdl](specs/calculator.wsdl).
+- Transport: HTTP/2 over TLS; unary RPC (ADR-014).
+- Contract: protobuf definition `internal/grpcapi/calculator.proto` with
+  generated Go stubs in `internal/grpcapi`.
+- Service and RPC: `Calculator.SubmitCalculation`.
+- Request: `operator`, `left`, `right` (required), `owner_sub` and
+  `owner_name` (optional). Response: acceptance confirmation with `accepted`
+  and `calculation_id`; never the arithmetic result.
+- Transport security: TLS with certificates generated at runtime, shared
+  through the `/run/grpc-tls` volume and configured via
+  `BACKEND_GRPC_TLS_CERT`, `BACKEND_GRPC_TLS_KEY`, `BACKEND_GRPC_TLS_CA` and
+  `BACKEND_GRPC_TLS_SERVER_NAME`. The backend listens on `:8083`
+  (`BACKEND_GRPC_ADDR`); the frontend dials `backend:8083`.
+- Limits: 64 KiB `MaxRecvMsgSize`.
+- Error mapping: `invalid_argument` for invalid operands, division by zero
+  and malformed requests; `resource_exhausted` for overload; `internal` for
+  server errors. The result stays asynchronous over the Redis stream and
+  polling.
+- Health: the backend health endpoint remains HTTP on `:8081`.
+- Contract document: `internal/grpcapi/calculator.proto`. The former
+  [specs/calculator.wsdl](specs/calculator.wsdl) is superseded by ADR-014 and
+  kept for history.
 
 ### 7.3 Queue and result stream
 

@@ -93,6 +93,14 @@ SemVer is mandatory for every project. Version tags use the format
 
 ### Changed
 
+- SOAP 1.1 between frontend and backend replaced by gRPC with TLS (ADR-014):
+  unary `SubmitCalculation` (`internal/grpcapi/calculator.proto`) returns the
+  calculation ID while the result stays asynchronous over Redis Streams;
+  errors map to `invalid_argument`, `resource_exhausted` and `internal`; the
+  request limit is 64 KiB via `MaxRecvMsgSize`; TLS certificates are generated
+  at runtime into `/run/grpc-tls` (`BACKEND_GRPC_TLS_*`), server on `:8083`,
+  frontend dials `backend:8083`; backend health stays HTTP on `:8081`;
+  `docs/specs/calculator.wsdl` is superseded and kept for history.
 - Documentation audit for M8: README rewritten for the current project state,
   docs index completed, milestone table updated, stale statements in
   architecture, observability, quality and testing corrected, ADR-011 title

@@ -6,7 +6,7 @@
 
 A web-based integer calculator built as a small distributed system. A
 browser-facing WebUI talks to a Go frontend, which submits calculations over
-SOAP to a Go backend. The backend persists every accepted calculation in
+gRPC with TLS to a Go backend. The backend persists every accepted calculation in
 PostgreSQL, hands it to Redis Streams, and the operator service computes the
 result. The frontend streams the results back and the UI polls until the
 answer arrives. The project is a reference for a cleanly separated,
@@ -31,7 +31,7 @@ observable, reproducible service architecture.
   fully documented distributed Go application that others can run and study
   on a single machine.
 - **Benefit:** Learners and contributors see the complete path from browser
-  input through nginx, frontend, SOAP, backend, database, queue and worker,
+  input through nginx, frontend, gRPC, backend, database, queue and worker,
   including traces, metrics, logs and acceptance tests.
 
 ## 3. Goals and non-goals
@@ -61,8 +61,8 @@ observable, reproducible service architecture.
 
 - Integer calculation with two operands, one operator (`+ - * /`) and
   arbitrary precision via `math/big`.
-- REST/JSON API for the UI, SOAP 1.1 between frontend and backend,
-  HTTP/JSON between backend and operator services.
+- REST/JSON API for the UI, gRPC with TLS between frontend and backend,
+  HTTP/JSON between worker and operator services.
 - PostgreSQL persistence, Redis Streams as the work queue, history and
   retention.
 - Anonymous use first; Rauthy-based authentication in M10.
@@ -95,8 +95,8 @@ everything else stays on internal container networks.
 | Component | Responsibility | Technology |
 |-----------|----------------|------------|
 | WebUI / nginx | Serves static UI assets and proxies the REST API | nginx (pinned image) |
-| Frontend | REST/JSON API, SOAP client, Redis stream consumer, history via read-only DB role | Go 1.27.5 |
-| Backend | SOAP server, validation, persistence, queue producer | Go 1.27.5 |
+| Frontend | REST/JSON API, gRPC client, Redis stream consumer, history via read-only DB role | Go 1.27.5 |
+| Backend | gRPC server, validation, persistence, queue producer | Go 1.27.5 |
 | Result worker | Consumes the job stream, calls the operator service, writes results | Go 1.27.5 |
 | Operator service | Executes arithmetic per operator endpoint | Go 1.27.5 |
 | Database | Durable calculation and history storage | PostgreSQL 16 |
@@ -115,7 +115,7 @@ WebUI (nginx) ── REST/JSON ──► Frontend (Go)
                                  │  │  │
                                  │  │  └── read-only SQL ──► PostgreSQL 16
                                  │  └── XREAD stream ─────► Redis 7
-                                 │ SOAP 1.1 (SubmitCalculation)
+                                 │ gRPC with TLS (SubmitCalculation)
                                  ▼
                               Backend (Go)
                                  │
@@ -148,9 +148,9 @@ All services ── OTLP ──► OTel Collector ──► otel-tui (developmen
 
 - **Data sources:** user input from the WebUI, the `calculations` table in
   PostgreSQL, and the Redis result stream.
-- **Internal interfaces:** REST/JSON between WebUI and frontend; SOAP 1.1
-  between frontend and backend; HTTP/JSON between result-worker and operator
-  service; OTLP to the collector.
+- **Internal interfaces:** REST/JSON between WebUI and frontend; gRPC with
+  TLS between frontend and backend; HTTP/JSON between result-worker and
+  operator service; OTLP to the collector.
 - **External systems:** Rauthy as OIDC provider from M10; no other external
   runtime dependency.
 
@@ -204,7 +204,7 @@ rules and allowed states are described in
 
 | Risk | Impact | Measure |
 |------|--------|---------|
-| Hand-written SOAP/XML parsing is error-prone | Security and interoperability defects | Reject DOCTYPE and external entities, 64 KiB request limit, contract tests against the WSDL |
+| Runtime TLS certificate between frontend and backend | Untrusted or rotated certificates break the internal hop | Certificates generated at startup into `/run/grpc-tls`, server name verification; tests over the RPC path |
 | Persisting and queueing are two systems | Lost or duplicated work if one step fails | Persist before `XADD`, idempotent stream consumer, integration tests |
 | Single-host deployment | No availability if the host fails | Explicit non-goal, documented in architecture and operations |
 | Browser polling has a fixed window | User sees a timeout instead of a result | Clear `timeout` status and a retry path in the UI |

@@ -1,9 +1,9 @@
 # Verteilter-Taschenrechner-Golang
 
 A web-based integer calculator built as a small distributed system: a static
-WebUI behind nginx, a Go frontend, a Go backend speaking SOAP 1.1, an operator
-service, asynchronous workers over Redis Streams, PostgreSQL for durable
-history and OpenTelemetry for traces, metrics and logs.
+WebUI behind nginx, a Go frontend, a Go backend over gRPC with TLS, an
+operator service, asynchronous workers over Redis Streams, PostgreSQL for
+durable history and OpenTelemetry for traces, metrics and logs.
 
 ## Quickstart
 
@@ -65,10 +65,11 @@ Five Go binaries: `frontend`, `backend`, `operator`, `result-worker` and
 under `cmd/`, the code under `internal/`. nginx serves the static WebUI from
 `webui/` and proxies `/api/*`. A calculation is persisted by the backend as
 `pending`, published to a Redis job stream and processed by the result worker
-in a consumer group; the worker calls the operator service and publishes the
-result to a second stream that the frontend reads. The history worker prunes
-stored rows on an interval. PostgreSQL is the durable store, Redis the
-transient queue.
+in a consumer group; the frontend submits the calculation to the backend over
+gRPC with TLS. The worker calls the operator service and publishes the result
+to a second stream that the frontend reads. The history worker prunes stored
+rows on an interval. PostgreSQL is the durable store, Redis the transient
+queue.
 
 Detailed architecture, data flow and interfaces: **[docs/architecture.md](docs/architecture.md)**.
 
@@ -91,7 +92,7 @@ Milestone state according to the backlog and [docs/PROJECT.md](docs/PROJECT.md#1
 | ------ | -------- |
 | `go.mod` | Module definition and dependencies |
 | `cmd/` | Entry points, one directory per binary |
-| `internal/` | Application code (api, backend, calc, frontend, operator, soap, store, stream, telemetry, worker) |
+| `internal/` | Application code (api, auth, backend, calc, frontend, grpcapi, operator, soap (legacy), store, stream, telemetry, worker) |
 | `webui/` | Static WebUI assets (HTML, CSS, JavaScript) |
 | `config/` | nginx, container files, `golangci.yml`, Robot tooling, `env.example` |
 | `services/` | Database init scripts and the OTel collector configuration |

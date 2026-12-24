@@ -21,7 +21,7 @@ telemetry.
   receives a result. From M10 a signed-in user gets a personal history and an
   administrator can inspect retained entries.
 - **Technical goals:** explicit service boundaries, an asynchronous pipeline
-  with durable state before queueing, a hand-written SOAP contract between
+  with durable state before queueing, a typed gRPC contract over TLS between
   frontend and backend, and observability from the start.
 - **Quality attributes:** correctness, security of input parsing, durability
   of history, operability on a single host, maintainability through tests,
@@ -57,8 +57,8 @@ telemetry.
 | Container/Component | Responsibility | Technology |
 |---------------------|----------------|------------|
 | WebUI (nginx) | Serve static assets, terminate the browser edge, proxy `/api/*` | nginx, pinned image |
-| Frontend | REST/JSON API, session handling (M10), SOAP client, stream consumer, history via read-only role | Go 1.27.5 |
-| Backend | SOAP server, input validation, persistence as `pending`, queue producer | Go 1.27.5 |
+| Frontend | REST/JSON API, session handling (M10), gRPC client, stream consumer, history via read-only role | Go 1.27.5 |
+| Backend | gRPC server, input validation, persistence as `pending`, queue producer; HTTP health endpoint on `:8081` | Go 1.27.5 |
 | Operator service | HTTP/JSON arithmetic endpoints `/add`, `/sub`, `/mul`, `/div`, `/health`; pure calculation | Go 1.27.5, `math/big` |
 | Result worker | Consumes the job stream in a consumer group, evaluates over the operator service, updates `done`/`error`, publishes results | Go 1.27.5 |
 | History worker | Prunes stored history on an interval (`HISTORY_KEEP`, `HISTORY_INTERVAL`) | Go 1.27.5 |
@@ -80,8 +80,8 @@ its consequences are recorded in
 [ADR-011](adr/ADR-011-operator-service-split.md).
 
 ```text
-             HTTP                      REST API / SOAP client
-Browser ──────────► nginx ──────────► frontend ──SOAP 1.1──► backend
+             HTTP                      REST API / gRPC client
+Browser ──────────► nginx ──────────► frontend ──gRPC/TLS──► backend
                                         ▲                      │
                                         │ XREAD result stream │ SQL + XADD
                                         │                      ▼
@@ -153,14 +153,14 @@ rejected.
 
 ```text
 Browser ──HTTP──► nginx ──HTTP──► Frontend
-Frontend ──SOAP 1.1 SubmitCalculation──► Backend
+Frontend ──gRPC/TLS SubmitCalculation──► Backend
 Backend ──validate──► PostgreSQL (INSERT) ──► Redis (XADD)
 Backend ──accepted + calculation_id──► Frontend ──202──► Browser
 ```
 
 1. The browser posts operands and operator to `POST /api/calculate`.
 2. nginx forwards the request to the frontend.
-3. The frontend calls `SubmitCalculation` over SOAP 1.1.
+3. The frontend calls the unary RPC `SubmitCalculation` over gRPC with TLS.
 4. The backend validates the input. Invalid input ends here with `400` and
    creates neither a row nor a queue entry.
 5. Valid input is inserted into `calculations` and only then is the job
@@ -223,7 +223,7 @@ Backpressure applies at 16 concurrently processed and 128 waiting jobs
 | Interface | Type | Description |
 |-----------|------|-------------|
 | WebUI ↔ browser | REST/JSON over HTTP | `/api/calculate`, `/api/results/{id}`, `/api/history`, `/api/health` |
-| Frontend → Backend | SOAP 1.1 over HTTP | `SubmitCalculation`, namespace `urn:verteilter-taschenrechner:soap:v1`, WSDL contract, 64 KiB limit |
+| Frontend → Backend | gRPC over TLS | unary `SubmitCalculation` (`internal/grpcapi/calculator.proto`), returns `calculation_id`; runtime-generated certificates in `/run/grpc-tls` (`BACKEND_GRPC_TLS_*`); 64 KiB `MaxRecvMsgSize` |
 | Result-worker → operator service | HTTP/JSON | `POST /add`, `/sub`, `/mul`, `/div` since M5 |
 | Backend/Frontend → PostgreSQL | SQL | Backend read/write, frontend read-only role |
 | Backend/Frontend → Redis | Redis protocol | `XADD`, `XREAD` (with `COUNT`; the frontend uses `BLOCK`, default 5000 ms) |
@@ -231,12 +231,18 @@ Backpressure applies at 16 concurrently processed and 128 waiting jobs
 | All services → Collector | OTLP | Traces, metrics, logs |
 | Frontend → Rauthy (M10) | OIDC | Authorization code with PKCE S256 |
 
-The SOAP endpoint rejects DOCTYPE declarations and external entities, which
-prevents XXE processing.
+The gRPC server listens on `:8083` (`BACKEND_GRPC_ADDR`) and enforces the
+64 KiB request limit through `MaxRecvMsgSize`. Its certificates are generated
+at runtime and shared through the `/run/grpc-tls` volume; the frontend dials
+`backend:8083` and trusts them via `BACKEND_GRPC_TLS_CA` and
+`BACKEND_GRPC_TLS_SERVER_NAME`. The backend health endpoint remains HTTP on
+`:8081`, separate from the gRPC listener.
 
 Machine-readable contracts: [specs/rest.yaml](specs/rest.yaml) for the WebUI
-REST/JSON API and [specs/calculator.wsdl](specs/calculator.wsdl) for the SOAP
-1.1 interface between frontend and backend.
+REST/JSON API and `internal/grpcapi/calculator.proto` for the gRPC interface
+between frontend and backend. The former
+[specs/calculator.wsdl](specs/calculator.wsdl) is superseded by ADR-014 and
+kept for history.
 
 ## 8. Deployment and operations
 
@@ -280,7 +286,7 @@ otel-tui runs on the host for development.
 |----------|-------------------|
 | Browser → nginx | Untrusted client input enters the system |
 | nginx → frontend | Edge to application; session checks begin here (M10) |
-| frontend → backend | SOAP contract; XML parser treats the payload as hostile |
+| frontend → backend | gRPC over TLS with runtime-generated certificates; the protobuf request is untrusted input bounded to 64 KiB |
 | backend → PostgreSQL/Redis | Data boundary with service credentials |
 | result-worker → operator service | Arithmetic boundary with validated operands only |
 | frontend → Rauthy (M10) | Redirect boundary for OIDC; tokens are not logged |
@@ -289,20 +295,22 @@ otel-tui runs on the host for development.
 Each boundary and its threats are documented in
 [threat-model.md](threat-model.md).
 
-- **Error handling:** Stable JSON error codes, fail-closed XML parsing,
-  explicit timeout states, and no partial state on invalid input.
+- **Error handling:** Stable JSON error codes, strict protobuf decoding and
+  bounded messages, explicit timeout states, and no partial state on invalid
+  input.
 - **Configuration:** No secrets in the repository; pinned dependencies;
   configuration is documented per service.
 
-### Error mapping between SOAP and REST
+### Error mapping between gRPC and REST
 
-The frontend translates backend answers into the REST error model
+The frontend translates backend gRPC status codes into the REST error model
 ([SPECS.md](SPECS.md) §7.5):
 
-| Backend answer | REST response |
+| Backend status | REST response |
 |----------------|---------------|
-| SOAP fault with a client fault code (`…Client`) | `400` `INVALID_OPERAND`, the fault message as `detail` |
-| SOAP fault with a server fault code | `503` `UNAVAILABLE` |
+| `invalid_argument` (invalid operands, division by zero, malformed request) | `400` `INVALID_OPERAND`, the status message as `detail` |
+| `resource_exhausted` (overload) | `503` `OVERLOADED`, the status message as `detail` |
+| `internal` or another status | `503` `UNAVAILABLE` |
 | Connection error or undecodable answer | `503` `UNAVAILABLE` |
 
 ### Database driver
