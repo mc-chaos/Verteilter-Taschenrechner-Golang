@@ -18,6 +18,7 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/backend"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/grpcapi"
@@ -124,7 +125,12 @@ func run() error {
 		Limiter:   &backend.Limiter{MaxConcurrent: maxConcurrent, MaxWaiting: maxWaiting},
 	})
 
-	grpcSrv := grpc.NewServer(grpc.MaxRecvMsgSize(maxRecvMsgSize))
+	grpcOpts, err := grpcServerOptions(os.Getenv("BACKEND_GRPC_TLS_CERT"), os.Getenv("BACKEND_GRPC_TLS_KEY"))
+	if err != nil {
+		return err
+	}
+	grpcOpts = append(grpcOpts, grpc.MaxRecvMsgSize(maxRecvMsgSize))
+	grpcSrv := grpc.NewServer(grpcOpts...)
 	grpcapi.RegisterCalculatorServer(grpcSrv, backend.NewService(backend.Deps{
 		Store:     calculationStore{store: store.New(db)},
 		Publisher: streamPublisher{client: streamClient, stream: streamName},
@@ -221,6 +227,25 @@ func serve(addr string, handler http.Handler, grpcAddr string, grpcSrv *grpc.Ser
 	defer cancel()
 	grpcSrv.GracefulStop()
 	return srv.Shutdown(shutdownCtx)
+}
+
+// grpcServerOptions returns the gRPC server options for the configured
+// transport security. When both BACKEND_GRPC_TLS_CERT and BACKEND_GRPC_TLS_KEY
+// are set, the server speaks TLS with that certificate; when neither is set,
+// it stays plaintext for local development. Setting only one is an error, as
+// is a certificate that cannot be loaded.
+func grpcServerOptions(certPath, keyPath string) ([]grpc.ServerOption, error) {
+	if certPath == "" && keyPath == "" {
+		return nil, nil
+	}
+	if certPath == "" || keyPath == "" {
+		return nil, errors.New("backend: BACKEND_GRPC_TLS_CERT and BACKEND_GRPC_TLS_KEY must be set together")
+	}
+	creds, err := credentials.NewServerTLSFromFile(certPath, keyPath)
+	if err != nil {
+		return nil, fmt.Errorf("backend: load gRPC TLS credentials: %w", err)
+	}
+	return []grpc.ServerOption{grpc.Creds(creds)}, nil
 }
 
 func envOr(key, fallback string) string {
