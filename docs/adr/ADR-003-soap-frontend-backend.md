@@ -11,7 +11,7 @@
 
 ## Status
 
-`accepted`
+`superseded by ADR-014`
 
 ## Context
 
