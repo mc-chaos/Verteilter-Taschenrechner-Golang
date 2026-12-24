@@ -12,10 +12,16 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
     -o /out/backend ./cmd/backend
 
 FROM docker.io/library/alpine:3.20.2
-RUN apk add --no-cache ca-certificates \
+# openssl is needed by the entrypoint to create the self-signed gRPC TLS
+# certificate at runtime (TASK-19.1); ca-certificates lets Go verify peers.
+RUN apk add --no-cache ca-certificates openssl \
     && addgroup -g 65532 nonroot \
-    && adduser -D -u 65532 -G nonroot nonroot
-USER 65532:65532
+    && adduser -D -u 65532 -G nonroot nonroot \
+    && mkdir -p /run/grpc-tls \
+    && chown 65532:65532 /run/grpc-tls
 COPY --from=build /out/backend /usr/local/bin/backend
+COPY config/backend-entrypoint.sh /usr/local/bin/backend-entrypoint.sh
+RUN chmod 755 /usr/local/bin/backend-entrypoint.sh
+USER 65532:65532
 EXPOSE 8081
-ENTRYPOINT ["/usr/local/bin/backend"]
+ENTRYPOINT ["/usr/local/bin/backend-entrypoint.sh"]

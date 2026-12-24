@@ -135,6 +135,12 @@ services:
       BACKEND_MAX_CONCURRENT: ${BACKEND_MAX_CONCURRENT:-16}
       BACKEND_MAX_WAITING: ${BACKEND_MAX_WAITING:-128}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      # gRPC server TLS (TASK-19.1). Material generated at runtime by
+      # config/backend-entrypoint.sh into the shared "grpctls" volume.
+      BACKEND_GRPC_TLS_CERT: "/run/grpc-tls/server.crt"
+      BACKEND_GRPC_TLS_KEY: "/run/grpc-tls/server.key"
+    volumes:
+      - grpctls:/run/grpc-tls
     tmpfs:
       - /tmp
     read_only: true
@@ -182,6 +188,11 @@ services:
       RAUTHY_CLIENT_SECRET: ${RAUTHY_CLIENT_SECRET:-}
       RAUTHY_REDIRECT_URI: ${RAUTHY_REDIRECT_URI:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      # gRPC client TLS (TASK-19.1). Reads the shared certificate as CA.
+      BACKEND_GRPC_TLS_CA: "/run/grpc-tls/server.crt"
+      BACKEND_GRPC_TLS_SERVER_NAME: backend
+    volumes:
+      - grpctls:/run/grpc-tls:ro
     tmpfs:
       - /tmp
     read_only: true
@@ -384,3 +395,4 @@ volumes:
   pgdata:
   rauthydata:
   webuitls:
+  grpctls:
