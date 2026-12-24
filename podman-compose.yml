@@ -167,9 +167,6 @@ services:
       FRONTEND_ADDR: ":8080"
       # gRPC endpoint the frontend uses for calculations (TASK-19.1).
       BACKEND_GRPC_ADDR: "backend:8083"
-      # Deprecated SOAP transport (/ws/); still served by the backend. Keep
-      # for now, remove once the SOAP path is retired.
-      BACKEND_URL: http://backend:8081/ws/calculator
       REDIS_ADDR: redis:6379
       CALCULATION_STREAM: ${CALCULATION_STREAM:-calculations}
       # Result poll timeout; degraded tests set this to 0.
@@ -315,8 +312,8 @@ services:
 
   webui:
     <<: *hardening
-    # Q41: nginx serves the static assets and proxies /api/ to frontend and
-    # /ws/ to backend (see config/nginx.conf).
+    # Q41: nginx serves the static assets and proxies /api/ to frontend
+    # (see config/nginx.conf).
     # The assets and the config are baked into the image
     # (config/webui.Containerfile) instead of bind-mounted.
     # A :z bind mount is relabeled only at container

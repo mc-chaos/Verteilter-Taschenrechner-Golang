@@ -7,10 +7,10 @@ info:
   description: |
     Contract for the browser-facing REST/JSON API of the distributed integer
     calculator. The WebUI frontend serves these endpoints and forwards
-    accepted calculations to the backend over SOAP 1.1
-    (`SubmitCalculation`, see `calculator.wsdl`). Every error response uses
-    the shared error object with a human-readable `detail` and a stable
-    machine-readable `code`.
+    accepted calculations to the backend over gRPC with TLS
+    (`SubmitCalculation`, see `internal/grpcapi/calculator.proto`). Every
+    error response uses the shared error object with a human-readable
+    `detail` and a stable machine-readable `code`.
   license:
     name: GPL-3.0
 servers:

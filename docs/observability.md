@@ -172,14 +172,15 @@ following is the state that the source files prove today.
 | --- | --- | --- |
 | Browser → nginx | none | nginx is a proxy only and carries no OpenTelemetry instrumentation |
 | nginx → frontend (`/api/`) | `telemetry.Middleware` in `cmd/frontend` | span per HTTP request |
-| frontend → backend (SOAP) | `telemetry.Middleware` in `cmd/backend` | span per HTTP request, child of the frontend span |
+| frontend → backend (gRPC) | none | the gRPC server has no interceptor and creates no span |
+| frontend → backend (health HTTP) | `telemetry.Middleware` in `cmd/backend` | span per HTTP request on the remaining HTTP paths |
 | backend → PostgreSQL | none | the database client is not instrumented |
 | backend → Redis | none | the queue client is not instrumented |
 | frontend → Redis | none | the queue client is not instrumented |
 | result-worker → operator | none | the HTTP client is not instrumented |
 
 Each middleware span is a server span named `<method> <path>`, for example
-`POST /api/calculate` or `POST /ws/calculator`. It records
+`POST /api/calculate` or `GET /api/health`. It records
 `http.request.method`, `url.path` and `http.response.status_code`; a response
 status of 500 or higher sets the span status to error. The handler response,
 including error codes, is passed through unchanged.
@@ -196,11 +197,13 @@ Two gaps remain in the running services:
 
 - No span is created for the nginx hop, and the PostgreSQL and Redis clients
   are not instrumented.
-- No outgoing call besides the frontend's SOAP request injects `traceparent`.
+- The frontend injects `traceparent` into the outgoing gRPC metadata, but the
+  backend gRPC server has no interceptor that extracts it, so the gRPC
+  `SubmitCalculation` call is not connected to the frontend span.
 
 `telemetry.Setup` installs `propagation.TraceContext{}` as the global
 propagator, and `internal/frontend` injects `traceparent` into the outgoing
-SOAP request, so the backend span is connected to the frontend span.
+gRPC request; extraction on the backend side still has to be added.
 
 ### 11.3 Log correlation with `LogAttrs`
 

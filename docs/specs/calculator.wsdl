@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Interface contract for the internal SOAP 1.1 service between the WebUI
-  frontend (client) and the calculation backend (server).
+  Superseded by ADR-014; kept for history.
+  This WSDL is no longer the active contract between frontend and backend.
+  The active contract is internal/grpcapi/calculator.proto.
+
+  Former interface contract for the internal SOAP 1.1 service between the
+  WebUI frontend (client) and the calculation backend (server).
   Endpoint: POST /ws/calculator
   Security: the XML parser must reject DOCTYPE declarations and external
   entities (XXE), and the request body is limited to 64 KiB.

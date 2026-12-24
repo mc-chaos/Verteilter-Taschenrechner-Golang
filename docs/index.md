@@ -25,7 +25,7 @@ index and to `docs/PROJECT.md`.
 | Project documentation | [PROJECT.md](PROJECT.md) | Project overview (vision, scope, architecture) |
 | Architecture | [architecture.md](architecture.md) | Architecture skeleton (C4, interfaces) |
 | Specification | [SPECS.md](SPECS.md) | Requirements and specification skeleton |
-| API specs | [specs/rest.yaml](specs/rest.yaml), [specs/calculator.wsdl](specs/calculator.wsdl) | REST/JSON API and SOAP 1.1 contract |
+| API specs | [specs/rest.yaml](specs/rest.yaml), `internal/grpcapi/calculator.proto`, [specs/calculator.wsdl](specs/calculator.wsdl) (superseded) | REST/JSON API, gRPC contract and historical SOAP WSDL |
 | Architecture decisions | [adr/README.md](adr/README.md) | ADR directory, template and process |
 | Product decisions | [pdr/README.md](pdr/README.md) | PDR directory, template and process |
 | Tools and sources | [tools.md](tools.md) | Sources and project-local procurement of the tools |
