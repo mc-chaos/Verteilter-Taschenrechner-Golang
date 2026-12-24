@@ -127,6 +127,8 @@ services:
     environment:
       PG_DSN: ${PG_DSN}
       BACKEND_ADDR: ":8081"
+      # gRPC server for calculation requests (TASK-19.1). Internal only.
+      BACKEND_GRPC_ADDR: ":8083"
       REDIS_ADDR: redis:6379
       CALCULATION_STREAM: ${CALCULATION_STREAM:-calculations}
       # Backpressure limits; degraded tests set these to 0.
@@ -157,6 +159,10 @@ services:
       # Read-only role. If empty, the frontend falls back to PG_DSN.
       PG_DSN_READONLY: ${PG_DSN_READONLY:-}
       FRONTEND_ADDR: ":8080"
+      # gRPC endpoint the frontend uses for calculations (TASK-19.1).
+      BACKEND_GRPC_ADDR: "backend:8083"
+      # Deprecated SOAP transport (/ws/); still served by the backend. Keep
+      # for now, remove once the SOAP path is retired.
       BACKEND_URL: http://backend:8081/ws/calculator
       REDIS_ADDR: redis:6379
       CALCULATION_STREAM: ${CALCULATION_STREAM:-calculations}
