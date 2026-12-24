@@ -1,139 +1,23 @@
 // Package frontend adapts the calculator's infrastructure to the
-// browser-facing API interfaces: SOAP submission to the backend, result
+// browser-facing API interfaces: gRPC submission to the backend, result
 // reading from Redis Streams, history from PostgreSQL and a health probe.
 package frontend
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
-	"net/url"
 	"os"
-	"strings"
 	"time"
-
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/propagation"
 
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/api"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/auth"
-	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/soap"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/store"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/stream"
 )
 
-// submitSOAPAction is the SOAPAction of the SubmitCalculation operation
-// (docs/specs/calculator.wsdl).
-const submitSOAPAction = soap.Namespace + "#SubmitCalculation"
-
-// maxBodyBytes bounds how much of a SOAP answer is read.
-const maxBodyBytes = 64 << 10
-
 // resultsReadCount is the number of stream entries read per XREAD.
 const resultsReadCount = 100
-
-// SOAPSubmitter submits calculations to the backend over SOAP 1.1.
-type SOAPSubmitter struct {
-	endpoint string
-	client   *http.Client
-}
-
-// submitPath is the backend's SOAP route. It is appended when the configured
-// endpoint is only a base URL without a path.
-const submitPath = "/ws/calculator"
-
-// NewSOAPSubmitter builds a Submitter that posts to endpoint with client.
-func NewSOAPSubmitter(endpoint string, client *http.Client) *SOAPSubmitter {
-	if u, err := url.Parse(endpoint); err == nil && (u.Path == "" || u.Path == "/") {
-		endpoint = strings.TrimRight(endpoint, "/") + submitPath
-	}
-	return &SOAPSubmitter{endpoint: endpoint, client: client}
-}
-
-// Submit sends one calculation and returns the backend's calculation ID. A
-// session in ctx identifies the owner, which travels with the SOAP request so
-// the backend persists the row under that user.
-func (s *SOAPSubmitter) Submit(ctx context.Context, operator, left, right string) (string, error) {
-	soapReq := soap.SubmitRequest{Operator: operator, Left: left, Right: right}
-	if sess, ok := auth.SessionFrom(ctx); ok {
-		soapReq.OwnerSub = sess.Sub
-		soapReq.OwnerName = sess.Name
-	}
-	body, err := soap.EncodeSubmitRequest(soapReq)
-	if err != nil {
-		return "", fmt.Errorf("frontend: submit: %w", err)
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.endpoint, bytes.NewReader(body))
-	if err != nil {
-		return "", fmt.Errorf("frontend: submit request: %w", err)
-	}
-	req.Header.Set("Content-Type", "text/xml; charset=utf-8")
-	req.Header.Set("SOAPAction", submitSOAPAction)
-	otel.GetTextMapPropagator().Inject(ctx, propagation.HeaderCarrier(req.Header))
-
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("frontend: submit: %w", err)
-	}
-	// The body is fully read below; a Close error carries no extra information.
-	defer func() { _ = resp.Body.Close() }()
-
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
-	if err != nil {
-		return "", fmt.Errorf("frontend: read submit answer: %w", err)
-	}
-
-	if fault, ferr := soap.DecodeFault(data); ferr == nil {
-		if isClientFault(fault.Code) {
-			return "", fmt.Errorf("frontend: submit: %w", &api.InvalidInputError{Detail: fault.Message})
-		}
-		if isOverloadFault(fault) {
-			return "", fmt.Errorf("frontend: submit: %w", &api.OverloadError{Detail: fault.Message})
-		}
-		return "", fmt.Errorf("frontend: submit: %w", fault)
-	}
-
-	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusAccepted {
-		return "", fmt.Errorf("frontend: submit: HTTP %d: %s", resp.StatusCode, excerpt(data))
-	}
-
-	answer, err := soap.DecodeSubmitResponse(data)
-	if err != nil {
-		return "", fmt.Errorf("frontend: decode submit answer: %w", err)
-	}
-	if !answer.Accepted {
-		return "", fmt.Errorf("frontend: submit: calculation not accepted")
-	}
-	return answer.CalculationID, nil
-}
-
-// isClientFault reports whether a SOAP 1.1 fault code denotes a client
-// (validation) error. The backend sends "Client"; other stacks prefix it,
-// for example "SOAP-ENV:Client".
-func isClientFault(code string) bool {
-	return strings.HasSuffix(code, "Client")
-}
-
-// isOverloadFault reports whether a SOAP fault denotes backpressure. The
-// backend sends the code "Server" and names OVERLOADED in the message; other
-// stacks may carry it in the code instead ("Server.OVERLOADED").
-func isOverloadFault(f soap.Fault) bool {
-	return strings.Contains(strings.ToUpper(f.Code+" "+f.Message), "OVERLOADED")
-}
-
-// excerpt shortens a response body for an error message.
-func excerpt(data []byte) string {
-	const max = 200
-	text := strings.TrimSpace(string(data))
-	if len(text) > max {
-		return text[:max] + "…"
-	}
-	return text
-}
 
 // StreamReader reads entries from a Redis stream.
 type StreamReader interface {
