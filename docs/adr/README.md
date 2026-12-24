@@ -89,7 +89,7 @@ Create a new ADR file based on this template:
 |-----|-------|--------|
 | [ADR-001](ADR-001-integer-arithmetic.md) | Integer Arithmetic with math/big | accepted |
 | [ADR-002](ADR-002-async-jobs-redis-streams.md) | Asynchronous Jobs with Redis Streams | accepted |
-| [ADR-003](ADR-003-soap-frontend-backend.md) | SOAP 1.1 Between Frontend and Backend | accepted |
+| [ADR-003](ADR-003-soap-frontend-backend.md) | SOAP 1.1 Between Frontend and Backend | superseded by ADR-014 |
 | [ADR-004](ADR-004-postgres-history.md) | PostgreSQL as the Single History Store | accepted |
 | [ADR-005](ADR-005-static-webui-nginx.md) | Static WebUI Behind nginx | accepted |
 | [ADR-006](ADR-006-rootless-podman-compose.md) | Rootless Podman and Compose on a Single Host | accepted |
@@ -100,6 +100,7 @@ Create a new ADR file based on this template:
 | [ADR-011](ADR-011-operator-service-split.md) | Separate service binaries in M5 | accepted |
 | [ADR-012](ADR-012-async-calculation-split.md) | Asynchronous Calculation Split Between Backend and Result Worker | accepted |
 | [ADR-013](ADR-013-login-required.md) | Login Required, No Anonymous Use | accepted |
+| [ADR-014](ADR-014-grpc-between-frontend-and-backend.md) | gRPC Between Frontend and Backend | accepted |
 
 ## Process
 
