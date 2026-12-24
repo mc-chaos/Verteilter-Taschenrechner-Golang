@@ -1,10 +1,10 @@
 ---
 id: TASK-19.2
 title: Complete the Robot auth suite
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-21 20:30'
-updated_date: '2026-12-21 20:30'
+updated_date: '2026-12-24 19:04'
 labels: []
 milestone: m-12
 dependencies: []
@@ -29,5 +29,11 @@ author: fast-generic
 created: 2026-12-21 20:30
 ---
 Stand: Punkt 2 teilweise umgesetzt (Login-Pflicht, History pro User, TASK-17/18 erledigt). Offen: Robot-Tests für Login, Sperre ohne Login, Logout, Userwechsel nach Logout, getrennte History pro User.
+---
+
+author: fast-generic
+created: 2026-12-24 19:04
+---
+Suite tests/acceptance/auth/auth.robot: 5/5 PASS against https://localhost:8100 (login, Sperre ohne Login, Logout, Userwechsel, getrennte History). PR #114.
 ---
 <!-- COMMENTS:END -->
