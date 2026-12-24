@@ -15,6 +15,8 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/api"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/auth"
@@ -37,7 +39,7 @@ func main() {
 
 func run() error {
 	addr := envOr("FRONTEND_ADDR", ":8080")
-	backendURL := envOr("BACKEND_URL", "http://localhost:8081/ws/calculator")
+	backendGRPCAddr := envOr("BACKEND_GRPC_ADDR", "localhost:8083")
 	redisAddr := envOr("REDIS_ADDR", "localhost:6379")
 	streamName := envOr("CALCULATION_STREAM", "calculations")
 	resultStream := envOr("FRONTEND_RESULT_STREAM", envOr("RESULT_STREAM", "results"))
@@ -108,8 +110,18 @@ func run() error {
 		}
 	}()
 
+	grpcConn, err := grpc.NewClient(backendGRPCAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := grpcConn.Close(); err != nil {
+			log.Printf("frontend: close backend connection: %v", err)
+		}
+	}()
+
 	handler := api.New(api.Deps{
-		Submitter: frontend.NewSOAPSubmitter(backendURL, http.DefaultClient),
+		Submitter: frontend.NewGRPCSubmitter(grpcConn),
 		Results:   frontend.NewStreamResults(streamClient, resultStream),
 		History:   frontend.NewHistory(store.New(db)),
 		Health:    frontend.NewHealth(db, redisAddr),
@@ -128,7 +140,7 @@ func run() error {
 		mux.HandleFunc("POST /auth/logout", oidc.Logout)
 	}
 
-	log.Printf("frontend listening on %s (auth: %s, db role source: %s, stream: %s, result stream: %s, backend: %s)", addr, authStatus, roleSource, streamName, resultStream, backendURL)
+	log.Printf("frontend listening on %s (auth: %s, db role source: %s, stream: %s, result stream: %s, backend: %s)", addr, authStatus, roleSource, streamName, resultStream, backendGRPCAddr)
 	return serve(addr, telemetry.Middleware(mux))
 }
 
