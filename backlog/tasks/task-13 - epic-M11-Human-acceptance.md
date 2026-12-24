@@ -5,7 +5,7 @@ status: Done
 assignee:
   - fast-generic
 created_date: '2026-12-20 23:41'
-updated_date: '2026-12-24 21:02'
+updated_date: '2026-12-24 21:33'
 labels: []
 milestone: m-11
 dependencies: []
@@ -29,3 +29,13 @@ Waves: evidence package prep and acceptance session are sequential (evidence bef
 <!-- AC:BEGIN -->
 - [x] #1 Human acceptance is completed with documented evidence for AB1-AB7 and sign-off recorded
 <!-- AC:END -->
+
+## Comments
+
+<!-- COMMENTS:BEGIN -->
+author: fast-generic
+created: 2026-12-24 21:33
+---
+Human confirmation 2026-12-24: Abnahme erfolgreich.
+---
+<!-- COMMENTS:END -->
