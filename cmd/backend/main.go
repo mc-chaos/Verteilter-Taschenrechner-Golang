@@ -1,4 +1,4 @@
-// Command backend serves the calculator's SOAP backend.
+// Command backend serves the calculator's gRPC backend.
 package main
 
 import (
@@ -30,8 +30,7 @@ import (
 const (
 	startupTimeout  = 5 * time.Second
 	shutdownTimeout = 10 * time.Second
-	// maxRecvMsgSize bounds a single gRPC request to 64 KiB, matching the
-	// SOAP body limit.
+	// maxRecvMsgSize bounds a single gRPC request to 64 KiB.
 	maxRecvMsgSize = 64 * 1024
 )
 
@@ -119,11 +118,11 @@ func run() error {
 		}
 	}()
 
-	handler := backend.New(backend.Deps{
+	deps := backend.Deps{
 		Store:     calculationStore{store: store.New(db)},
 		Publisher: streamPublisher{client: streamClient, stream: streamName},
 		Limiter:   &backend.Limiter{MaxConcurrent: maxConcurrent, MaxWaiting: maxWaiting},
-	})
+	}
 
 	grpcOpts, err := grpcServerOptions(os.Getenv("BACKEND_GRPC_TLS_CERT"), os.Getenv("BACKEND_GRPC_TLS_KEY"))
 	if err != nil {
@@ -131,14 +130,13 @@ func run() error {
 	}
 	grpcOpts = append(grpcOpts, grpc.MaxRecvMsgSize(maxRecvMsgSize))
 	grpcSrv := grpc.NewServer(grpcOpts...)
-	grpcapi.RegisterCalculatorServer(grpcSrv, backend.NewService(backend.Deps{
-		Store:     calculationStore{store: store.New(db)},
-		Publisher: streamPublisher{client: streamClient, stream: streamName},
-		Limiter:   &backend.Limiter{MaxConcurrent: maxConcurrent, MaxWaiting: maxWaiting},
-	}))
+	grpcapi.RegisterCalculatorServer(grpcSrv, backend.NewService(deps))
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", backendHealth)
 
 	log.Printf("backend listening on %s (grpc: %s, db: %t, redis: %s, stream: %s, capacity: %d/%d)", addr, grpcAddr, dsn != "", redisAddr, streamName, maxConcurrent, maxWaiting)
-	return serve(addr, telemetry.Middleware(handler), grpcAddr, grpcSrv)
+	return serve(addr, telemetry.Middleware(mux), grpcAddr, grpcSrv)
 }
 
 // calculationStore adapts the PostgreSQL store to the backend's Store contract.
@@ -246,6 +244,13 @@ func grpcServerOptions(certPath, keyPath string) ([]grpc.ServerOption, error) {
 		return nil, fmt.Errorf("backend: load gRPC TLS credentials: %w", err)
 	}
 	return []grpc.ServerOption{grpc.Creds(creds)}, nil
+}
+
+// backendHealth answers the liveness probe. Startup already fails fast when
+// the database or Redis is unreachable, so a running backend is healthy.
+func backendHealth(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write([]byte(`{"status":"ok"}`))
 }
 
 func envOr(key, fallback string) string {

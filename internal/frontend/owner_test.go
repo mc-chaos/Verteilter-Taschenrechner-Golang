@@ -6,14 +6,20 @@ package frontend
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/test/bufconn"
+
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/api"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/auth"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/backend"
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/grpcapi"
 )
 
 // recordingStore captures the calculations the backend persisted.
@@ -29,16 +35,38 @@ type noopPublisher struct{}
 
 func (noopPublisher) Publish(context.Context, string, []byte) error { return nil }
 
+// startBackendGRPC serves the real backend Calculator service over an
+// in-memory bufconn connection and returns a GRPCSubmitter wired to it.
+func startBackendGRPC(t *testing.T, deps backend.Deps) *GRPCSubmitter {
+	t.Helper()
+	lis := bufconn.Listen(1024 * 1024)
+	srv := grpc.NewServer()
+	grpcapi.RegisterCalculatorServer(srv, backend.NewService(deps))
+	go func() { _ = srv.Serve(lis) }()
+	t.Cleanup(srv.Stop)
+
+	conn, err := grpc.NewClient("passthrough:///bufnet",
+		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
+			return lis.DialContext(ctx)
+		}),
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+	)
+	if err != nil {
+		t.Fatalf("grpc.NewClient: %v", err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	return NewGRPCSubmitter(conn)
+}
+
 // TestCalculateFromSessionPersistsOwner proves the whole submit path: a
 // signed-in user posts a calculation to the frontend API, the frontend calls
-// the SOAP backend, and the backend persists the row under that user's
+// the gRPC backend, and the backend persists the row under that user's
 // owner_sub/owner_name. Without it the history of the user is always empty.
 func TestCalculateFromSessionPersistsOwner(t *testing.T) {
 	rec := &recordingStore{}
-	soapSrv := httptest.NewServer(backend.New(backend.Deps{Store: rec, Publisher: noopPublisher{}}))
-	defer soapSrv.Close()
+	submitter := startBackendGRPC(t, backend.Deps{Store: rec, Publisher: noopPublisher{}})
 
-	rest := api.New(api.Deps{Submitter: NewSOAPSubmitter(soapSrv.URL, soapSrv.Client())})
+	rest := api.New(api.Deps{Submitter: submitter})
 	sessions := auth.NewMemoryStore()
 	sessions.Put(context.Background(), "sess-1", auth.Session{Sub: "u1", Name: "Ada Lovelace", Role: "user"})
 	handler := auth.OptionalSession(rest, sessions)

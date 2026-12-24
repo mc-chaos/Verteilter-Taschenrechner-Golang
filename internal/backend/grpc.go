@@ -9,16 +9,16 @@ import (
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/grpcapi"
 )
 
-// Service serves the gRPC Calculator API on top of the same handler logic as
-// the SOAP endpoint: validation, the limiter and Save-before-Publish are
-// shared via submitCalculation.
+// Service serves the gRPC Calculator API on top of the shared submission
+// logic: validation, the limiter and Save-before-Publish are shared via
+// submitCalculation.
 type Service struct {
 	grpcapi.UnimplementedCalculatorServer
 	deps Deps
 }
 
 // NewService builds a gRPC Calculator service from deps. A nil limiter means
-// DefaultCapacity, mirroring New.
+// DefaultCapacity.
 func NewService(deps Deps) *Service {
 	if deps.Limiter == nil {
 		deps.Limiter = &Limiter{
