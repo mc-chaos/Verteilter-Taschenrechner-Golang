@@ -61,12 +61,12 @@ project_start_direct_checks() {
   if _project_start_is_waived "$repo_root" "$key"; then
     echo "OK $key (entfaellt: $PROJECT_START_MARKER_DIR/$key-entfaellt.ok)"
   elif command -v backlog >/dev/null 2>&1; then
-    # --show-completed noetig: abgeschlossene/archivierte Milestones (z. B. M1)
-    # erscheinen nicht in der Standardliste "Active milestones".
-    if (cd "$repo_root" && backlog milestone list --plain --show-completed 2>/dev/null | grep -q 'M1'); then
+    # Aktive, abgeschlossene und archivierte Milestones abdecken: sind alle
+    # archiviert (backlog/archive/milestones/), liefert --show-completed nichts.
+    if (cd "$repo_root" && { backlog milestone list --plain --show-completed 2>/dev/null; backlog milestone list --plain --archived 2>/dev/null; } | grep -q 'M1'); then
       echo "OK $key"
     else
-      echo "FEHLT $key Milestone M1 nicht in 'backlog milestone list --show-completed'"
+      echo "FEHLT $key Milestone M1 nicht in 'backlog milestone list --show-completed/--archived'"
       rc=1
     fi
   else
