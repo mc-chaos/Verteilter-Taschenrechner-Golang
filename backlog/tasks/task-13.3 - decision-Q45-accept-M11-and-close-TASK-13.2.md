@@ -4,9 +4,9 @@ title: '[decision] Q45: accept M11 and close TASK-13.2'
 status: Done
 assignee: []
 created_date: '2026-12-24T20:44:00Z'
-updated_date: '2026-12-26T01:46:06Z'
+updated_date: '2026-12-26T02:33:36Z'
 field_updated_at:
-  content: '2026-12-26T01:46:06.220Z'
+  content: '2026-12-26T02:33:36.546Z'
 labels: []
 milestone: m-11
 dependencies: []
@@ -49,6 +49,15 @@ created: 2026-12-26T01:46:06Z
 ---
 
 Residual risks documented: (1) TLS certificates (WebUI und interne gRPC) are runtime-generated self-signed without external CA, rotation or mTLS; server-side verification only. (2) Retention runs in the history-worker interval (per owner 10, admin union 30); it is eventual, not immediate, and older rows without owner (pre-M10) are not attributed.
+
+---
+
+author: fast-generic
+created: 2026-12-26T02:33:36Z
+
+---
+
+Late votes 2026-12-26 (after deadline): Verteilter-Taschenrechner-Java ja; Verteilter-Taschenrechner-rust ja. Accepted; decision unchanged.
 
 ---
 <!-- COMMENTS:END -->

@@ -4,9 +4,9 @@ title: '[decision] Q43: gRPC interface shape for the calculator'
 status: Done
 assignee: []
 created_date: '2026-12-24T19:04:00Z'
-updated_date: '2026-12-26T01:40:48Z'
+updated_date: '2026-12-26T02:33:36Z'
 field_updated_at:
-  content: '2026-12-26T01:40:48.588Z'
+  content: '2026-12-26T02:33:36.360Z'
 labels: []
 dependencies: []
 parent_task_id: TASK-19
@@ -48,6 +48,15 @@ created: 2026-12-26T01:40:48Z
 ---
 
 Late vote 2026-12-26 (after deadline): Verteilter-Taschenrechner-Python ja = A. Decision unchanged (A).
+
+---
+
+author: fast-generic
+created: 2026-12-26T02:33:36Z
+
+---
+
+Late votes 2026-12-26 (after deadline): Verteilter-Taschenrechner-Java ja = A; Verteilter-Taschenrechner-rust ja = A. Decision unchanged (A).
 
 ---
 <!-- COMMENTS:END -->
