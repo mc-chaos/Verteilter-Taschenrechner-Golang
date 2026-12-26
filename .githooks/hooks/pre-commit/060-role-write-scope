@@ -15,8 +15,9 @@
 # pnpm-lock.yaml, tsconfig.json. Der Prover schreibt Tests, keine Manifeste;
 # Manifeste sind Sache von `smith`.
 #
-# `Role: orchestrator` darf `AGENTS.md` und die Codemap-Dateien
-# (`.slim/codemap.json`, `codemap.md`, `*/codemap.md`) schreiben. Eintraege
+# `Role: orchestrator` darf `AGENTS.md`, die Codemap-Dateien
+# (`.slim/codemap.json`, `codemap.md`, `*/codemap.md`) und `backlog/`
+# (ueber die Backlog-CLI) schreiben. Eintraege
 # mit `*` in der Pfadliste gelten als Glob-Muster, alle anderen als Praefix
 # (endet der Eintrag auf `/`) oder exakter Pfad.
 #
@@ -79,7 +80,7 @@ fi
 role_paths=""
 case "$role" in
 orchestrator)
-  role_paths="AGENTS.md .slim/codemap.json codemap.md */codemap.md"
+  role_paths="AGENTS.md .slim/codemap.json codemap.md */codemap.md backlog/"
   ;;
 governance)
   role_paths="docs/ README.md CHANGELOG.md SECURITY.md .agents/ CLAUDE.md"

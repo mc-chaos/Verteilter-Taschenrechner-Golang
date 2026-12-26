@@ -31,11 +31,13 @@
   //   "typescript": { "disabled": true }
   // }
 
-  // Der Orchestrator dieses Projekts darf Git-Befehle und das Codemap-Skript
-  // (codemap.mjs) ausführen und den
+  // Der Orchestrator dieses Projekts darf Git-Befehle (inkl. `git log`), das
+  // Codemap-Skript (codemap.mjs), die Backlog-CLI (`backlog`) und den Wrapper
+  // `scripts/backlog.sh` ausführen und den
   // Agent-Bus beschreiben (.bus/**: Postfach, Peer-Datei, Dokumente).
   // Dateien schreibt er sonst nur über AGENTS.md und die Codemap-Dateien
-  // (`.slim/codemap.json`, `codemap.md`); eine Git-Ausführung kann den
+  // (`.slim/codemap.json`, `codemap.md`); Schreibhoheit auf `backlog/**` nur
+  // über die CLI. Eine Git-Ausführung kann den
   // Schreibschutz dennoch umgehen (checkout, restore, commit). Die
   // Schreibhoheit der Rollen setzt deshalb der Rollen-Hook durch, nicht diese
   // Schranke. Ohne diesen Block fällt das Projekt auf die Grundregel des
@@ -81,12 +83,18 @@
         "bash": {
           "*": "deny",
           "*git *": "allow",
-          "*codemap.mjs*": "allow"
+          "*codemap.mjs*": "allow",
+          "backlog *": "allow",
+          "*backlog.sh*": "allow",
+          "git log*": "allow"
         },
         "shell": {
           "*": "deny",
           "*git *": "allow",
-          "*codemap.mjs*": "allow"
+          "*codemap.mjs*": "allow",
+          "backlog *": "allow",
+          "*backlog.sh*": "allow",
+          "git log*": "allow"
         }
       }
     }
