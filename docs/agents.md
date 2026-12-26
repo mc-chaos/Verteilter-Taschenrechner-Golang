@@ -25,7 +25,7 @@ requested via a task.
 
 | Role | Write authority | Agent |
 | --- | --- | --- |
-| `orchestrator` | `AGENTS.md`, `.slim/codemap.json`, `codemap.md`, `*/codemap.md` | `orchestrator` |
+| `orchestrator` | `AGENTS.md`, `.slim/codemap.json`, `codemap.md`, `*/codemap.md`, `backlog/` (via `backlog` CLI / `scripts/backlog.sh`) | `orchestrator` |
 | `governance` | `docs/`, `README.md`, `CHANGELOG.md`, `SECURITY.md`, `.agents/`, `CLAUDE.md` | `chronicler`, `documenter` |
 | `smith` | `cmd/`, `internal/`, `go.mod`, `go.sum` | `smith` |
 | `prover` | `tests/`, `internal/*_test.go`, `cmd/*_test.go` | `prover` |
@@ -33,9 +33,11 @@ requested via a task.
 | `backlog` | `backlog/` | `fast-generic` |
 
 The orchestrator may additionally write the bus store `.bus/**`; it remains
-runtime state and is not committed. The hook allows `AGENTS.md` and the
-codemap files (`.slim/codemap.json`, `codemap.md`, `*/codemap.md`) for
-`Role: orchestrator`.
+runtime state and is not committed. The hook allows `AGENTS.md`, the codemap
+files (`.slim/codemap.json`, `codemap.md`, `*/codemap.md`) and `backlog/` for
+`Role: orchestrator`. The orchestrator maintains `backlog/**` exclusively via
+the backlog CLI or `scripts/backlog.sh` in the main checkout (see
+[task-management.md](task-management.md) section 8).
 
 This table is the binding role and path assignment. The hook
 `.githooks/hooks/pre-commit/060-role-write-scope` rejects a commit if staged
@@ -46,8 +48,8 @@ base names `pyproject.toml`, `uv.lock`, `Cargo.toml`, `Cargo.lock`,
 if a commit by `prover` contains such a file under `tests/`, it is rejected.
 
 - The orchestrator writes `AGENTS.md` and the codemap files
-  (`.slim/codemap.json`, `codemap.md` in any directory), no other file;
-  see
+  (`.slim/codemap.json`, `codemap.md` in any directory), and maintains the
+  backlog via the CLI; see
   [AGENTS.md, section 0](../AGENTS.md#0-der-orchestrator-macht-nichts-selbst).
 - **Smith and Prover do not write into each other's area.** The Prover does
   not touch product code under `cmd/` or `internal/`, the Smith does not touch
@@ -67,8 +69,9 @@ if a commit by `prover` contains such a file under `tests/`, it is rejected.
   table.
 - There is **no** pre-project exception for write permissions. The same table
   applies before the first commit.
-- The status of a task is set by the role that finished the work, not by the
-  orchestrator.
+- As a rule, the role that finished the work sets the task status. Since
+  2026-12-26, the orchestrator may also read and maintain the backlog via the
+  CLI, including creating and editing tasks and setting their status.
 
 ## 3. Limits of the roles
 
@@ -102,7 +105,7 @@ establishes a responsibility, the field stays empty.
 
 | Agent | Duty | Use | Return/Verdict |
 | --- | --- | --- | --- |
-| `orchestrator` | Project lead: distributes tasks, routes findings, manages branches and worktrees, merges after green gates | Distributes and routes, checks the status and integrates; writes only `AGENTS.md`, the codemap files and the bus store | Checks with `backlog task view` whether all five verdicts are present; transcribes no verdict |
+| `orchestrator` | Project lead: distributes tasks, routes findings, manages branches and worktrees, merges after green gates | Distributes and routes, checks the status and integrates; maintains `AGENTS.md`, codemap files, bus store and backlog via `backlog` / `scripts/backlog.sh`; may use `git log` | Checks with `backlog task view` whether all five verdicts are present; transcribes no verdict |
 | `smith` | Implements product code; makes the Prover's red test green without touching it | Product code under `cmd/` and `internal/`, plus `go.mod` and `go.sum`; not for tests, documentation or infrastructure | `PASS`, `FAIL` or `BLOCKED` with working directory, commands and exit status, changed files; under 150 words |
 | `prover` | Writes tests before the implementation and delivers the red test with failure evidence | Tests under `tests/` and Go `*_test.go` next to the code under `internal/` and `cmd/`; not for implementing the tested behavior | `PASS`, `FAIL` or `BLOCKED` with working directory, commands and exit status, changed files; under 150 words |
 | `warden` | Operations surface: Compose, container configuration, database and collector setup, scripts, hooks and tool installation | Not for product code, tests or documentation | `PASS`, `FAIL` or `BLOCKED` with working directory, commands and exit status, changed files; under 150 words |
