@@ -750,7 +750,7 @@
       checkHealth();
     });
     /* Coming back from the login redirect through the back/forward cache
-       must not keep the signed-out view or another visitor's list. */
+        must not keep the signed-out view or another visitor's list. */
     window.addEventListener('pageshow', function (event) {
       if (event.persisted) {
         loadSession();

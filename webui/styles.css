@@ -1,5 +1,5 @@
 /* Verteilter Taschenrechner - static stylesheet.
-   Warm paper, deep ink, one rust accent. Mobile first, no external assets. */
+    Warm paper, deep ink, one rust accent. Mobile first, no external assets. */
 
 :root {
   --paper: #f4f1ea;
@@ -439,8 +439,8 @@ fieldset {
 }
 
 /* The radio itself covers the whole cell and sits above the drawn label.
-   It stays invisible, but every click inside the operator reaches the
-   input directly, so no decorative wrapper can swallow the pointer. */
+    It stays invisible, but every click inside the operator reaches the
+    input directly, so no decorative wrapper can swallow the pointer. */
 .operator__input {
   position: absolute;
   inset: 0;
