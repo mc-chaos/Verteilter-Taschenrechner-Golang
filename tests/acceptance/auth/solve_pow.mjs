@@ -26,18 +26,18 @@ m.push(void 0, null, !0, !1);
 let h = m.length;
 const x = new TextEncoder();
 function g(e, t, n) {
-	if (n === void 0) {
-		let n = x.encode(e), r = t(n.length, 1) >>> 0;
-		return f().subarray(r, r + n.length).set(n), (S = n.length), r;
-	}
-	let r = e.length, i = t(r, 1) >>> 0, a2 = f(), o2 = 0;
-	for (; o2 < r; o2++) { let t = e.charCodeAt(o2); if (t > 127) break; a2[i + o2] = t; }
-	if (o2 !== r) {
-		o2 !== 0 && (e = e.slice(o2)), (i = n(i, r, (r = o2 + e.length * 3), 1) >>> 0);
-		let t = f().subarray(i + o2, i + r), a3 = x.encodeInto(e, t);
-		(o2 += a3.written), (i = n(i, r, o2, 1) >>> 0);
-	}
-	return (S = o2), i;
+  if (n === void 0) {
+    let n = x.encode(e), r = t(n.length, 1) >>> 0;
+    return f().subarray(r, r + n.length).set(n), (S = n.length), r;
+  }
+  let r = e.length, i = t(r, 1) >>> 0, a2 = f(), o2 = 0;
+  for (; o2 < r; o2++) { let t = e.charCodeAt(o2); if (t > 127) break; a2[i + o2] = t; }
+  if (o2 !== r) {
+    o2 !== 0 && (e = e.slice(o2)), (i = n(i, r, (r = o2 + e.length * 3), 1) >>> 0);
+    let t = f().subarray(i + o2, i + r), a3 = x.encodeInto(e, t);
+    (o2 += a3.written), (i = n(i, r, o2, 1) >>> 0);
+  }
+  return (S = o2), i;
 }
 function _(e) { let t = p(e); return s(e), t; }
 let v = new TextDecoder('utf-8', { ignoreBOM: !0 });
@@ -47,17 +47,17 @@ function b(e) { return (y += e.length), y >= 0x7ff00000 && ((v = new TextDecoder
 let S = 0, C;
 
 function pow_work_wasm_str(e) {
-	try {
-		let r = C.__wbindgen_add_to_stack_pointer(-16) >>> 0,
-			i = g(e, C.__wbindgen_export, C.__wbindgen_export2),
-			aa = S;
-		C.pow_work_wasm(r, i, aa);
-		var t = l().getInt32(r + 0, !0), n = l().getInt32(r + 4, !0);
-		let o2;
-		return t !== 0 && ((o2 = u(t, n)), C.__wbindgen_export3(t, +n, 1)), o2;
-	} finally {
-		C.__wbindgen_add_to_stack_pointer(16);
-	}
+  try {
+    let r = C.__wbindgen_add_to_stack_pointer(-16) >>> 0,
+      i = g(e, C.__wbindgen_export, C.__wbindgen_export2),
+      aa = S;
+    C.pow_work_wasm(r, i, aa);
+    var t = l().getInt32(r + 0, !0), n = l().getInt32(r + 4, !0);
+    let o2;
+    return t !== 0 && ((o2 = u(t, n)), C.__wbindgen_export3(t, +n, 1)), o2;
+  } finally {
+    C.__wbindgen_add_to_stack_pointer(16);
+  }
 }
 
 const imports = { './spow_bg.js': { __wbindgen_object_drop_ref: o, __wbg___wbindgen_throw_4c88d8bf264fd984: a } };

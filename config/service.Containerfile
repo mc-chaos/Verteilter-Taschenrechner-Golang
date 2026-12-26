@@ -10,8 +10,8 @@ COPY cmd ./cmd
 COPY internal ./internal
 RUN test -n "$BINARY" \
     && CGO_ENABLED=0 GOOS=linux go build \
-       -trimpath -ldflags="-s -w" \
-       -o /out/service ./cmd/"$BINARY"
+      -trimpath -ldflags="-s -w" \
+      -o /out/service ./cmd/"$BINARY"
 
 FROM docker.io/library/alpine:3.20.2
 RUN apk add --no-cache ca-certificates \
