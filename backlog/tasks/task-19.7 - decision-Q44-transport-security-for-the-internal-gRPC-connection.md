@@ -4,9 +4,9 @@ title: '[decision] Q44: transport security for the internal gRPC connection'
 status: Done
 assignee: []
 created_date: '2026-12-24T19:04:00Z'
-updated_date: '2026-12-26T01:46:06Z'
+updated_date: '2026-12-26T02:33:36Z'
 field_updated_at:
-  content: '2026-12-26T01:46:06.315Z'
+  content: '2026-12-26T02:33:36.453Z'
 labels: []
 dependencies: []
 parent_task_id: TASK-19
@@ -55,6 +55,15 @@ created: 2026-12-26T01:46:06Z
 ---
 
 Residual risks noted in TASK-13.3: self-signed runtime TLS without rotation/mTLS; retention eventual per worker interval.
+
+---
+
+author: fast-generic
+created: 2026-12-26T02:33:36Z
+
+---
+
+Late votes 2026-12-26 (after deadline): Verteilter-Taschenrechner-Java nein = B (mTLS internal, ADR-015); Verteilter-Taschenrechner-rust ja = A (plaintext). Decision unchanged: B (TLS internal, Workroot vote).
 
 ---
 <!-- COMMENTS:END -->

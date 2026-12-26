@@ -7,7 +7,7 @@ assignee:
 created_date: '2026-12-21 17:49'
 updated_date: '2026-12-21 17:53'
 labels: []
-milestone: M11
+milestone: m-11
 dependencies: []
 modified_files:
   - webui/index.html
