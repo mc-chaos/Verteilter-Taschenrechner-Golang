@@ -80,11 +80,10 @@ und den Backlog über die CLI pflegt, ohne beliebig Inhalte zu erzeugen.
 
 ### Änderungen an Berechtigungen brauchen Freigabe
 
-Änderungen an Host-Berechtigungen und an Freigabemustern — den
-`permission`-Blöcken in `.opencode/oh-my-opencode-slim.json` und in
-`opencode.jsonc` des Projekts — brauchen die ausdrückliche Freigabe des
-Menschen oder ein Mehrheits-Council-Votum (Abschnitt 4); vor dem
-Startschuss entscheidet der Mensch.
+Änderungen an Host-Berechtigungen und an Freigabemustern — den nativen
+`agents.<id>.permissions` in `opencode.jsonc` des Projekts — brauchen die
+ausdrückliche Freigabe des Menschen oder ein Mehrheits-Council-Votum
+(Abschnitt 4); vor dem Startschuss entscheidet der Mensch.
 
 Das gilt auch, wenn ein Subagent die Änderung ausführt. Der Orchestrator
 entscheidet einen solchen Auftrag nicht selbst. Er schlägt ihn vor, nennt die
@@ -98,9 +97,9 @@ Orchestrator ausdrücklich darauf hin.
 
 ### Worktrees und Git
 
-Der Orchestrator schreibt Inhalte nur in `AGENTS.md`, die Codemap-Dateien und
-`.bus/**`; die Git-Verwaltung (Worktree, Branch, Commit, Merge) darf er selbst
-ausführen.
+Der Orchestrator schreibt Inhalte nur in `AGENTS.md`, die Codemap-Dateien,
+`.bus/**` und den Backlog (über die CLI); die Git-Verwaltung (Worktree,
+Branch, Commit, Merge) darf er selbst ausführen.
 
 Für eine Änderung an `AGENTS.md` gilt:
 
@@ -379,10 +378,13 @@ Details: [docs/security.md](docs/security.md).
   für Projekte reserviert, die den Skill dort installieren.
 - **Vierte Ausnahme:** `.opencode/oh-my-opencode-slim.json` wird ebenfalls
   versioniert. Die Datei ist die projektlokale Konfiguration von
-  oh-my-opencode-slim: Agenten, Modelle, Berechtigungen und Multiplexer. Sie
+  oh-my-opencode-slim: Agenten, Modelle und Multiplexer. Sie
   wird mitgeliefert, damit ein Projekt dasselbe Agenten-Setup hat wie die
   Umgebung, aus der es stammt. In `.gitignore` steht dafür die Ausnahme
   `!.opencode/oh-my-opencode-slim.json` hinter dem Muster `.opencode/*`.
+  Per-Agent-Permissions stehen seit oh-my-opencode-slim 3.0.11 nicht mehr
+  in dieser Datei, sondern nativ in `opencode.jsonc`
+  (`agents.<id>.permissions`).
 - Versioniert werden nur portable Dateien: `AGENTS.md`, der schlanke
   Claude-Einstieg `CLAUDE.md`, `.agents/` sowie `.opencode/plugins/`,
   `.opencode/commands/`, `.opencode/omoslim-free-model-config/` und
@@ -392,8 +394,9 @@ Details: [docs/security.md](docs/security.md).
   verwenden, damit die Ausnahmen greifen: Ein ignoriertes Verzeichnis
   betritt Git nicht, Negationen darin wären wirkungslos.
 - Die OpenCode-Konfiguration des Projekts liegt in `opencode.jsonc` im
-  Wurzelverzeichnis und wird versioniert. Sie enthält keine Zugangsdaten.
-  Details: [docs/lsp.md](docs/lsp.md).
+  Wurzelverzeichnis und wird versioniert. Sie enthält neben LSP/MCP die
+  nativen Agenten-Berechtigungen (`agents.<id>.permissions`) und keine
+  Zugangsdaten. Details: [docs/lsp.md](docs/lsp.md).
 - Unvermeidbare Ausnahmen im Pull Request begründen.
 
 ## 4. Sprache und Dokumentation
