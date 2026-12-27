@@ -39,6 +39,11 @@ files (`.slim/codemap.json`, `codemap.md`, `*/codemap.md`) and `backlog/` for
 the backlog CLI or `scripts/backlog.sh` in the main checkout (see
 [task-management.md](task-management.md) section 8).
 
+Since 2026-12-27, per-agent permissions are defined natively in
+`opencode.jsonc` under `agents.<id>.permissions`. The
+`.opencode/oh-my-opencode-slim.json` configuration no longer contains
+`permission` blocks; oh-my-opencode-slim 3.0.11 rejects them.
+
 This table is the binding role and path assignment. The hook
 `.githooks/hooks/pre-commit/060-role-write-scope` rejects a commit if staged
 paths lie outside the corresponding write authority. In addition, `prover`

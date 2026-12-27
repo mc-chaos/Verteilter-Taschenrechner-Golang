@@ -93,6 +93,11 @@ SemVer is mandatory for every project. Version tags use the format
 
 ### Changed
 
+- Per-agent permissions migrated 1:1 from
+  `.opencode/oh-my-opencode-slim.json` to native `opencode.jsonc`
+  `agents.<id>.permissions` for oh-my-opencode-slim 3.0.11 (`judge`,
+  `orchestrator`, `smith`, `prover`, `warden`, `documenter`, `chronicler`);
+  permission content is unchanged.
 - SOAP 1.1 between frontend and backend replaced by gRPC with TLS (ADR-014):
   unary `SubmitCalculation` (`internal/grpcapi/calculator.proto`) returns the
   calculation ID while the result stays asynchronous over Redis Streams;
