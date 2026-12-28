@@ -26,8 +26,8 @@ type SubmitCalculationRequest struct {
 	Operator      string                 `protobuf:"bytes,1,opt,name=operator,proto3" json:"operator,omitempty"`
 	Left          string                 `protobuf:"bytes,2,opt,name=left,proto3" json:"left,omitempty"`
 	Right         string                 `protobuf:"bytes,3,opt,name=right,proto3" json:"right,omitempty"`
-	OwnerSub      string                 `protobuf:"bytes,4,opt,name=owner_sub,json=ownerSub,proto3" json:"owner_sub,omitempty"`
-	OwnerName     string                 `protobuf:"bytes,5,opt,name=owner_name,json=ownerName,proto3" json:"owner_name,omitempty"`
+	OwnerSub      *string                `protobuf:"bytes,4,opt,name=owner_sub,json=ownerSub,proto3,oneof" json:"owner_sub,omitempty"`
+	OwnerName     *string                `protobuf:"bytes,5,opt,name=owner_name,json=ownerName,proto3,oneof" json:"owner_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -84,15 +84,15 @@ func (x *SubmitCalculationRequest) GetRight() string {
 }
 
 func (x *SubmitCalculationRequest) GetOwnerSub() string {
-	if x != nil {
-		return x.OwnerSub
+	if x != nil && x.OwnerSub != nil {
+		return *x.OwnerSub
 	}
 	return ""
 }
 
 func (x *SubmitCalculationRequest) GetOwnerName() string {
-	if x != nil {
-		return x.OwnerName
+	if x != nil && x.OwnerName != nil {
+		return *x.OwnerName
 	}
 	return ""
 }
@@ -153,14 +153,17 @@ var File_calculator_proto protoreflect.FileDescriptor
 
 const file_calculator_proto_rawDesc = "" +
 	"\n" +
-	"\x10calculator.proto\x12\agrpcapi\"\x9c\x01\n" +
+	"\x10calculator.proto\x12\agrpcapi\"\xc3\x01\n" +
 	"\x18SubmitCalculationRequest\x12\x1a\n" +
 	"\boperator\x18\x01 \x01(\tR\boperator\x12\x12\n" +
 	"\x04left\x18\x02 \x01(\tR\x04left\x12\x14\n" +
-	"\x05right\x18\x03 \x01(\tR\x05right\x12\x1b\n" +
-	"\towner_sub\x18\x04 \x01(\tR\bownerSub\x12\x1d\n" +
+	"\x05right\x18\x03 \x01(\tR\x05right\x12 \n" +
+	"\towner_sub\x18\x04 \x01(\tH\x00R\bownerSub\x88\x01\x01\x12\"\n" +
 	"\n" +
-	"owner_name\x18\x05 \x01(\tR\townerName\"^\n" +
+	"owner_name\x18\x05 \x01(\tH\x01R\townerName\x88\x01\x01B\f\n" +
+	"\n" +
+	"_owner_subB\r\n" +
+	"\v_owner_name\"^\n" +
 	"\x19SubmitCalculationResponse\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted\x12%\n" +
 	"\x0ecalculation_id\x18\x02 \x01(\tR\rcalculationId2h\n" +
@@ -200,6 +203,7 @@ func file_calculator_proto_init() {
 	if File_calculator_proto != nil {
 		return
 	}
+	file_calculator_proto_msgTypes[0].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

@@ -12,8 +12,8 @@ message SubmitCalculationRequest {
   string operator = 1;
   string left = 2;
   string right = 3;
-  string owner_sub = 4;
-  string owner_name = 5;
+  optional string owner_sub = 4;
+  optional string owner_name = 5;
 }
 
 message SubmitCalculationResponse {
