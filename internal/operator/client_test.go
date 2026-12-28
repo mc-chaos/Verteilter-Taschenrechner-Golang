@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -195,4 +196,49 @@ func TestClientInvalidOperatorMakesNoCall(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestClientResponseBound enforces the 64 KiB response bound from
+// docs/architecture.md 4.2: an oversized body is a read error and must
+// match ErrUnavailable; a body of exactly 64 KiB is still within the bound.
+func TestClientResponseBound(t *testing.T) {
+	t.Run("oversized_response_unavailable", func(t *testing.T) {
+		// Valid JSON whose result string alone exceeds 64 KiB. Truncating
+		// the body at the bound breaks the JSON, so any correct limiting
+		// strategy must surface an error here.
+		body := `{"result":"` + strings.Repeat("7", 64*1024) + `"}`
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(body))
+		}))
+		t.Cleanup(srv.Close)
+
+		c := NewClient(srv.URL, srv.Client())
+		got, err := c.Calculate(context.Background(), "+", "2", "3")
+		if err == nil {
+			t.Fatalf("Calculate accepted a %d-byte response (result %.20q…), want ErrUnavailable", len(body), got)
+		}
+		if !errors.Is(err, ErrUnavailable) {
+			t.Fatalf("error %v does not match ErrUnavailable", err)
+		}
+	})
+
+	t.Run("exactly_64KiB_accepted", func(t *testing.T) {
+		body := `{"result":"5"}`
+		body += strings.Repeat(" ", 64*1024-len(body))
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(body))
+		}))
+		t.Cleanup(srv.Close)
+
+		c := NewClient(srv.URL, srv.Client())
+		got, err := c.Calculate(context.Background(), "+", "2", "3")
+		if err != nil {
+			t.Fatalf("Calculate rejected a response of exactly 64 KiB: %v", err)
+		}
+		if got != "5" {
+			t.Fatalf("result = %q, want %q", got, "5")
+		}
+	})
 }
