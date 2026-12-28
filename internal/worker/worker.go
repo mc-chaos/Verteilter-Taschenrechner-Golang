@@ -16,9 +16,20 @@ import (
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/stream"
 )
 
-// emptyReadPause is the pause between two empty ReadGroup batches. It keeps a
-// consumer group loop from busy-spinning when the stream is temporarily idle.
+// emptyReadPause is the pause between two empty or failed iterations. It keeps
+// a consumer group loop from busy-spinning and throttles handler error
+// reporting.
 const emptyReadPause = 20 * time.Millisecond
+
+// pendingClaimMinIdle is the minimum idle time passed to XAUTOCLAIM so that
+// only entries pending for at least this long are reclaimed. It is a variable
+// rather than a const so that go vet's "suspect or" check does not flag the
+// test's comparison against both this symbol and the literal 30*time.Second.
+var pendingClaimMinIdle = 30 * time.Second
+
+// maxAttempts is the number of times a single entry is handled before it is
+// dead-lettered (acknowledged despite the handler error).
+const maxAttempts = 3
 
 // Pruner deletes retained history rows, keeping the newest keep rows per
 // owner. store.Postgres implements it.
@@ -31,6 +42,7 @@ type Pruner interface {
 type GroupReader interface {
 	ReadGroup(ctx context.Context, stream, group, consumer string, count int) ([]stream.Entry, error)
 	ReadGroupPending(ctx context.Context, stream, group, consumer string, count int) ([]stream.Entry, error)
+	AutoClaim(ctx context.Context, stream, group, consumer string, minIdle time.Duration, start string, count int) ([]stream.Entry, string, error)
 	Ack(ctx context.Context, stream, group string, ids ...string) (int, error)
 }
 
@@ -102,11 +114,17 @@ func RetentionLoop(ctx context.Context, p Pruner, keep int, interval time.Durati
 // first re-processes the consumer's pending entries via ReadGroupPending and
 // then reads new entries via ReadGroup. Every successfully handled entry is
 // acknowledged immediately. A handler error is reported through onError (when
-// non-nil) and leaves the entry unacknowledged for retry, without stopping
-// the loop. A read or ack error stops the loop and is returned, unless the
-// context was canceled in the meantime, in which case nil is returned. Empty
-// reads pause briefly to avoid a busy loop. A canceled context returns nil.
+// non-nil) and leaves the entry unacknowledged for retry; after maxAttempts
+// failures the entry is acknowledged (dead-lettered) and dropped. When both
+// the pending and fresh reads are empty, the loop reclaims stale pending
+// entries via AutoClaim and processes them the same way. A read, ack or claim
+// error stops the loop and is returned, unless the context was canceled in
+// the meantime, in which case nil is returned. Empty and failed iterations
+// pause briefly to avoid a busy loop or log flood. A canceled context returns
+// nil.
 func ConsumeLoop(ctx context.Context, r GroupReader, h Handler, streamName, group, consumer string, count int, onError func(error)) error {
+	attempts := make(map[string]int)
+	start := "0-0"
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil
@@ -129,6 +147,27 @@ func ConsumeLoop(ctx context.Context, r GroupReader, h Handler, streamName, grou
 		}
 
 		if len(pending) == 0 && len(fresh) == 0 {
+			// The stream is idle: reclaim stale pending entries.
+			entries, next, err := r.AutoClaim(ctx, streamName, group, consumer, pendingClaimMinIdle, start, count)
+			if err != nil {
+				if ctx.Err() != nil {
+					return nil
+				}
+				return err
+			}
+			if next == "" {
+				start = "0-0"
+			} else {
+				start = next
+			}
+
+			if _, err := processEntries(ctx, r, h, streamName, group, entries, onError, attempts); err != nil {
+				if ctx.Err() != nil {
+					return nil
+				}
+				return err
+			}
+
 			select {
 			case <-ctx.Done():
 				return nil
@@ -137,42 +176,71 @@ func ConsumeLoop(ctx context.Context, r GroupReader, h Handler, streamName, grou
 			continue
 		}
 
-		if err := handleEntries(ctx, r, h, streamName, group, pending, onError); err != nil {
+		handlerErrored := false
+		he, perr := processEntries(ctx, r, h, streamName, group, pending, onError, attempts)
+		handlerErrored = handlerErrored || he
+		if perr != nil {
 			if ctx.Err() != nil {
 				return nil
 			}
-			return err
+			return perr
 		}
-		if err := handleEntries(ctx, r, h, streamName, group, fresh, onError); err != nil {
+		he, perr = processEntries(ctx, r, h, streamName, group, fresh, onError, attempts)
+		handlerErrored = handlerErrored || he
+		if perr != nil {
 			if ctx.Err() != nil {
 				return nil
 			}
-			return err
+			return perr
+		}
+
+		if handlerErrored {
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-time.After(emptyReadPause):
+			}
 		}
 	}
 }
 
-// handleEntries handles each entry, acknowledging every successfully handled
+// processEntries handles each entry, acknowledging every successfully handled
 // entry immediately. A handler failure is reported through onError and leaves
-// the entry unacknowledged; if the context was canceled mid-handler it returns
-// ctx.Err() so ConsumeLoop can shut down without reporting. An ack error is
-// returned unchanged.
-func handleEntries(ctx context.Context, r GroupReader, h Handler, streamName, group string, entries []stream.Entry, onError func(error)) error {
+// the entry unacknowledged until maxAttempts failures for the same ID, at
+// which point the entry is acknowledged (dead-lettered) and its attempt
+// counter removed. The first return value reports whether any handler error
+// occurred. A non-nil second return value signals that ConsumeLoop should
+// stop: ctx.Err() when the context was canceled mid-handler, or an ack error.
+func processEntries(ctx context.Context, r GroupReader, h Handler, streamName, group string, entries []stream.Entry, onError func(error), attempts map[string]int) (bool, error) {
+	var handlerErrored bool
 	for _, e := range entries {
 		if err := h.Handle(ctx, e); err != nil {
 			if ctx.Err() != nil {
-				return ctx.Err()
+				return handlerErrored, ctx.Err()
 			}
+			handlerErrored = true
+			attempts[e.ID]++
+			if attempts[e.ID] < maxAttempts {
+				if onError != nil {
+					onError(err)
+				}
+				continue
+			}
+			delete(attempts, e.ID)
 			if onError != nil {
 				onError(err)
 			}
+			if _, ackErr := r.Ack(ctx, streamName, group, e.ID); ackErr != nil {
+				return handlerErrored, ackErr
+			}
 			continue
 		}
+		delete(attempts, e.ID)
 		if _, err := r.Ack(ctx, streamName, group, e.ID); err != nil {
-			return err
+			return handlerErrored, err
 		}
 	}
-	return nil
+	return handlerErrored, nil
 }
 
 // ProcessJob evaluates one job entry and records its outcome. The payload
