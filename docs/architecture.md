@@ -129,21 +129,24 @@ evaluates it through `internal/operator.Client`:
   "CALCULATION_FAILED", "detail": …}}`; these writes are best effort, and the
   job is acknowledged even if either write fails. On success it stores `done`
   with the result and publishes `{"status": "done", "result": …}`.
-- An unavailable operator (`operator.ErrUnavailable`, including connection,
-  read and 5xx errors) returns an error without updating or publishing; the
-  entry remains unacknowledged for retry. Malformed job payloads and
-  store/publish errors on the success path also leave the entry unacknowledged.
+- Transient failures—an unavailable operator (`operator.ErrUnavailable`),
+  store errors or result-publish errors on the success path—leave the entry
+  unacknowledged for retry and are not dead-lettered. Retries use exponential
+  backoff.
+- Malformed jobs return `worker.ErrPermanentJob`. When `calculation_id` is
+  present, each attempt best-effort stores a terminal `error` status and
+  publishes `CALCULATION_FAILED`. Permanent failures are acknowledged and
+  dropped after three attempts per entry ID; transient failures do not count
+  toward this limit.
 - The consume loop reads pending entries (`XREADGROUP` ID `0`) before new
   entries and processes them first. It acknowledges each successfully handled
-  entry immediately. Handler errors are reported and leave the entry pending
-  for retry; after three failures for an entry ID, the entry is acknowledged
-  and dropped as a poison message. Failed iterations pause briefly before
-  retrying. Non-cancellation read or acknowledgement errors stop the loop;
-  context cancellation ends it cleanly.
-- When both pending and new-entry reads are empty, the loop uses
-  `internal/stream.Client.AutoClaim` (`XAUTOCLAIM`) to reclaim stale pending
-  entries in the consumer group, with a 30-second minimum idle time and a scan
-  cursor. Claimed entries follow the same processing and acknowledgement rules.
+  entry immediately. Handler errors are reported; permanent failures remain
+  pending until dead-lettered. Non-cancellation read, acknowledgement or claim
+  errors stop the loop; context cancellation ends it cleanly.
+- Every iteration uses `internal/stream.Client.AutoClaim` (`XAUTOCLAIM`) to
+  reclaim stale pending entries in the consumer group, with a 30-second
+  minimum idle time and a scan cursor. Claimed entries follow the same
+  processing and acknowledgement rules.
 - The frontend maps a server fault to `503 UNAVAILABLE` (section 9).
 
 ### 4.3 Retention
