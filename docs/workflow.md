@@ -23,7 +23,7 @@ From project start, every feature branch and every worktree belongs to exactly
 one task. The task pattern is:
 
 ```text
-^M[0-9]+(\.[0-9]+)?/task-[0-9]+(\.[0-9]+)?(-[a-z0-9-]+)?$
+^M[0-9]+(\.[0-9]+)?/task-[0-9]+(\.[0-9]+)*(-[a-z0-9-]+)?$
 ```
 
 In addition, the daily branch `backlog/<YYYY-MM-DD>` is allowed for the
@@ -73,16 +73,19 @@ Examples:
   Check the assigned IDs with
   `backlog milestone list --plain` before naming a branch.
 - Worktree names follow the branch name exactly.
-- Task branches carry at most two-level task IDs (`M1/task-2.1-<topic>`);
-  three-level subtask IDs such as `task-2.1.7` are not allowed in a branch
-  name.
+- Task branches may carry multi-level task IDs: `task-<ID>(.<ID>)*`
+  (`M1/task-2.1-<topic>`, `M1/task-2.1.7`).
 - The commit type is in the commit message, not in the branch name.
 
 **Check by the hook:** `pre-push/010` checks the task pattern or the
 backlog pattern once `backlog/` exists in the repo root. `BRANCH_PATTERN`
 replaces the pattern (POSIX ERE), `BRANCH_CHECK=off` disables the
 branch check. The block for `main` and the default branch is unaffected.
-Without `backlog/` (pre-project) there is no branch check.
+For a branch `M<n>/task-...` the hook also checks `M<n>` against the active
+milestones: it blocks the push only when exactly one other milestone is
+active; with an unknown format, no active milestone or more than one active
+milestone it only warns. Without `backlog/` (pre-project) there is no branch
+check.
 
 ## 2. Commit convention (Conventional Commits)
 
@@ -104,7 +107,11 @@ From project start additionally trailers:
   Task: {{task-id}}
 ```
 
-In the pre-project phase the `Task:` trailer is omitted.
+In the pre-project phase the `Task:` trailer is omitted. From project start
+(`backlog/` present) the `commit-msg/010` hook enforces a non-empty `Task:`
+trailer for every commit; the only exception is `Role: backlog` for the daily
+backlog branch. `pre-commit/060-role-write-scope` checks the `Role:` trailer
+against the write authority from [agents.md](agents.md).
 
 Examples:
 

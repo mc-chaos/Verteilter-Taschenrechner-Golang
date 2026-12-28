@@ -43,7 +43,7 @@ a file list.
 | `pre-commit/020-hygiene` | Conflict markers, case duplicates against the index and files over 1 MiB, each for staged files | Blocks the commit |
 | `pre-commit/030-secret-scan` | Staged diff | Local `gitleaks git --staged`, then Podman image, then a minimal fallback on the diff |
 | `pre-commit/040-typos` | Staged text files of many extensions | Notice only, not a blocker |
-| `pre-commit/050-markdown-links` | Markdown links | Local `lychee`, then Podman image, otherwise a clear "skipped" message |
+| `pre-commit/050-markdown-links` | Markdown links in staged `*.md` files, excluding paths under `.agents/` | Local `lychee`, then Podman image, otherwise a clear "skipped" message; vendored third-party skills under `.agents/` are not checked with our configuration (see [security.md](security.md) Section 3) |
 | `pre-commit/080-backlog-worktree` | Change the backlog only in the main checkout | Blocks when paths under `backlog/` are staged in a linked worktree; no effect in the main checkout |
 | `pre-commit/090-main-commit-guard` | Direct commits on `main` | Blocks direct commits on `main` (also in the main checkout); allows merge commits from `git merge` via `.git/MERGE_HEAD`; other branches unaffected; tested by `bats tests/unit/main-commit-guard.bats` |
 
@@ -78,6 +78,8 @@ Prerequisites: Go 1.27 (see `go.mod`), Podman with `podman-compose`, and `uv`.
 | Go tests | `go test ./... -count=1` | before every commit that changes Go code | Yes, in the quality gate |
 | Acceptance tests (Robot Framework) | `uv run --project config/robot robot tests/acceptance` | before a merge that touches the API or the WebUI; the stack must be running (see `tests/acceptance/README.md`) | Yes, in the quality gate |
 | Repository state | `scripts/doctor.sh` | at the start of a session and after hook changes | No; exit 1 only on real errors (see Section 5) |
+| Documentation check | `scripts/check-docs.sh [--strict]` | after changing `docs/**` or `README.md` | No; checks index links, relative links and anchors; exit 1 only with `--strict` |
+| Backlog hygiene | `scripts/backlog-hygiene.sh [--strict]` | at the start of a session and after backlog changes | No; advisory (stale `In Progress` tasks, open PRs without matching task status, tasks without milestone, more than one active milestone, missing `Planning-Gate: PASS` marker on an active milestone's epics, epics without children); exit 1 only with `--strict` |
 | Go linting | `golangci-lint run -c config/golangci.yml ./...` | before every commit that changes Go code | No hook runs it; manual check before the merge |
 | Hook installation | `bash .githooks/autohook.sh install` | after a fresh clone | No; prerequisite for the hook checks |
 
@@ -88,11 +90,11 @@ binary is installed project-locally, never globally.
 
 | Hook | Check | Behavior |
 |------|---------|-----------|
-| `pre-push/010` | Protected branches and branch binding to tasks | Blocks `main` and the dynamically determined default branch; `PROTECTED_BRANCHES` adds further branches, `main` always stays protected. With an existing `backlog/`, every pushed non-protected branch must match the task pattern `M<Zahl>/task-<ID>` or `backlog/<JJJJ-MM-TT>`; `BRANCH_PATTERN` replaces the pattern (POSIX ERE), `BRANCH_CHECK=off` disables the branch check. Without `backlog/`: no branch check |
+| `pre-push/010` | Protected branches, branch binding to tasks and active milestone | Blocks `main` and the dynamically determined default branch; `PROTECTED_BRANCHES` adds further branches, `main` always stays protected. With an existing `backlog/`, every pushed non-protected branch must match the task pattern `M<Zahl>/task-<ID>(.<ID>)*` or `backlog/<JJJJ-MM-TT>`; `BRANCH_PATTERN` replaces the pattern (POSIX ERE), `BRANCH_CHECK=off` disables the branch check. For `M<n>/task-...` the hook checks against the active milestones: the push is blocked only when exactly one other milestone is active; with an unknown format, no active milestone or more than one active milestone it only warns. Without `backlog/`: no branch check |
 | `pre-push/020` | Pushing tags against the project version | Only for actually pushed `refs/tags/v*`. Version source is the `VERSION` file (see [workflow.md](workflow.md#5-semver-and-release-rules)); the tag must be exactly `v` plus the version; if the source or the required tool is missing: notice and exit 0 |
 | `pre-push/030` | `uv lock --check` | Skipped without `uv.lock` or `uv` |
 | `pre-push/040` | Actually pushed refs against `origin/<default-branch>` | Missing remote default branch or `cz`/`uvx`: notice and exit 0 |
-| `commit-msg/010` | Conventional commit format | `conventional-pre-commit`, then `uvx` with version `conventional-pre-commit==4.5.0`, then the built-in Bash rule; format violations block even without an external dependency |
+| `commit-msg/010` | Conventional commit format and `Task:` trailer | From project start (`backlog/` present) every commit needs a non-empty `Task:` trailer; exception: `Role: backlog`. Format checked with `conventional-pre-commit`, then `uvx` with version `conventional-pre-commit==4.5.0`, then the built-in Bash rule; format violations block even without an external dependency |
 | `post-merge/010`, `post-checkout/010` | `uv sync --frozen` | No-op without `uv.lock` or `uv` |
 
 For the commit message check, `conventional-pre-commit==4.5.0` is pinned and
@@ -125,7 +127,10 @@ branch against the task pattern (violation: warning). Entries in
 `skills-lock.json` with `skillPathScope: "project"` are checked against the
 file that actually exists; if it is missing, there is a warning with the
 affected paths. Entries with `skillPathScope: "upstream"` refer to the upstream
-repository and are not checked. Exit 1 is returned only for real errors.
+repository and are not checked. The startup check also runs
+`scripts/skills-review-check.sh` (if present, otherwise `n/a`),
+`scripts/check-docs.sh` and `scripts/backlog-hygiene.sh` as advisory checks;
+their warnings are hints, not gates. Exit 1 is returned only for real errors.
 
 If the hooks are not installed, the startup check derives five expected hook
 types from the directories under `.githooks/hooks/` and reports the five
@@ -161,6 +166,12 @@ role's write authority.
 (`.slim/codemap.json`, `codemap.md`, `*/codemap.md`). A commit with this role
 that stages another path is rejected. See
 [AGENTS.md, Section 0](../AGENTS.md#0-der-orchestrator-macht-nichts-selbst).
+
+In addition to the allowlist per role, the hook keeps a deny list: `smith`
+may not write test paths (`*_test.go` and other test-file patterns); these
+paths belong to `prover`. For `warden`, the write authority covers `.github/`
+entirely (not only `.github/workflows/`) and `.cursorrules`. The role table in
+[agents.md](agents.md) remains the binding source.
 
 The hook does not replace host permissions. The hard limit is `deny` on all
 write tools of the orchestrator in the host, except `edit` and `write` on
