@@ -10,6 +10,10 @@ SemVer is mandatory for every project. Version tags use the format
 
 ### Added
 
+- Restart v2 rebuild (TASK-34.5): recreated the stdlib RESP2 Redis Streams
+  client (`internal/stream`) with XADD, XREAD (COUNT/BLOCK), XGROUP CREATE,
+  XREADGROUP and XACK, context/deadline handling, and in-process `net.Pipe`
+  contract tests.
 - Restart v2 rebuild (TASK-34.4): recreated the PostgreSQL store
   (`internal/store`) with a migration runner and embedded SQL schema for
   `calculations` (nullable result, status, owner columns, `created_at` set by
