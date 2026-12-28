@@ -238,7 +238,6 @@ func (c *Client) do(ctx context.Context, args []string) (respValue, error) {
 type respValue struct {
 	typ   byte
 	str   string
-	int   int64
 	array []respValue
 	null  bool
 }
@@ -269,13 +268,15 @@ func readReply(r *bufio.Reader) (respValue, error) {
 	case '-':
 		return respValue{typ: '-', str: line[1:]}, nil
 	case ':':
-		n, err := strconv.ParseInt(line[1:], 10, 64)
-		if err != nil {
+		// Store the raw decimal form; expectInt converts it with strconv.Atoi
+		// so no narrowing int64->int cast is needed. ParseInt only validates
+		// that the reply is a well-formed integer.
+		if _, err := strconv.ParseInt(line[1:], 10, 64); err != nil {
 			return respValue{}, fmt.Errorf("stream: bad integer reply %q", line[1:])
 		}
-		return respValue{typ: ':', int: n}, nil
+		return respValue{typ: ':', str: line[1:]}, nil
 	case '$':
-		n, err := strconv.ParseInt(line[1:], 10, 64)
+		n, err := strconv.Atoi(line[1:])
 		if err != nil {
 			return respValue{}, fmt.Errorf("stream: bad bulk length %q", line[1:])
 		}
@@ -286,19 +287,18 @@ func readReply(r *bufio.Reader) (respValue, error) {
 			return respValue{}, fmt.Errorf("stream: negative bulk length %d", n)
 		}
 		if n > maxBulkLen {
-			return respValue{}, fmt.Errorf("stream: bulk length %d exceeds maximum %d", n, int64(maxBulkLen))
+			return respValue{}, fmt.Errorf("stream: bulk length %d exceeds maximum %d", n, maxBulkLen)
 		}
-		size := int(n)
-		buf := make([]byte, size+2)
+		buf := make([]byte, n+2)
 		if _, err := io.ReadFull(r, buf); err != nil {
 			return respValue{}, err
 		}
-		if buf[size] != '\r' || buf[size+1] != '\n' {
+		if buf[n] != '\r' || buf[n+1] != '\n' {
 			return respValue{}, errors.New("stream: bulk body not terminated by CRLF")
 		}
-		return respValue{typ: '$', str: string(buf[:size])}, nil
+		return respValue{typ: '$', str: string(buf[:n])}, nil
 	case '*':
-		n, err := strconv.ParseInt(line[1:], 10, 64)
+		n, err := strconv.Atoi(line[1:])
 		if err != nil {
 			return respValue{}, fmt.Errorf("stream: bad array length %q", line[1:])
 		}
@@ -309,9 +309,9 @@ func readReply(r *bufio.Reader) (respValue, error) {
 			return respValue{}, fmt.Errorf("stream: negative array length %d", n)
 		}
 		if n > maxArrayLen {
-			return respValue{}, fmt.Errorf("stream: array length %d exceeds maximum %d", n, int64(maxArrayLen))
+			return respValue{}, fmt.Errorf("stream: array length %d exceeds maximum %d", n, maxArrayLen)
 		}
-		arr := make([]respValue, int(n))
+		arr := make([]respValue, n)
 		for i := range arr {
 			v, err := readReply(r)
 			if err != nil {
@@ -371,10 +371,11 @@ func expectInt(v respValue) (int, error) {
 	if v.typ != ':' {
 		return 0, fmt.Errorf("stream: unexpected reply type %q", v.typ)
 	}
-	if int64(int(v.int)) != v.int {
-		return 0, fmt.Errorf("stream: integer reply out of range: %d", v.int)
+	n, err := strconv.Atoi(v.str)
+	if err != nil {
+		return 0, fmt.Errorf("stream: integer reply out of range: %s", v.str)
 	}
-	return int(v.int), nil
+	return n, nil
 }
 
 // parseStreamReply decodes the top-level array returned by XREAD and
