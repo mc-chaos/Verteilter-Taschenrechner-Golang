@@ -136,7 +136,11 @@
         {"action": "read", "resource": "*.env.example", "effect": "allow"},
         {"action": "bus_*", "resource": "*", "effect": "allow"},
         {"action": "browser", "resource": "*", "effect": "deny"},
-        {"action": "skill", "resource": "browser", "effect": "deny"}
+        {"action": "skill", "resource": "browser", "effect": "deny"},
+        {"action": "external_directory", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "allow"},
+        {"action": "edit", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "deny"},
+        {"action": "write", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "deny"},
+        {"action": "apply_patch", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "deny"}
       ]
     },
     "documenter": {
@@ -210,7 +214,11 @@
         {"action": "read", "resource": "*.env.example", "effect": "allow"},
         {"action": "bus_*", "resource": "*", "effect": "allow"},
         {"action": "browser", "resource": "*", "effect": "deny"},
-        {"action": "skill", "resource": "browser", "effect": "deny"}
+        {"action": "skill", "resource": "browser", "effect": "deny"},
+        {"action": "external_directory", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "allow"},
+        {"action": "edit", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "deny"},
+        {"action": "write", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "deny"},
+        {"action": "apply_patch", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "deny"}
       ]
     },
     "judge": {
@@ -276,7 +284,11 @@
         {"action": "otel_*", "resource": "*", "effect": "deny"},
         {"action": "bus_*", "resource": "*", "effect": "allow"},
         {"action": "browser", "resource": "*", "effect": "deny"},
-        {"action": "skill", "resource": "browser", "effect": "deny"}
+        {"action": "skill", "resource": "browser", "effect": "deny"},
+        {"action": "external_directory", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "allow"},
+        {"action": "edit", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "deny"},
+        {"action": "write", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "deny"},
+        {"action": "apply_patch", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "deny"}
       ]
     },
     "orchestrator": {
@@ -428,7 +440,11 @@
         {"action": "shell", "resource": "*backlog.sh*", "effect": "allow"},
         {"action": "shell", "resource": "git log*", "effect": "allow"},
         {"action": "browser", "resource": "*", "effect": "deny"},
-        {"action": "skill", "resource": "browser", "effect": "deny"}
+        {"action": "skill", "resource": "browser", "effect": "deny"},
+        {"action": "external_directory", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "allow"},
+        {"action": "edit", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "deny"},
+        {"action": "write", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "deny"},
+        {"action": "apply_patch", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "deny"}
       ]
     },
     "prover": {
@@ -542,7 +558,11 @@
         {"action": "otel_*", "resource": "*", "effect": "deny"},
         {"action": "bus_*", "resource": "*", "effect": "allow"},
         {"action": "browser", "resource": "*", "effect": "deny"},
-        {"action": "skill", "resource": "browser", "effect": "deny"}
+        {"action": "skill", "resource": "browser", "effect": "deny"},
+        {"action": "external_directory", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "allow"},
+        {"action": "edit", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "deny"},
+        {"action": "write", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "deny"},
+        {"action": "apply_patch", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "deny"}
       ]
     },
     "smith": {
@@ -720,7 +740,11 @@
         {"action": "otel_*", "resource": "*", "effect": "deny"},
         {"action": "bus_*", "resource": "*", "effect": "allow"},
         {"action": "browser", "resource": "*", "effect": "deny"},
-        {"action": "skill", "resource": "browser", "effect": "deny"}
+        {"action": "skill", "resource": "browser", "effect": "deny"},
+        {"action": "external_directory", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "allow"},
+        {"action": "edit", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "deny"},
+        {"action": "write", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "deny"},
+        {"action": "apply_patch", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "deny"}
       ]
     },
     "warden": {
@@ -900,7 +924,11 @@
         {"action": "otel_*", "resource": "*", "effect": "deny"},
         {"action": "bus_*", "resource": "*", "effect": "allow"},
         {"action": "browser", "resource": "*", "effect": "deny"},
-        {"action": "skill", "resource": "browser", "effect": "deny"}
+        {"action": "skill", "resource": "browser", "effect": "deny"},
+        {"action": "external_directory", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "allow"},
+        {"action": "edit", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "deny"},
+        {"action": "write", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "deny"},
+        {"action": "apply_patch", "resource": "~/opencode/opencode-slim-test/_tpl_Project/*", "effect": "deny"}
       ]
     }
   }
