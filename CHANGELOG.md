@@ -133,7 +133,8 @@ SemVer is mandatory for every project. Version tags use the format
   (Go product code and tests, WebUI assets, Robot acceptance suites,
   service/deployment/container configuration, and examples) while keeping
   documentation, ADRs, PDRs, README, `AGENTS.md`, hooks, scripts, CI workflows,
-  backlog, and agent configuration; the rebuild follows under M13.
+  backlog, and agent configuration; the rebuild follows under M13. CI skips
+  the Go lint/test steps and CodeQL Go analysis when `go.mod` is absent.
 - Per-agent permissions migrated 1:1 from
   `.opencode/oh-my-opencode-slim.json` to native `opencode.jsonc`
   `agents.<id>.permissions` for oh-my-opencode-slim 3.0.11 (`judge`,
