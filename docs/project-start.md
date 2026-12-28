@@ -40,11 +40,12 @@ version.
 - naming and language conventions, including two mandatory questions:
   - **Language of the project documentation:** everything written in the
     project (docs, README, CHANGELOG, backlog tasks, code comments where
-    required). The default is German according to `AGENTS.md` section 4; a
-    different choice is possible and is justified.
+    required). The default is German according to `AGENTS.md` section 4; in
+    this project English was chosen for the documentation (see
+    [docs/SPECS.md](SPECS.md) FR-036); another choice is possible and is
+    justified.
   - **Language of the chat interface:** the language in which the agent
-    answers the human. The default is German; a different choice is possible
-    and is justified.
+    answers the human. The default is German; in this project German.
 - language servers (LSP): which languages and servers the project needs,
   whether they are available and how they are procured project-locally (see
   [docs/lsp.md](lsp.md), no global installations),
@@ -75,8 +76,9 @@ version.
   `golang-samber-oops` and `golang-samber-ro` (review pending, see
   [skills-review.md](skills-review.md)). `fastapi-python`,
   `nodejs-backend-patterns` and `typescript-best-practices` are not installed
-  but are still listed in the `fixer` skill lists in both presets of
-  `.opencode/oh-my-opencode-slim.json`,
+  but are still listed in the `fixer` skill lists of the presets `opencode-go`
+  and `free` in `.opencode/oh-my-opencode-slim.json`; `vitest` is likewise
+  not installed (listed in the `fixer` and `validator` skill lists),
 - preferably best-practices, review and documentation skills of the
   respective programming language and framework; the standard for
   documentation skills is the
@@ -226,6 +228,11 @@ A silent rewrite is drift and a finding.
 
 ## 5. Gates
 
+Before the gate chain stands **Spec before code**: the specification (or
+spec delta) is present before the first line of code and named in the task.
+Implementation without specification counts as a process finding and is not
+checked.
+
 Order: **Test → Judge → Devil → Review → Documentation → Merge.**
 
 - **Test — validator agent:** checks formatters, linters and tests and provides
@@ -233,9 +240,12 @@ Order: **Test → Judge → Devil → Review → Documentation → Merge.**
   are met.
 - **Judge — skill `judge` (`.agents/skills/judge/`):** checks whether all
   acceptance criteria are met and all evidence is present. Additionally
-  checks that the status history is plausible: the task was at least once
-  `In Progress`, and there is no `Done` without a merge. Does not check
-  code quality. The skill is created by another subagent.
+  checks that the specification or spec delta is named in the task and
+  current, and that the changes concern only the described task — nothing
+  from a later task or milestone is pulled forward. Additionally checks that
+  the status history is plausible: the task was at least once `In Progress`,
+  and there is no `Done` without a merge. Does not check code quality. The
+  skill is created by another subagent.
 - **Devil:** before implementation the agent `skeptic` (if installed in the
   host) tries to break the proposal deliberately; for finished changes the
   security agent `paladin` takes over. If `skeptic` is not available,

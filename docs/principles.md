@@ -94,7 +94,8 @@ without a measured baseline to support them.
 ## 10. Terms
 
 - **Orchestrator** (= project lead): distributes and routes, writes only
-  `AGENTS.md`.
+  `AGENTS.md`, the codemap files, the bus store `.bus/**` and maintains
+  `backlog/` via the backlog CLI (see [AGENTS.md](../AGENTS.md)).
 - **Role:** area of responsibility (e.g. `governance`, `smith`).
 - **Subagent:** executing instance of a role.
 - **Vote:** gate comment in the task, written by the checking agent.
@@ -122,7 +123,7 @@ Inadmissible and a red incident:
 - using evidence from another run or state,
 - bypassing hooks with `--no-verify` (exception only on express instruction of
   the human, documented),
-- claiming a check vote without filing it as a file,
+- claiming a check vote without recording it in the task,
 - setting one's own task status,
 - installing skills or tools without an entry.
 

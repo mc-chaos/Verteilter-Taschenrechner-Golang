@@ -190,8 +190,8 @@ SemVer and release apply to every project.
 
 - Versioning according to [Semantic Versioning](https://semver.org/):
   `MAJOR.MINOR.PATCH`.
-- The version source is `VERSION`; the version is the first non-empty line
-  of this file.
+- The version source is `version` in `pyproject.toml` (`[project]`;
+  commitizen reads it with `version_provider = "pep621"`).
 - Pre-release suffixes are allowed if they are in the version source.
   A tag must exactly match `v` plus the complete source value.
 - Tags: `v{{major}}.{{minor}}.{{patch}}` (`tag_format = "v$version"`).
@@ -227,8 +227,8 @@ git push origin v{{version}}
 
 - `CHANGELOG.md` stays manual (Keep a Changelog); `cz bump` does not write it.
 - The tag comparison is an exact match against `v` plus the version source.
-  `pre-push/020` reads `VERSION` and skips the check with a note if the
-  source or the required tool is missing or the version is not readable.
+  `pre-push/020` reads the version source and skips the check with a note if
+  the source or the required tool is missing or the version is not readable.
 - A baseline tag uses `v` plus the complete version value,
   including any existing pre-release suffix.
 - **Range check:** `pre-push/040` checks the commit range of the actually
@@ -319,3 +319,16 @@ Details: [communication.md](communication.md).
 The project-wide acceptance after the gates (test, judge, devil, review,
 documentation) follows the [acceptance catalog](abnahme.md);
 quality checks and hooks are in [quality.md](quality.md).
+
+## 11. Spec before code
+
+Every coding session follows specification → contract → test →
+implementation.
+
+- Before the first line of code the specification is present in
+  `docs/SPECS.md`; for a behaviour change the spec delta there.
+- The task names the specification via `--ref`.
+- Only then follow the implementation plan (`--plan`), the red test and the
+  code.
+- Without a specification no implementation lane starts; the finding is
+  recorded in the task and the work stops.
