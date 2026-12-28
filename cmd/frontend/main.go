@@ -40,6 +40,11 @@ type config struct {
 	pgDSN            string
 	redisAddr        string
 	backendHealthURL string
+
+	rauthyIssuerURL    string
+	rauthyClientID     string
+	rauthyClientSecret string
+	rauthyRedirectURI  string
 }
 
 // loadConfig reads the frontend configuration from getenv. It applies the
@@ -47,13 +52,17 @@ type config struct {
 // overridden value is blank or invalid.
 func loadConfig(getenv func(string) string) (config, error) {
 	cfg := config{
-		addr:             orDefault(getenv("FRONTEND_ADDR"), ":8080"),
-		backendAddr:      orDefault(getenv("BACKEND_GRPC_ADDR"), "backend:8083"),
-		tlsCA:            orDefault(getenv("BACKEND_GRPC_TLS_CA"), "/run/grpc-tls/ca.crt"),
-		tlsServerName:    orDefault(getenv("BACKEND_GRPC_TLS_SERVER_NAME"), "backend"),
-		pgDSN:            getenv("PG_DSN"),
-		redisAddr:        orDefault(getenv("REDIS_ADDR"), "localhost:6379"),
-		backendHealthURL: orDefault(getenv("BACKEND_HEALTH_URL"), "http://backend:8081/health"),
+		addr:               orDefault(getenv("FRONTEND_ADDR"), ":8080"),
+		backendAddr:        orDefault(getenv("BACKEND_GRPC_ADDR"), "backend:8083"),
+		tlsCA:              orDefault(getenv("BACKEND_GRPC_TLS_CA"), "/run/grpc-tls/ca.crt"),
+		tlsServerName:      orDefault(getenv("BACKEND_GRPC_TLS_SERVER_NAME"), "backend"),
+		pgDSN:              getenv("PG_DSN"),
+		redisAddr:          orDefault(getenv("REDIS_ADDR"), "localhost:6379"),
+		backendHealthURL:   orDefault(getenv("BACKEND_HEALTH_URL"), "http://backend:8081/health"),
+		rauthyIssuerURL:    getenv("RAUTHY_ISSUER_URL"),
+		rauthyClientID:     getenv("RAUTHY_CLIENT_ID"),
+		rauthyClientSecret: getenv("RAUTHY_CLIENT_SECRET"),
+		rauthyRedirectURI:  getenv("RAUTHY_REDIRECT_URI"),
 	}
 
 	if cfg.pgDSN == "" {
@@ -63,6 +72,16 @@ func loadConfig(getenv func(string) string) (config, error) {
 	cfg.resultStream = getenv("FRONTEND_RESULT_STREAM")
 	if cfg.resultStream == "" {
 		cfg.resultStream = orDefault(getenv("RESULT_STREAM"), "results")
+	}
+
+	for _, v := range []struct{ name, val string }{
+		{"RAUTHY_ISSUER_URL", cfg.rauthyIssuerURL},
+		{"RAUTHY_CLIENT_ID", cfg.rauthyClientID},
+		{"RAUTHY_REDIRECT_URI", cfg.rauthyRedirectURI},
+	} {
+		if strings.TrimSpace(v.val) == "" {
+			return config{}, fmt.Errorf("frontend: %s is required", v.name)
+		}
 	}
 
 	for _, a := range []struct{ name, val string }{
@@ -86,6 +105,15 @@ func loadConfig(getenv func(string) string) (config, error) {
 
 	if err := validateHTTPURL(cfg.backendHealthURL); err != nil {
 		return config{}, fmt.Errorf("frontend: invalid BACKEND_HEALTH_URL: %w", err)
+	}
+
+	for _, v := range []struct{ name, val string }{
+		{"RAUTHY_ISSUER_URL", cfg.rauthyIssuerURL},
+		{"RAUTHY_REDIRECT_URI", cfg.rauthyRedirectURI},
+	} {
+		if err := validateHTTPURL(v.val); err != nil {
+			return config{}, fmt.Errorf("frontend: invalid %s: %w", v.name, err)
+		}
 	}
 
 	return cfg, nil
@@ -120,13 +148,24 @@ func validateHTTPURL(raw string) error {
 	return nil
 }
 
-// session is a placeholder: session resolution is implemented in TASK-34.10.
-type session struct{}
+// authSession adapts frontend.Auth to the api.Session seam: it resolves the
+// calc_session cookie and maps frontend.Session{Sub,Name,Role} to
+// api.Identity{Sub,Name,Role}, translating frontend.ErrNoSession to
+// api.ErrNoSession.
+type authSession struct {
+	auth *frontend.Auth
+}
 
-// Identity denies every request until the IdP-backed session lands.
-func (session) Identity(*http.Request) (api.Identity, error) {
-	// shortcut: TASK-34.10 replaces this stub with Rauthy OIDC resolution.
-	return api.Identity{}, api.ErrNoSession
+// Identity resolves the request's authenticated identity.
+func (s authSession) Identity(r *http.Request) (api.Identity, error) {
+	sess, err := s.auth.Identity(r)
+	if err != nil {
+		if errors.Is(err, frontend.ErrNoSession) {
+			return api.Identity{}, api.ErrNoSession
+		}
+		return api.Identity{}, err
+	}
+	return api.Identity{Sub: sess.Sub, Name: sess.Name, Role: sess.Role}, nil
 }
 
 // postgresChecker reports whether PostgreSQL answers.
@@ -217,8 +256,20 @@ func main() {
 	}
 	defer func() { _ = backendClient.Close() }()
 
+	secret := cfg.rauthyClientSecret
+	auth, err := frontend.NewAuth(frontend.AuthConfig{
+		IssuerURL:    cfg.rauthyIssuerURL,
+		ClientID:     cfg.rauthyClientID,
+		ClientSecret: secret,
+		RedirectURI:  cfg.rauthyRedirectURI,
+	}, frontend.AuthDeps{Sessions: frontend.NewMemoryStore()})
+	if err != nil {
+		log.Fatalf("auth: %v", err)
+	}
+
 	router := api.NewRouter(api.Deps{
-		Session:   session{},
+		Session:   authSession{auth: auth},
+		Auth:      auth.Handler(),
 		Submitter: backendClient,
 		Results:   frontend.NewStreamConsumer(redisClient, cfg.resultStream),
 		Store:     store.New(db),

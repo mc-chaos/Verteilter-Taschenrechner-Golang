@@ -71,11 +71,24 @@ to a second stream that the frontend reads. The history worker prunes stored
 rows on an interval. PostgreSQL is the durable store, Redis the transient
 queue.
 
-The frontend exposes `POST /api/calculate`, `GET /api/results/{id}`,
-`GET /api/history` and `GET /api/health`. It reads results from Redis and
-aggregates backend, PostgreSQL and Redis health; request bodies are limited to
-64 KiB. Its environment defaults and validation are documented in the
+The frontend exposes calculation, result, history, session and health routes
+under `/api/`. A Rauthy session is required for registered API routes except
+`/api/health`. It reads results from Redis and aggregates backend, PostgreSQL
+and Redis health; request bodies are limited to 64 KiB. Its environment
+defaults and validation are documented in the
 [architecture guide](docs/architecture.md#41-service-layout).
+
+### Login and roles
+
+The calculator requires a Rauthy login. Configure `RAUTHY_ISSUER_URL`,
+`RAUTHY_CLIENT_ID` and `RAUTHY_REDIRECT_URI` for OIDC; the redirect URI must
+match the provider's registered callback. `RAUTHY_CLIENT_SECRET` is optional
+for public PKCE clients. The frontend provides `/auth/login`,
+`/auth/callback`, `/auth/logout` and `/auth/discovery`. Authenticated sessions
+have role `user` or `admin`: `/api/history` remains limited to the caller's
+own history, while admins can use `/api/admin/history` for the cross-user
+history view. See [Authentication and sessions](docs/architecture.md#44-authentication-and-sessions)
+and the [REST contract](docs/specs/rest.yaml) for details.
 
 The backend exposes TLS gRPC `SubmitCalculation` on `:8083` (64 KiB request
 limit) and HTTP health checks on `:8081`. It validates input before side

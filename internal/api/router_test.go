@@ -172,6 +172,11 @@ type fakeStore struct {
 	gotOwner   string
 	gotLimit   int
 	histCall   int
+	// AdminHistory fields (TASK-34.10 extends the Store seam).
+	adminHistory []store.Calculation
+	adminErr     error
+	adminLimit   int
+	adminCall    int
 }
 
 func (f *fakeStore) Result(_ context.Context, id string) (store.Calculation, error) {
@@ -189,6 +194,15 @@ func (f *fakeStore) HistoryForOwner(_ context.Context, ownerSub string, limit in
 	f.gotOwner = ownerSub
 	f.gotLimit = limit
 	return f.history, f.historyErr
+}
+
+// AdminHistory records the admin-union read (TASK-34.10).
+func (f *fakeStore) AdminHistory(_ context.Context, limit int) ([]store.Calculation, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.adminCall++
+	f.adminLimit = limit
+	return f.adminHistory, f.adminErr
 }
 
 type fakeChecker struct {
@@ -239,7 +253,9 @@ func newRig(t *testing.T) *testRig {
 			CalculationID: apiCalcID, Status: "done", Result: "42",
 		}},
 		store: &fakeStore{resultCalc: store.Calculation{
-			ID: apiCalcID, Status: "pending",
+			// Owned by the rig session sub so the results tests exercise
+			// the caller's own result (TASK-34.10 round 2, F2 ownership).
+			ID: apiCalcID, Status: "pending", OwnerSub: "sub-123", OwnerName: "Alice",
 		}},
 		backend: &fakeChecker{},
 		pg:      &fakeChecker{},

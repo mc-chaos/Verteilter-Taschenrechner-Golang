@@ -74,3 +74,12 @@ The threat model with a STRIDE view per component is in
 - Spoofing tests are mandatory: a header set by the client is ignored.
 - The implementation is test-driven (TDD) across nginx configuration,
   frontend and tests.
+
+## 8. Logout CSRF
+
+`GET /auth/logout` remains supported alongside `POST /auth/logout` by the
+authentication contract. A cross-site top-level GET navigation can include a
+`SameSite=Lax` cookie, so an attacker may cause a user to be logged out. This is
+a low-impact logout-CSRF residual risk: the endpoint only ends the
+authentication session and does not change calculation or other application
+data.
