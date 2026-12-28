@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
+	"os"
 
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/stream"
 )
@@ -49,7 +51,7 @@ func (c *StreamConsumer) WaitResult(ctx context.Context, calculationID string) (
 		}
 		entries, err := c.client.Read(ctx, c.streamName, lastID, readCount)
 		if err != nil {
-			if ctx.Err() != nil {
+			if ctx.Err() != nil || isTimeout(err) {
 				return Result{}, ErrResultTimeout
 			}
 			return Result{}, err
@@ -65,6 +67,19 @@ func (c *StreamConsumer) WaitResult(ctx context.Context, calculationID string) (
 			}
 		}
 	}
+}
+
+// isTimeout reports whether err is a deadline/timeout rather than a genuine
+// stream or protocol error. The stream client's read deadline fires slightly
+// before the context deadline, so a raw "i/o timeout" (os.ErrDeadlineExceeded)
+// must map to ErrResultTimeout as well. Protocol errors (for example a
+// "-ERR ..." reply) carry no timeout signal and stay unchanged.
+func isTimeout(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, os.ErrDeadlineExceeded) {
+		return true
+	}
+	var ne net.Error
+	return errors.As(err, &ne) && ne.Timeout()
 }
 
 // resultPayload mirrors the worker's wire format (internal/worker
