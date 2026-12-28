@@ -424,13 +424,17 @@ Details: [docs/security.md](docs/security.md).
   Zugangsdaten. Details: [docs/lsp.md](docs/lsp.md).
 - Unvermeidbare Ausnahmen im Pull Request begründen.
 - Fremde Skills werden nur mit Review-Nachweis genutzt: Jeder Skill hat einen
-  Eintrag in [docs/skills-review.md](docs/skills-review.md) mit dem Hash aus
-  `skills-lock.json`. Ändert sich der Hash, ist ein neuer Review nötig.
+  Eintrag in [docs/skills-review.md](docs/skills-review.md); für Fremd-Skills
+  nennt er den Hash aus `skills-lock.json`. Ändert sich der Hash, ist ein
+  neuer Review nötig.
 
 ## 4. Sprache und Dokumentation
 
-- **Sprache:** Deutsch (Antworten, Erklärungen, Dokumentation). Commit-Texte
-  dürfen Englisch sein, aber konsistent.
+- **Sprache:** Die Sprache der Projekt-Dokumentation und des Chat-Interfaces
+  wird beim Projektstart erfragt. In diesem Projekt wurde Englisch für Code,
+  Commits, Dokumente und Fehlermeldungen gewählt; Deutsch bleibt der Chat mit
+  dem Menschen (siehe [docs/SPECS.md](docs/SPECS.md) FR-036). Innerhalb eines
+  Dokuments nicht mischen.
 - `README.md` bei relevanten Code- oder Konfigurationsänderungen aktualisieren.
 - Doku als kurze, fokussierte Markdown-Dateien (ein Thema pro Datei).
 - **Berichte mit eindeutigen Labels:** Befunde und Risiken werden mit einem
@@ -529,8 +533,9 @@ Details: [docs/security.md](docs/security.md).
   der Review-Methode aus. Die Dokumentation übernimmt `chronicler`:
   `CHANGELOG.md`, `README.md`, `SECURITY.md` und `docs/*.md`. Der Orchestrator
   merged erst nach grünen Gates.
-- **Der Orchestrator ändert nur `AGENTS.md` und die Codemap-Dateien.** Für
-  jeden anderen Pfad im Repository hat er kein Schreibrecht. Details:
+- **Der Orchestrator ändert nur `AGENTS.md`, die Codemap-Dateien, die
+  Bus-Ablage `.bus/**` und — über die Backlog-CLI — `backlog/`.** Für jeden
+  anderen Pfad im Repository hat er kein Schreibrecht. Details:
   [Abschnitt 0](#0-der-orchestrator-macht-nichts-selbst) und
   [docs/project-start.md](docs/project-start.md).
 - Werkzeuge wie Language Server werden **projektlokal** installiert. Globale
