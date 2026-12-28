@@ -40,12 +40,12 @@ version.
 - naming and language conventions, including two mandatory questions:
   - **Language of the project documentation:** everything written in the
     project (docs, README, CHANGELOG, backlog tasks, code comments where
-    required). The default is German according to `AGENTS.md` section 4; in
-    this project English was chosen for the documentation (see
-    [docs/SPECS.md](SPECS.md) FR-036); another choice is possible and is
-    justified.
+    required). The default is German; another choice is possible and is
+    justified. In this project English was chosen for the documentation (see
+    [docs/SPECS.md](SPECS.md) FR-036).
   - **Language of the chat interface:** the language in which the agent
-    answers the human. The default is German; in this project German.
+    answers the human. The default is German; another choice is possible and
+    is justified. In this project German.
 - language servers (LSP): which languages and servers the project needs,
   whether they are available and how they are procured project-locally (see
   [docs/lsp.md](lsp.md), no global installations),
