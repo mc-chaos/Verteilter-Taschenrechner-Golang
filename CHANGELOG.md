@@ -16,6 +16,11 @@ SemVer is mandatory for every project. Version tags use the format
   and warden `.github/` + `.cursorrules`, `pre-push` milestone check);
   `.github/copilot-instructions.md`, `.github/PULL_REQUEST_TEMPLATE.md`,
   `.cursorrules` added.
+- Template alignment for skills: 27 missing skills added under
+  `.agents/skills/`, `skills-lock.json` updated to 86 entries with licenses,
+  review register `docs/skills-review.md` plus check script
+  `scripts/skills-review-check.sh`, and per-agent skill mapping in
+  `docs/agents.md` section 4.
 - CodeQL analysis extended to Go: `.github/workflows/codeql.yml` uses a
   language matrix (`python`, `go`) with Go autobuild, producing the checks
   `Analyze (python)` and `Analyze (go)`; `.yamllint` sets `line-length` to

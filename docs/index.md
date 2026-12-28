@@ -34,6 +34,7 @@ index and to `docs/PROJECT.md`.
 | Test automation (ATDD) | [robotframework-atdd.md](robotframework-atdd.md) | Robot Framework example under `examples/atdd-pricing/` |
 | Communication | [communication.md](communication.md) | Agent bus, context and handover |
 | Suggested skills | [suggested_skills.md](suggested_skills.md) | Suggested agent skills and installation |
+| Skill review | [skills-review.md](skills-review.md) | Skill review register (origin, license, hash, status) |
 | Project guidelines | [../AGENTS.md](../AGENTS.md) | Agent rules and workflow |
 | Judge skill | [../.agents/skills/judge/SKILL.md](../.agents/skills/judge/SKILL.md) | Check in the judge gate |
 
@@ -70,6 +71,7 @@ README.md  ->  docs/index.md  ->  docs/adr/README.md
 README.md  ->  docs/index.md  ->  docs/pdr/README.md
 README.md  ->  docs/index.md  ->  docs/SPECS.md
 README.md  ->  docs/index.md  ->  docs/suggested_skills.md
+README.md  ->  docs/index.md  ->  docs/skills-review.md
 README.md  ->  docs/index.md  ->  docs/workflow.md
 README.md  ->  docs/index.md  ->  docs/agents.md
 README.md  ->  docs/index.md  ->  docs/quality.md
