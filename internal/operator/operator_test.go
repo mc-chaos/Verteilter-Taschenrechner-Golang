@@ -33,7 +33,7 @@ func do(t *testing.T, srv *httptest.Server, method, path, body string) (int, map
 	if err != nil {
 		t.Fatalf("do request: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
 		t.Fatalf("%s %s: Content-Type = %q, want application/json", method, path, ct)
 	}
