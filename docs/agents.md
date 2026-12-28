@@ -134,6 +134,46 @@ establishes a responsibility, the field stays empty.
 The duty and use of these five come from the host agent configuration;
 no return contract is described there.
 
+### Skills per agent
+
+The mapping is the union of the `skills`/`skills_remove` fields of the active
+preset `opencode-go` and the `skills`/`skills_add` fields in the root block
+`agents` of `.opencode/oh-my-opencode-slim.json`. It states which skills an
+agent can load; the names are the skills from the configuration. `*` means
+all skills, minus the entries in `skills_remove`. `simplify`, `step-back`
+and `deanchor` ship with the oh-my-opencode-slim plugin; they must be listed
+per agent in the configuration. `bash-linux`, `bash-scripting` and
+`verification-planning` live as local copies in the project under
+`.agents/skills/`. The complete installed skill list in the project is in
+[suggested_skills.md](suggested_skills.md) and
+[skills-review.md](skills-review.md).
+
+Some configuration entries are currently not installed under `.agents/skills/`,
+for example the Python, TypeScript and Vitest skills (`fastapi-python`,
+`typescript-best-practices`, `vitest`, `python-testing-patterns`).
+
+| Agent | Skills |
+| --- | --- |
+| `orchestrator` | all skills except `using-superpowers`, `subagent-driven-development`, `executing-plans`, `dispatching-parallel-agents`, `using-git-worktrees`, `finishing-a-development-branch`, `diagnosing-superpowers`; plus `find-skills` |
+| `oracle` | `simplify`, `project-manager-backlog`, `ponytail`, `caveman` |
+| `explorer` | `opentelemetry`, `project-manager-backlog`, `ponytail`, `caveman` |
+| `designer` | `project-manager-backlog`, `ponytail`, `caveman`, `frontend-craft`, `frontend-design`, `web-design-reviewer`, `modern-javascript-patterns` |
+| `fixer` | `simplify`, `systematic-debugging`, `bash-defensive-patterns`, `bats-testing-patterns`, `podman-fedora-rootless`, `opentelemetry`, `playwright-best-practices`, `fastapi-python`, `nodejs-backend-patterns`, `typescript-best-practices`, `vitest`, `project-manager-backlog`, `ponytail`, `caveman` |
+| `observer` | `project-manager-backlog`, `ponytail`, `caveman` |
+| `paladin` | `project-manager-backlog`, `ponytail`, `caveman`, `ai-agent-security`, `linux-hardening`, `container-hardening`, `container-scanning`, `mcp-server-security`, `secrets-management`, `secret-hygiene`, `k8s-security-policies`, `sql-code-review`, `postgresql-code-review` |
+| `documenter` | `project-manager-backlog`, `ponytail`, `caveman`, `documentation-writer`, `writing-plans` |
+| `validator` | `podman-fedora-rootless`, `playwright-best-practices`, `bats-testing-patterns`, `vitest`, `project-manager-backlog`, `ponytail`, `caveman` |
+| `judge` | `judge`, `project-manager-backlog`, `ponytail`, `caveman` |
+| `skeptic` | `project-manager-backlog`, `ponytail`, `caveman`, `step-back`, `code-review-excellence`, `deanchor` |
+| `chronicler` | `project-manager-backlog`, `ponytail`, `caveman`, `documentation-writer`, `writing-plans` |
+| `fast-generic` | `project-manager-backlog`, `ponytail`, `caveman`, `bash-linux`, `bash-defensive-patterns`, `bash-scripting`, `shellcheck-configuration`, `gh-cli` |
+| `smith` | `systematic-debugging`, `simplify`, `verification-planning`, `step-back`, `rust-best-practices`, `python-code-style`, `python-design-patterns`, `python-performance-optimization`, `python-configuration`, `modern-javascript-patterns`, `typescript-advanced-types`, `bash-defensive-patterns`, `shellcheck-configuration`, `frontend-craft`, `api-design-principles`, `project-manager-backlog`, `ponytail`, `caveman` |
+| `prover` | `tdd`, `verification-planning`, `deanchor`, `systematic-debugging`, `python-testing-patterns`, `javascript-testing-patterns`, `bats-testing-patterns`, `e2e-testing-patterns`, `webapp-testing`, `playwright-best-practices`, `web-design-reviewer`, `rf-language`, `rf-python-library`, `rf-browser`, `rf-requests`, `rf-setup`, `project-manager-backlog`, `ponytail`, `caveman` |
+| `warden` | `podman`, `podman-fedora-rootless`, `container-hardening`, `container-scanning`, `docker-compose`, `linux-hardening`, `linux-administration`, `bash-linux`, `secret-hygiene`, `secrets-management`, `opentelemetry`, `ai-agent-security`, `mcp-server-security`, `k8s-security-policies`, `gh-cli`, `project-manager-backlog`, `ponytail`, `caveman` |
+
+Whoever may run `backlog` or `scripts/backlog.sh` has
+`project-manager-backlog`.
+
 ## 5. Which agent when
 
 The gate chain is **Test → Judge → Devil → Review → Documentation →
