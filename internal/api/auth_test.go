@@ -42,6 +42,15 @@ package api
 //     only on /api/admin/history (task seam: own history vs admin union).
 //   - POST /api/calculate keeps forwarding the session identity as
 //     OwnerSub/OwnerName (pinned by TASK-34.9 TestCalculateAccepted).
+//   - GET /api/results/{id} ownership (round 2, paladin F2): after
+//     Store.Result succeeds, a non-admin session (Role != "admin") may read
+//     only rows whose OwnerSub equals the session Sub. A foreign OwnerSub
+//     or an empty OwnerSub answers 404 NOT_FOUND with detail "unknown
+//     calculation ID" — identical to an unknown ID, so existence is not
+//     disclosed — and WaitResult is never called. Role "admin" may read any
+//     owner's result. The newRig fixture stores the result under the rig
+//     session sub "sub-123" so the round-1 results tests keep testing the
+//     caller's own result.
 
 import (
 	"encoding/json"
@@ -288,3 +297,65 @@ func TestProtectedRoutesRejectMissingSession(t *testing.T) {
 
 // errStore is a deterministic store failure for the error-path tests.
 var errStore = errors.New("db down")
+
+// --- GET /api/results/{id} ownership (round 2, F2) ---------------------
+
+func TestResultsForeignOwnerNotFound(t *testing.T) {
+	rig := newRig(t)
+	rig.session.id = Identity{Sub: "sub-123", Name: "Alice", Role: "user"}
+	rig.store.resultCalc = store.Calculation{
+		ID: apiCalcID, Status: "pending", OwnerSub: "sub-456", OwnerName: "Bob",
+	}
+	resp := doReq(t, rig.h, http.MethodGet, "/api/results/"+apiCalcID, "", "")
+	if detail := wantError(t, resp, http.StatusNotFound, "NOT_FOUND"); detail != "unknown calculation ID" {
+		t.Fatalf("detail = %q, want \"unknown calculation ID\" (no existence disclosure)", detail)
+	}
+	if rig.waiter.calls != 0 {
+		t.Fatal("WaitResult must not run for a foreign owner's result")
+	}
+}
+
+func TestResultsEmptyOwnerNotFound(t *testing.T) {
+	rig := newRig(t)
+	rig.session.id = Identity{Sub: "sub-123", Name: "Alice", Role: "user"}
+	rig.store.resultCalc = store.Calculation{ID: apiCalcID, Status: "pending"}
+	resp := doReq(t, rig.h, http.MethodGet, "/api/results/"+apiCalcID, "", "")
+	if detail := wantError(t, resp, http.StatusNotFound, "NOT_FOUND"); detail != "unknown calculation ID" {
+		t.Fatalf("detail = %q, want \"unknown calculation ID\" (legacy rows without owner stay invisible)", detail)
+	}
+	if rig.waiter.calls != 0 {
+		t.Fatal("WaitResult must not run for a result without owner")
+	}
+}
+
+func TestResultsOwnOwnerOK(t *testing.T) {
+	rig := newRig(t)
+	rig.session.id = Identity{Sub: "sub-123", Name: "Alice", Role: "user"}
+	resp := doReq(t, rig.h, http.MethodGet, "/api/results/"+apiCalcID, "", "")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200 for the caller's own result (body %s)", resp.StatusCode, bodyBytes(t, resp))
+	}
+	wantJSONKeys(t, bodyBytes(t, resp), "calculation_id", "status", "result")
+	if rig.waiter.calls != 1 {
+		t.Fatalf("WaitResult calls = %d, want 1", rig.waiter.calls)
+	}
+}
+
+func TestResultsAdminReadsForeignOwner(t *testing.T) {
+	rig := newRig(t)
+	rig.session.id = Identity{Sub: "sub-123", Name: "Alice", Role: "admin"}
+	rig.store.resultCalc = store.Calculation{
+		ID: apiCalcID, Status: "pending", OwnerSub: "sub-456", OwnerName: "Bob",
+	}
+	resp := doReq(t, rig.h, http.MethodGet, "/api/results/"+apiCalcID, "", "")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (admins read any owner, body %s)", resp.StatusCode, bodyBytes(t, resp))
+	}
+	m := wantJSONKeys(t, bodyBytes(t, resp), "calculation_id", "status", "result")
+	if m["calculation_id"] != apiCalcID || m["status"] != "done" || m["result"] != "42" {
+		t.Fatalf("result body = %v, want the stored result", m)
+	}
+	if rig.waiter.calls != 1 {
+		t.Fatalf("WaitResult calls = %d, want 1", rig.waiter.calls)
+	}
+}

@@ -253,7 +253,9 @@ func newRig(t *testing.T) *testRig {
 			CalculationID: apiCalcID, Status: "done", Result: "42",
 		}},
 		store: &fakeStore{resultCalc: store.Calculation{
-			ID: apiCalcID, Status: "pending",
+			// Owned by the rig session sub so the results tests exercise
+			// the caller's own result (TASK-34.10 round 2, F2 ownership).
+			ID: apiCalcID, Status: "pending", OwnerSub: "sub-123", OwnerName: "Alice",
 		}},
 		backend: &fakeChecker{},
 		pg:      &fakeChecker{},
