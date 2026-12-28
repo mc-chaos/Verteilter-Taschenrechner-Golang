@@ -19,10 +19,11 @@ import (
 )
 
 // Identity is the authenticated caller forwarded to the backend and used to
-// scope history reads.
+// scope history reads. Role distinguishes the admin history union.
 type Identity struct {
 	Sub  string
 	Name string
+	Role string
 }
 
 // ErrNoSession reports that no authenticated session is attached to a request.
@@ -39,6 +40,7 @@ type Session interface {
 type Store interface {
 	Result(ctx context.Context, id string) (store.Calculation, error)
 	HistoryForOwner(ctx context.Context, ownerSub string, limit int) ([]store.Calculation, error)
+	AdminHistory(ctx context.Context, limit int) ([]store.Calculation, error)
 }
 
 // ResultWaiter waits for a single calculation's result.
@@ -66,6 +68,7 @@ type Deps struct {
 	Results   ResultWaiter
 	Store     Store
 	Health    HealthCheckers
+	Auth      http.Handler
 }
 
 // apiError is the shared error object: {detail, code} with a stable code
@@ -92,7 +95,12 @@ func NewRouter(d Deps) http.Handler {
 	mux.HandleFunc("/api/calculate", d.calculate)
 	mux.HandleFunc("/api/results/{id}", d.results)
 	mux.HandleFunc("/api/history", d.history)
+	mux.HandleFunc("/api/session", d.session)
+	mux.HandleFunc("/api/admin/history", d.adminHistory)
 	mux.HandleFunc("/api/health", d.health)
+	if d.Auth != nil {
+		mux.Handle("/auth/", d.Auth)
+	}
 	mux.HandleFunc("/", notFound)
 	return mux
 }
@@ -249,6 +257,59 @@ func (d Deps) history(w http.ResponseWriter, r *http.Request) {
 			"right":          c.Right,
 			"result":         c.Result,
 			"created_at":     c.CreatedAt.Format(time.RFC3339),
+		})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// session handles GET /api/session, returning exactly the session identity.
+func (d Deps) session(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "method not allowed")
+		return
+	}
+	identity, ok := requireSession(w, r, d.Session)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{
+		"sub":  identity.Sub,
+		"name": identity.Name,
+		"role": identity.Role,
+	})
+}
+
+// adminHistory handles GET /api/admin/history: the admin-only union of the
+// newest 10 rows per owner (FR-027, ADR-004). Non-admins answer 403.
+func (d Deps) adminHistory(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "method not allowed")
+		return
+	}
+	identity, ok := requireSession(w, r, d.Session)
+	if !ok {
+		return
+	}
+	if identity.Role != "admin" {
+		writeError(w, http.StatusForbidden, "FORBIDDEN", "forbidden")
+		return
+	}
+	entries, err := d.Store.AdminHistory(r.Context(), 30)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "internal error")
+		return
+	}
+	out := make([]map[string]string, 0, len(entries))
+	for _, c := range entries {
+		out = append(out, map[string]string{
+			"calculation_id": c.ID,
+			"operator":       c.Operator,
+			"left":           c.Left,
+			"right":          c.Right,
+			"result":         c.Result,
+			"created_at":     c.CreatedAt.Format(time.RFC3339),
+			"owner_sub":      c.OwnerSub,
+			"owner_name":     c.OwnerName,
 		})
 	}
 	writeJSON(w, http.StatusOK, out)
