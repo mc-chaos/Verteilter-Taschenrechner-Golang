@@ -107,7 +107,8 @@ Browser ──────────► nginx ──────────�
   evaluates over the operator service (`OPERATOR_URL`, default
   `http://localhost:8082`), updates the stored row to `done` or `error` and
   publishes the outcome to the result stream (`RESULT_STREAM`, default
-  `results`). It requires `PG_DSN`.
+  `results`). `OPERATOR_URL` must be an HTTP(S) URL with a host. It requires
+  `PG_DSN`.
 - **history-worker** (`cmd/history-worker`): prunes history on an interval
   through `worker.RetentionLoop` and `store.Postgres.Prune`; it requires
   `PG_DSN` (section 4.3).
@@ -128,8 +129,15 @@ evaluates it through `internal/operator.Client`:
   "CALCULATION_FAILED", "detail": …}}`; these writes are best effort, and the
   job is acknowledged even if either write fails. On success it stores `done`
   with the result and publishes `{"status": "done", "result": …}`.
-- A malformed job payload or a store/publish error on the success path returns
-  an error, so the entry stays unacknowledged instead of being lost.
+- An unavailable operator (`operator.ErrUnavailable`, including connection,
+  read and 5xx errors) returns an error without updating or publishing; the
+  entry remains unacknowledged for retry. Malformed job payloads and
+  store/publish errors on the success path also leave the entry unacknowledged.
+- The consume loop reads pending entries (`XREADGROUP` ID `0`) before new
+  entries and processes them first. It acknowledges each successfully handled
+  entry immediately. Handler errors are logged and leave the entry pending
+  without stopping the loop; non-cancellation read or acknowledgement errors
+  stop it, while context cancellation ends the loop cleanly.
 - The frontend maps a server fault to `503 UNAVAILABLE` (section 9).
 
 ### 4.3 Retention
