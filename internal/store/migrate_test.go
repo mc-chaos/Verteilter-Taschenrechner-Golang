@@ -47,6 +47,12 @@ func migrateResponder(applied []int64, failMarker string, boom error) func(strin
 		if failMarker != "" && strings.Contains(n, failMarker) {
 			return nil, nil, boom
 		}
+		if strings.Contains(n, "pg_advisory_unlock") {
+			return nil, &fakeRows{cols: []string{"pg_advisory_unlock"}, data: [][]driver.Value{{true}}}, nil
+		}
+		if strings.Contains(n, "pg_advisory_lock") {
+			return nil, &fakeRows{cols: []string{"pg_advisory_lock"}, data: [][]driver.Value{{nil}}}, nil
+		}
 		if strings.Contains(n, "schema_migrations") && strings.HasPrefix(n, "select") {
 			var argV int64
 			hasArg := false
@@ -236,6 +242,127 @@ func TestMigrateRejectsDuplicateVersions(t *testing.T) {
 	db, _ := newFakeDB(t, migrateResponder(nil, "", nil))
 	if err := Migrate(context.Background(), db, fsys); err == nil {
 		t.Fatalf("Migrate must reject duplicate numeric versions (1_a.sql, 01_b.sql)")
+	}
+}
+
+// --- R1: serialization via session-level advisory lock ----------------------
+
+// lockKey extracts the constant advisory-lock key from a lock/unlock event.
+func lockKey(t *testing.T, ev fakeEvent) int64 {
+	t.Helper()
+	if len(ev.args) != 1 {
+		t.Fatalf("advisory lock/unlock must take exactly one key argument, got %v (%q)", ev.args, ev.query)
+	}
+	k, ok := asInt64(ev.args[0])
+	if !ok {
+		t.Fatalf("advisory lock key %v (%T) is not an integer constant", ev.args[0], ev.args[0])
+	}
+	return k
+}
+
+func TestMigrateSerializesWithAdvisoryLockOnDedicatedConn(t *testing.T) {
+	db, rec := newFakeDB(t, migrateResponder(nil, "", nil))
+	if err := Migrate(context.Background(), db, migrationFS()); err != nil {
+		t.Fatalf("Migrate: %v", err)
+	}
+	evts := rec.snapshot()
+	iLock := findEvent(evts, "pg_advisory_lock")
+	iUnlock := findEvent(evts, "pg_advisory_unlock")
+	if iLock < 0 || iUnlock < 0 {
+		t.Fatalf("Migrate must take pg_advisory_lock and release pg_advisory_unlock (lock=%d unlock=%d); events: %+v", iLock, iUnlock, evts)
+	}
+	if strings.Contains(normSQL(evts[iLock].query), "xact") {
+		t.Errorf("migration lock must be session-level pg_advisory_lock, not xact: %q", evts[iLock].query)
+	}
+	iSchema := findEvent(evts, "schema_migrations")
+	iApply := firstExec(evts, "create table alpha")
+	if iSchema < 0 || iApply < 0 {
+		t.Fatalf("schema_migrations bookkeeping or migration missing; events: %+v", evts)
+	}
+	if iLock > iSchema || iLock > iApply {
+		t.Errorf("advisory lock (idx %d) must precede schema_migrations create/read (idx %d) and applying (idx %d)", iLock, iSchema, iApply)
+	}
+	lastCommit := -1
+	for i, ev := range evts {
+		if ev.kind == "commit" {
+			lastCommit = i
+		}
+	}
+	if iUnlock < lastCommit {
+		t.Errorf("unlock (idx %d) must come after the last migration commit (idx %d)", iUnlock, lastCommit)
+	}
+	key := lockKey(t, evts[iLock])
+	if got := lockKey(t, evts[iUnlock]); got != key {
+		t.Errorf("unlock key %d != lock key %d", got, key)
+	}
+	conn := evts[iLock].conn
+	if evts[iUnlock].conn != conn {
+		t.Errorf("unlock must run on the locked connection (conn %d, want %d)", evts[iUnlock].conn, conn)
+	}
+	for i, ev := range evts {
+		if ev.kind == "begin" || ev.kind == "commit" || ev.kind == "rollback" ||
+			(ev.kind == "exec" && strings.Contains(normSQL(ev.query), "create table")) {
+			if ev.conn != conn {
+				t.Errorf("event %d (%s) ran on conn %d, want the dedicated locked conn %d", i, ev.kind, ev.conn, conn)
+			}
+		}
+	}
+	// The key is a fixed constant: a second run locks with the same key.
+	db2, rec2 := newFakeDB(t, migrateResponder([]int64{1, 2, 10}, "", nil))
+	if err := Migrate(context.Background(), db2, migrationFS()); err != nil {
+		t.Fatalf("second Migrate: %v", err)
+	}
+	evts2 := rec2.snapshot()
+	iLock2 := findEvent(evts2, "pg_advisory_lock")
+	if iLock2 < 0 {
+		t.Fatalf("second Migrate must also lock; events: %+v", evts2)
+	}
+	if got := lockKey(t, evts2[iLock2]); got != key {
+		t.Errorf("lock key must be constant across runs: %d != %d", got, key)
+	}
+}
+
+func TestMigrateUnlocksOnError(t *testing.T) {
+	boom := errors.New("syntax error at or near")
+	db, rec := newFakeDB(t, migrateResponder(nil, "create table beta", boom))
+	err := Migrate(context.Background(), db, migrationFS())
+	if !errors.Is(err, boom) {
+		t.Fatalf("Migrate error = %v, want wrapped %v", err, boom)
+	}
+	evts := rec.snapshot()
+	iLock := findEvent(evts, "pg_advisory_lock")
+	iUnlock := findEvent(evts, "pg_advisory_unlock")
+	if iLock < 0 || iUnlock < 0 {
+		t.Fatalf("Migrate must unlock even when a migration fails (lock=%d unlock=%d); events: %+v", iLock, iUnlock, evts)
+	}
+	if iUnlock < iLock {
+		t.Errorf("unlock must follow lock")
+	}
+	if got, want := lockKey(t, evts[iUnlock]), lockKey(t, evts[iLock]); got != want {
+		t.Errorf("unlock key %d != lock key %d", got, want)
+	}
+	if evts[iUnlock].conn != evts[iLock].conn {
+		t.Errorf("unlock must run on the locked connection")
+	}
+	iRollback := firstKind(evts, "rollback")
+	if iRollback < 0 || iUnlock < iRollback {
+		t.Errorf("unlock must happen after the failing transaction was rolled back")
+	}
+}
+
+func TestMigratePropagatesLockError(t *testing.T) {
+	boom := errors.New("could not obtain lock")
+	db, rec := newFakeDB(t, migrateResponder(nil, "pg_advisory_lock", boom))
+	err := Migrate(context.Background(), db, migrationFS())
+	if !errors.Is(err, boom) {
+		t.Fatalf("Migrate error = %v, want wrapped lock failure %v", err, boom)
+	}
+	evts := rec.snapshot()
+	if findEvent(evts, "schema_migrations") >= 0 {
+		t.Errorf("no schema_migrations access may happen before the lock is held")
+	}
+	if firstExec(evts, "create table alpha") >= 0 {
+		t.Errorf("no migration may run when the lock fails")
 	}
 }
 

@@ -148,13 +148,23 @@ func argsContainInt(args []driver.Value, want int64) bool {
 	return false
 }
 
+func argsContainString(args []driver.Value, want string) bool {
+	for _, a := range args {
+		if s, ok := a.(string); ok && s == want {
+			return true
+		}
+	}
+	return false
+}
+
 var (
 	insertRe    = regexp.MustCompile(`insert into calculations\s*\(([^)]*)\)\s*values\s*\(([^)]*)\)`)
 	placeholdRe = regexp.MustCompile(`^\$(\d+)$`)
 )
 
-// assertInsertMapping checks that every documented column is bound to the
-// matching Calculation field via its placeholder.
+// assertInsertMapping checks that every documented column except created_at
+// is bound to the matching Calculation field via its placeholder. created_at
+// must NOT be written by the INSERT (FR-024: the database DEFAULT sets it).
 func assertInsertMapping(t *testing.T, ev fakeEvent, c Calculation) {
 	t.Helper()
 	n := normSQL(ev.query)
@@ -175,7 +185,7 @@ func assertInsertMapping(t *testing.T, ev fakeEvent, c Calculation) {
 	want := map[string]driver.Value{
 		"id": c.ID, "operator": c.Operator, "left_operand": c.Left,
 		"right_operand": c.Right, "result": c.Result, "status": c.Status,
-		"created_at": c.CreatedAt, "owner_sub": c.OwnerSub, "owner_name": c.OwnerName,
+		"owner_sub": c.OwnerSub, "owner_name": c.OwnerName,
 	}
 	seen := map[string]bool{}
 	for i, col := range cols {
@@ -198,10 +208,16 @@ func assertInsertMapping(t *testing.T, ev fakeEvent, c Calculation) {
 			t.Errorf("column %s: arg %v (%T) != expected %v", col, got, got, want[col])
 		}
 	}
-	for _, req := range []string{"id", "operator", "left_operand", "right_operand", "result", "status", "created_at", "owner_sub", "owner_name"} {
+	for _, req := range []string{"id", "operator", "left_operand", "right_operand", "result", "status", "owner_sub", "owner_name"} {
 		if !seen[req] {
 			t.Errorf("INSERT is missing column %s", req)
 		}
+	}
+	if seen["created_at"] {
+		t.Errorf("INSERT must not write created_at; the database DEFAULT sets it (FR-024)")
+	}
+	if len(cols) != 8 {
+		t.Errorf("INSERT must list exactly the 8 non-timestamp columns, got %d: %v", len(cols), cols)
 	}
 }
 
@@ -229,7 +245,7 @@ func findQuery(t *testing.T, rec *fakeRecorder) fakeEvent {
 
 // --- Save ------------------------------------------------------------------
 
-func TestSaveInsertsAllColumns(t *testing.T) {
+func TestSaveInsertsDocumentedColumnsWithoutCreatedAt(t *testing.T) {
 	db, rec := newFakeDB(t, nil)
 	c := sampleCalc()
 	if err := New(db).Save(context.Background(), c); err != nil {
@@ -257,6 +273,131 @@ func TestSavePropagatesSQLError(t *testing.T) {
 	err := New(db).Save(context.Background(), sampleCalc())
 	if !errors.Is(err, boom) {
 		t.Fatalf("Save error = %v, want wrapped %v", err, boom)
+	}
+}
+
+// FR-026 / SPECS 7.4: retention runs after every insert, in the SAME
+// transaction, under a per-owner advisory lock, keeping the newest 10 rows
+// of that owner.
+func TestSaveEnforcesRetentionInOneTransaction(t *testing.T) {
+	db, rec := newFakeDB(t, nil)
+	c := sampleCalc()
+	if err := New(db).Save(context.Background(), c); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	evts := rec.snapshot()
+	iBegin := firstKind(evts, "begin")
+	iLock := findEvent(evts, "pg_advisory_xact_lock")
+	iIns := firstExec(evts, "insert into calculations")
+	iDel := findEvent(evts, "delete from calculations", "exec")
+	iCommit := firstKind(evts, "commit")
+	if iBegin < 0 || iLock < 0 || iIns < 0 || iDel < 0 || iCommit < 0 {
+		t.Fatalf("Save must BEGIN, take pg_advisory_xact_lock, INSERT, DELETE old rows and COMMIT (begin=%d lock=%d insert=%d delete=%d commit=%d); events: %+v",
+			iBegin, iLock, iIns, iDel, iCommit, evts)
+	}
+	if !(iBegin < iLock && iLock < iIns && iIns < iDel && iDel < iCommit) {
+		t.Errorf("Save order begin=%d lock=%d insert=%d delete=%d commit=%d, want lock before insert, retention delete after insert, all before commit",
+			iBegin, iLock, iIns, iDel, iCommit)
+	}
+	tx := evts[iBegin].tx
+	for name, i := range map[string]int{"lock": iLock, "insert": iIns, "delete": iDel, "commit": iCommit} {
+		if evts[i].tx != tx {
+			t.Errorf("%s ran outside the Save transaction (tx=%d, want %d)", name, evts[i].tx, tx)
+		}
+	}
+	if firstKind(evts, "rollback") >= 0 {
+		t.Errorf("successful Save must not rollback")
+	}
+	lock := evts[iLock]
+	lq := normSQL(lock.query)
+	if !strings.Contains(lq, "hashtext") || !strings.Contains(lq, "$1") {
+		t.Errorf("advisory lock must be pg_advisory_xact_lock(hashtext($1)): %q", lock.query)
+	}
+	if len(lock.args) != 1 || lock.args[0] != c.OwnerSub {
+		t.Errorf("advisory lock args = %v, want [%s]", lock.args, c.OwnerSub)
+	}
+	del := evts[iDel]
+	dq := normSQL(del.query)
+	if !strings.Contains(dq, "owner_sub") {
+		t.Errorf("retention DELETE must be scoped per owner (owner_sub): %q", del.query)
+	}
+	if !strings.Contains(dq, "desc") {
+		t.Errorf("retention DELETE must keep the newest rows (ORDER BY created_at DESC): %q", del.query)
+	}
+	if !strings.Contains(dq, "row_number") && !strings.Contains(dq, "rank(") && !strings.Contains(dq, "not in") {
+		t.Errorf("retention DELETE must rank or exclude the newest rows per owner: %q", del.query)
+	}
+	if !argsContainInt(del.args, 10) && !strings.Contains(dq, "10") {
+		t.Errorf("retention DELETE must keep 10 rows (param or literal): %q args %v", del.query, del.args)
+	}
+	if !argsContainString(del.args, c.OwnerSub) {
+		t.Errorf("retention DELETE must bind the inserted owner %q, args %v", c.OwnerSub, del.args)
+	}
+}
+
+func TestSaveRollsBackOnInsertError(t *testing.T) {
+	boom := errors.New("unique violation")
+	db, rec := newFakeDB(t, func(q string, _ []driver.Value) (driver.Result, driver.Rows, error) {
+		if strings.Contains(normSQL(q), "insert into calculations") {
+			return nil, nil, boom
+		}
+		return fakeResult{affected: 1}, nil, nil
+	})
+	err := New(db).Save(context.Background(), sampleCalc())
+	if !errors.Is(err, boom) {
+		t.Fatalf("Save error = %v, want wrapped %v", err, boom)
+	}
+	evts := rec.snapshot()
+	if firstKind(evts, "rollback") < 0 {
+		t.Errorf("failed INSERT must roll back the Save transaction; events: %+v", evts)
+	}
+	if firstKind(evts, "commit") >= 0 {
+		t.Errorf("failed Save must not commit")
+	}
+	if findEvent(evts, "delete from calculations", "exec") >= 0 {
+		t.Errorf("retention must not run after a failed INSERT")
+	}
+}
+
+func TestSaveRollsBackOnRetentionDeleteError(t *testing.T) {
+	boom := errors.New("deadlock detected")
+	db, rec := newFakeDB(t, func(q string, _ []driver.Value) (driver.Result, driver.Rows, error) {
+		if strings.Contains(normSQL(q), "delete from calculations") {
+			return nil, nil, boom
+		}
+		return fakeResult{affected: 1}, nil, nil
+	})
+	err := New(db).Save(context.Background(), sampleCalc())
+	if !errors.Is(err, boom) {
+		t.Fatalf("Save error = %v, want wrapped retention failure %v", err, boom)
+	}
+	evts := rec.snapshot()
+	if firstKind(evts, "rollback") < 0 {
+		t.Errorf("failed retention DELETE must roll back the insert too; events: %+v", evts)
+	}
+	if firstKind(evts, "commit") >= 0 {
+		t.Errorf("failed Save must not commit")
+	}
+}
+
+func TestSavePropagatesAdvisoryLockError(t *testing.T) {
+	boom := errors.New("lock failure")
+	db, rec := newFakeDB(t, func(q string, _ []driver.Value) (driver.Result, driver.Rows, error) {
+		if strings.Contains(normSQL(q), "pg_advisory_xact_lock") {
+			return nil, nil, boom
+		}
+		return fakeResult{affected: 1}, nil, nil
+	})
+	err := New(db).Save(context.Background(), sampleCalc())
+	if !errors.Is(err, boom) {
+		t.Fatalf("Save error = %v, want wrapped lock failure %v", err, boom)
+	}
+	evts := rec.snapshot()
+	if firstExec(evts, "insert into calculations") >= 0 {
+		t.Errorf("INSERT must not run when the advisory lock fails")
+	}
+	if firstKind(evts, "rollback") < 0 {
+		t.Errorf("failed lock must roll back the Save transaction; events: %+v", evts)
 	}
 }
 
@@ -482,7 +623,39 @@ func TestHistoryForOwnerFiltersByOwner(t *testing.T) {
 	}
 }
 
-func TestAdminHistoryKeepsAllRowsPerOwner(t *testing.T) {
+// assertAdminHistoryContract checks the ADR-004 admin view: union of the
+// newest 10 rows per owner (PARTITION BY owner_sub, rank filter <= 10),
+// newest first, with the effective LIMIT capped at 30.
+func assertAdminHistoryContract(t *testing.T, ev fakeEvent, wantLimit int64) {
+	t.Helper()
+	n := normSQL(ev.query)
+	if !strings.Contains(n, "from calculations") {
+		t.Errorf("AdminHistory must read calculations: %q", ev.query)
+	}
+	if !strings.Contains(n, "partition by owner_sub") {
+		t.Errorf("AdminHistory must rank per owner (PARTITION BY owner_sub): %q", ev.query)
+	}
+	if !strings.Contains(n, "order by created_at desc") {
+		t.Errorf("AdminHistory must order newest first: %q", ev.query)
+	}
+	if !strings.Contains(n, "row_number") && !strings.Contains(n, "rank(") {
+		t.Errorf("AdminHistory needs row_number/rank for the per-owner top 10: %q", ev.query)
+	}
+	if !strings.Contains(n, "<= 10") && !(regexp.MustCompile(`<=\s*\$\d`).MatchString(n) && argsContainInt(ev.args, 10)) {
+		t.Errorf("AdminHistory must filter rank <= 10: %q args %v", ev.query, ev.args)
+	}
+	lm := regexp.MustCompile(`limit \$(\d+)`).FindStringSubmatch(n)
+	if lm == nil {
+		t.Errorf("AdminHistory must LIMIT via placeholder: %q", ev.query)
+		return
+	}
+	idx, _ := strconv.Atoi(lm[1])
+	if idx < 1 || idx > len(ev.args) || !argEqual(ev.args[idx-1], wantLimit) {
+		t.Errorf("AdminHistory effective limit arg = %v, want %d at %s", ev.args, wantLimit, lm[0])
+	}
+}
+
+func TestAdminHistoryReturnsUnionOfNewestPerOwner(t *testing.T) {
 	var cs []Calculation
 	for i := 0; i < 5; i++ {
 		c := sampleCalc()
@@ -504,22 +677,30 @@ func TestAdminHistoryKeepsAllRowsPerOwner(t *testing.T) {
 		t.Fatalf("AdminHistory: %v", err)
 	}
 	if len(got) != 5 {
-		t.Fatalf("AdminHistory returned %d rows, want all 5 (no rank-1-per-owner reduction)", len(got))
+		t.Fatalf("AdminHistory returned %d rows, want the union of all 5 rows across owners", len(got))
 	}
 	for i, c := range cs {
 		if got[i].ID != c.ID {
-			t.Errorf("AdminHistory[%d].ID = %s, want %s", i, got[i].ID, c.ID)
+			t.Errorf("AdminHistory[%d].ID = %s, want %s (newest first)", i, got[i].ID, c.ID)
 		}
 	}
-	ev := findQuery(t, rec)
-	n := normSQL(ev.query)
-	if strings.Contains(n, "partition by") || strings.Contains(n, "row_number") || strings.Contains(n, "where owner_sub") {
-		t.Errorf("AdminHistory must not reduce to one row per owner: %q", ev.query)
+	assertAdminHistoryContract(t, findQuery(t, rec), 30)
+}
+
+func TestAdminHistoryCapsLimitAt30(t *testing.T) {
+	db, rec := newFakeDB(t, nil)
+	if _, err := New(db).AdminHistory(context.Background(), 100); err != nil {
+		t.Fatalf("AdminHistory: %v", err)
 	}
-	assertHistoryContract(t, ev, "$1")
-	if len(ev.args) != 1 || !argEqual(ev.args[0], int64(30)) {
-		t.Errorf("AdminHistory args = %v, want [30]", ev.args)
+	assertAdminHistoryContract(t, findQuery(t, rec), 30)
+}
+
+func TestAdminHistoryKeepsSmallerLimit(t *testing.T) {
+	db, rec := newFakeDB(t, nil)
+	if _, err := New(db).AdminHistory(context.Background(), 7); err != nil {
+		t.Fatalf("AdminHistory: %v", err)
 	}
+	assertAdminHistoryContract(t, findQuery(t, rec), 7)
 }
 
 // --- Prune -----------------------------------------------------------------

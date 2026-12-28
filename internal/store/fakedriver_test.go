@@ -21,19 +21,28 @@ type fakeEvent struct {
 	query string
 	args  []driver.Value
 	tx    int // transaction id, 0 outside a transaction
+	conn  int // connection id
 }
 
 type fakeRecorder struct {
 	mu      sync.Mutex
 	events  []fakeEvent
 	txSeq   int
+	connSeq int
 	respond func(query string, args []driver.Value) (driver.Result, driver.Rows, error)
 }
 
-func (r *fakeRecorder) record(kind, query string, args []driver.Value, tx int) {
+func (r *fakeRecorder) record(kind, query string, args []driver.Value, tx, conn int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.events = append(r.events, fakeEvent{kind: kind, query: query, args: args, tx: tx})
+	r.events = append(r.events, fakeEvent{kind: kind, query: query, args: args, tx: tx, conn: conn})
+}
+
+func (r *fakeRecorder) nextConnID() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.connSeq++
+	return r.connSeq
 }
 
 func (r *fakeRecorder) nextTxID() int {
@@ -56,6 +65,9 @@ func (r *fakeRecorder) answer(query string, args []driver.Value) (driver.Result,
 	fn := r.respond
 	r.mu.Unlock()
 	if fn == nil {
+		if strings.Contains(normSQL(query), "pg_advisory") {
+			return fakeResult{affected: 1}, &fakeRows{cols: []string{"lock"}, data: [][]driver.Value{{true}}}, nil
+		}
 		return fakeResult{affected: 1}, &fakeRows{}, nil
 	}
 	return fn(query, args)
@@ -75,17 +87,22 @@ func newFakeDB(t *testing.T, respond func(string, []driver.Value) (driver.Result
 	if err != nil {
 		t.Fatalf("sql.Open(fake): %v", err)
 	}
-	db.SetMaxOpenConns(1)
+	// Two connections: a buggy implementation that queries the pool while
+	// holding a dedicated conn fails the conn assertions instead of hanging.
+	db.SetMaxOpenConns(2)
 	t.Cleanup(func() { _ = db.Close() })
 	return db, rec
 }
 
 type fakeDriver struct{ rec *fakeRecorder }
 
-func (d fakeDriver) Open(string) (driver.Conn, error) { return &fakeConn{rec: d.rec}, nil }
+func (d fakeDriver) Open(string) (driver.Conn, error) {
+	return &fakeConn{rec: d.rec, id: d.rec.nextConnID()}, nil
+}
 
 type fakeConn struct {
 	rec   *fakeRecorder
+	id    int
 	curTx int
 }
 
@@ -102,7 +119,7 @@ func (c *fakeConn) Begin() (driver.Tx, error) {
 func (c *fakeConn) BeginTx(context.Context, driver.TxOptions) (driver.Tx, error) {
 	id := c.rec.nextTxID()
 	c.curTx = id
-	c.rec.record("begin", "", nil, id)
+	c.rec.record("begin", "", nil, id, c.id)
 	return &fakeTx{c: c, id: id}, nil
 }
 
@@ -116,7 +133,7 @@ func namedToValues(na []driver.NamedValue) []driver.Value {
 
 func (c *fakeConn) ExecContext(_ context.Context, query string, na []driver.NamedValue) (driver.Result, error) {
 	args := namedToValues(na)
-	c.rec.record("exec", query, args, c.curTx)
+	c.rec.record("exec", query, args, c.curTx, c.id)
 	res, _, err := c.rec.answer(query, args)
 	if err != nil {
 		return nil, err
@@ -129,7 +146,7 @@ func (c *fakeConn) ExecContext(_ context.Context, query string, na []driver.Name
 
 func (c *fakeConn) QueryContext(_ context.Context, query string, na []driver.NamedValue) (driver.Rows, error) {
 	args := namedToValues(na)
-	c.rec.record("query", query, args, c.curTx)
+	c.rec.record("query", query, args, c.curTx, c.id)
 	_, rows, err := c.rec.answer(query, args)
 	if err != nil {
 		return nil, err
@@ -146,13 +163,13 @@ type fakeTx struct {
 }
 
 func (t *fakeTx) Commit() error {
-	t.c.rec.record("commit", "", nil, t.id)
+	t.c.rec.record("commit", "", nil, t.id, t.c.id)
 	t.c.curTx = 0
 	return nil
 }
 
 func (t *fakeTx) Rollback() error {
-	t.c.rec.record("rollback", "", nil, t.id)
+	t.c.rec.record("rollback", "", nil, t.id, t.c.id)
 	t.c.curTx = 0
 	return nil
 }
@@ -216,6 +233,35 @@ func normSQL(q string) string {
 func firstExec(evts []fakeEvent, marker string) int {
 	for i, ev := range evts {
 		if ev.kind == "exec" && strings.Contains(normSQL(ev.query), marker) {
+			return i
+		}
+	}
+	return -1
+}
+
+// findEvent returns the first event of one of kinds (any kind when empty)
+// whose normalized SQL contains marker, or -1.
+func findEvent(evts []fakeEvent, marker string, kinds ...string) int {
+	for i, ev := range evts {
+		if !strings.Contains(normSQL(ev.query), marker) {
+			continue
+		}
+		if len(kinds) == 0 {
+			return i
+		}
+		for _, k := range kinds {
+			if ev.kind == k {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+// firstKind returns the index of the first event of the given kind, or -1.
+func firstKind(evts []fakeEvent, kind string) int {
+	for i, ev := range evts {
+		if ev.kind == kind {
 			return i
 		}
 	}
