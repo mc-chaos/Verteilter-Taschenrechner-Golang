@@ -98,8 +98,8 @@ Browser ──────────► nginx ──────────�
   with `POST /add`, `/sub`, `/mul`, `/div` and `GET /health`, listening on
   `OPERATOR_ADDR` (default `:8082`). It evaluates through `calc.Evaluate`
   and answers `{"result": "…"}` or an error `{"code": …, "detail": …}`
-  (`DIVISION_BY_ZERO`, `INVALID_OPERAND`, `INVALID_REQUEST`); the request
-  body is limited to 64 KiB.
+  (`DIVISION_BY_ZERO`, `INVALID_OPERAND`, `INVALID_REQUEST`, `NOT_FOUND`,
+  `METHOD_NOT_ALLOWED`); the request body is limited to 64 KiB.
 - **result-worker** (`cmd/result-worker`, `internal/worker`): consumes the
   job stream (`JOB_STREAM`, default `calculations`) from `REDIS_ADDR` as a
   member of the consumer group (`CONSUMER_GROUP`, default `result-workers`,
