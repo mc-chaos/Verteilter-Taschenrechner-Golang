@@ -139,8 +139,75 @@ func (c *Client) CreateGroup(ctx context.Context, stream, group, id string) erro
 // consumer in consumer group group. New entries are marked pending and are
 // only delivered to this consumer again via explicit retry or XAUTOCLAIM.
 func (c *Client) ReadGroup(ctx context.Context, stream, group, consumer string, count int) ([]Entry, error) {
-	args := []string{"XREADGROUP", "GROUP", group, consumer, "COUNT", strconv.Itoa(count), "STREAMS", stream, ">"}
+	return c.readGroup(ctx, stream, group, consumer, count, ">")
+}
+
+// ReadGroupPending re-reads up to count entries already delivered to consumer
+// in consumer group group but not yet acknowledged, i.e. the consumer's
+// pending entries. It requests the XREADGROUP range starting at ID 0.
+func (c *Client) ReadGroupPending(ctx context.Context, stream, group, consumer string, count int) ([]Entry, error) {
+	return c.readGroup(ctx, stream, group, consumer, count, "0")
+}
+
+// readGroup issues one XREADGROUP command with the given starting ID and
+// parses the returned entry list via readReply.
+func (c *Client) readGroup(ctx context.Context, stream, group, consumer string, count int, id string) ([]Entry, error) {
+	args := []string{"XREADGROUP", "GROUP", group, consumer, "COUNT", strconv.Itoa(count), "STREAMS", stream, id}
 	return c.readReply(ctx, args)
+}
+
+// AutoClaim claims up to count entries that have been pending in consumer
+// group group for at least minIdle, starting the scan at start, and transfers
+// ownership to consumer. It returns the claimed entries and the next cursor
+// ("next-start-id") to pass to a subsequent call. minIdle is sent in
+// milliseconds.
+func (c *Client) AutoClaim(ctx context.Context, stream, group, consumer string, minIdle time.Duration, start string, count int) ([]Entry, string, error) {
+	args := []string{
+		"XAUTOCLAIM", stream, group, consumer,
+		strconv.FormatInt(minIdle.Milliseconds(), 10),
+		start,
+		"COUNT", strconv.Itoa(count),
+	}
+	v, err := c.do(ctx, args)
+	if err != nil {
+		return nil, "", err
+	}
+	return parseAutoClaimReply(v)
+}
+
+// parseAutoClaimReply decodes the three-element array returned by XAUTOCLAIM:
+// [next-start-id, [entry, ...], [deleted-id, ...]]. The deleted-id array is
+// validated but its contents are ignored.
+func parseAutoClaimReply(v respValue) ([]Entry, string, error) {
+	if v.typ == '-' {
+		return nil, "", errors.New(v.str)
+	}
+	if v.typ != '*' || v.null {
+		return nil, "", fmt.Errorf("stream: unexpected reply type %q", v.typ)
+	}
+	if len(v.array) != 3 {
+		return nil, "", errors.New("stream: autoclaim reply must have 3 elements")
+	}
+	next, err := expectBulk(v.array[0])
+	if err != nil {
+		return nil, "", err
+	}
+	entriesArr := v.array[1]
+	if entriesArr.typ != '*' || entriesArr.null {
+		return nil, "", errors.New("stream: autoclaim entries are not an array")
+	}
+	entries := []Entry{}
+	for _, e := range entriesArr.array {
+		entry, err := parseEntry(e)
+		if err != nil {
+			return nil, "", err
+		}
+		entries = append(entries, entry)
+	}
+	if deleted := v.array[2]; deleted.typ != '*' || deleted.null {
+		return nil, "", errors.New("stream: autoclaim deleted ids are not an array")
+	}
+	return entries, next, nil
 }
 
 // Ack acknowledges one or more entry IDs as processed by consumer group

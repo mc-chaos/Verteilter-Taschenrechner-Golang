@@ -107,7 +107,8 @@ Browser ──────────► nginx ──────────�
   evaluates over the operator service (`OPERATOR_URL`, default
   `http://localhost:8082`), updates the stored row to `done` or `error` and
   publishes the outcome to the result stream (`RESULT_STREAM`, default
-  `results`). It requires `PG_DSN`.
+  `results`). `OPERATOR_URL` must be an HTTP(S) URL with a host. It requires
+  `PG_DSN`.
 - **history-worker** (`cmd/history-worker`): prunes history on an interval
   through `worker.RetentionLoop` and `store.Postgres.Prune`; it requires
   `PG_DSN` (section 4.3).
@@ -123,12 +124,29 @@ evaluates it through `internal/operator.Client`:
 - A 4xx answer becomes a `RemoteError` carrying `code` and `detail`; an
   unreachable service, a read error or a 5xx answer wraps
   `operator.ErrUnavailable`.
-- On a calculation error the worker stores the row as `error` (empty result)
-  and publishes `{"status": "error", "error": {"code": "CALCULATION_FAILED",
-  "detail": …}}`. On success it stores `done` with the result and publishes
-  `{"status": "done", "result": …}`.
-- A malformed job payload or a store error returns an error, so the entry
-  stays unacknowledged instead of being lost.
+- On a calculation error the worker attempts to store the row as `error`
+  (empty result) and publish `{"status": "error", "error": {"code":
+  "CALCULATION_FAILED", "detail": …}}`; these writes are best effort, and the
+  job is acknowledged even if either write fails. On success it stores `done`
+  with the result and publishes `{"status": "done", "result": …}`.
+- Transient failures—an unavailable operator (`operator.ErrUnavailable`),
+  store errors or result-publish errors on the success path—leave the entry
+  unacknowledged for retry and are not dead-lettered. Retries use exponential
+  backoff.
+- Malformed jobs return `worker.ErrPermanentJob`. When `calculation_id` is
+  present, each attempt best-effort stores a terminal `error` status and
+  publishes `CALCULATION_FAILED`. Permanent failures are acknowledged and
+  dropped after three attempts per entry ID; transient failures do not count
+  toward this limit.
+- The consume loop reads pending entries (`XREADGROUP` ID `0`) before new
+  entries and processes them first. It acknowledges each successfully handled
+  entry immediately. Handler errors are reported; permanent failures remain
+  pending until dead-lettered. Non-cancellation read, acknowledgement or claim
+  errors stop the loop; context cancellation ends it cleanly.
+- Every iteration uses `internal/stream.Client.AutoClaim` (`XAUTOCLAIM`) to
+  reclaim stale pending entries in the consumer group, with a 30-second
+  minimum idle time and a scan cursor. Claimed entries follow the same
+  processing and acknowledgement rules.
 - The frontend maps a server fault to `503 UNAVAILABLE` (section 9).
 
 ### 4.3 Retention
