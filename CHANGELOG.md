@@ -10,6 +10,12 @@ SemVer is mandatory for every project. Version tags use the format
 
 ### Added
 
+- Template alignment (TASK-32): added missing template rules to `AGENTS.md`
+  and `docs/` — approval of role and permission extensions before
+  implementation (`docs/workflow.md` section 7), mandatory skill review,
+  spec before code (`docs/principles.md` section 6), expanded project-start
+  clarification catalog and GitHub repository settings
+  (`docs/project-start.md` section 1).
 - Template alignment (TASK-29): `docs/best-practices-code-dokumentation.md`
   and twelve templates under `docs/templates/` (`analyse.md`,
   `backlog-config.yml`, `decision.md`, `epic.md`, `frage.md`,

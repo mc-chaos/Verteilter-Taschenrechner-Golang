@@ -37,7 +37,14 @@ version.
 - database and migrations,
 - interfaces and protocols,
 - deployment, containers and target environment,
-- naming and language conventions,
+- naming and language conventions, including two mandatory questions:
+  - **Language of the project documentation:** everything written in the
+    project (docs, README, CHANGELOG, backlog tasks, code comments where
+    required). The default is German according to `AGENTS.md` section 4; a
+    different choice is possible and is justified.
+  - **Language of the chat interface:** the language in which the agent
+    answers the human. The default is German; a different choice is possible
+    and is justified.
 - language servers (LSP): which languages and servers the project needs,
   whether they are available and how they are procured project-locally (see
   [docs/lsp.md](lsp.md), no global installations),
@@ -46,7 +53,39 @@ version.
   or the agent configuration) and which permissions they receive,
 - GitHub connection: `gh` is installed and signed in,
 - repository visibility on GitHub: public or private,
+- test paths of the language: which directories contain tests (for example
+  `*_test.go` next to the code, `tests/acceptance/`); afterwards the blocks
+  in the role hook and the host configuration are adjusted,
+- installed skills and their review status
+  ([skills-review.md](skills-review.md)),
+- assignment of skills to roles: every role needs at least one
+  project-language-specific skill; stack-specific skills are installed but
+  not assigned by default; the candidates for the project start are:
+  `rf-language`, `rf-setup`, `rf-browser`, `rf-requests`, `rf-restinstance`,
+  `rf-python-library` (Robot Framework), `playwright-best-practices`,
+  `e2e-testing-patterns`, `webapp-testing`, `javascript-testing-patterns`,
+  `breakdown-test`, `structured-autonomy-generate`,
+  `structured-autonomy-implement`, `git-guardrails-claude-code`,
+  `docker-compose`, `linux-administration`, `secrets-management`,
+  `k8s-security-policies`, `sql-code-review`, `ci-cd-security`, plus the Go
+  skills `go-documentation`, `go-linting`, `go-style-core`, `golang-testing`,
+  `golang-code-style`, `golang-error-handling`, `golang-concurrency`,
+  `golang-benchmark`, `golang-samber-slog`, `golang-samber-do`,
+  `golang-samber-hot`, `golang-samber-lo`, `golang-samber-mo`,
+  `golang-samber-oops` and `golang-samber-ro` (review pending, see
+  [skills-review.md](skills-review.md)). `fastapi-python`,
+  `nodejs-backend-patterns` and `typescript-best-practices` are not installed
+  but are still listed in the `fixer` skill lists in both presets of
+  `.opencode/oh-my-opencode-slim.json`,
+- preferably best-practices, review and documentation skills of the
+  respective programming language and framework; the standard for
+  documentation skills is the
+  [documentation best practices](best-practices-code-dokumentation.md),
 - acceptance criteria and definition of done.
+
+Skill review is mandatory, not optional: a skill without a review entry is
+not used, and a role without a project-language-specific skill stays
+unassigned until clarified.
 
 **Process:** Questions are asked in summarized blocks, not individually.
 The human's answer is binding. Answers are recorded at the existing
@@ -74,6 +113,27 @@ and
 
 Until then the pre-project rules apply: branch and worktree according to
 `{{branch-name}}`, no milestone, no task ID.
+
+### GitHub repository settings
+
+At the GitHub repository of a new project the following is set at the start:
+
+- **Branch protection for `main`:** pull requests only, no force-push, no
+  direct pushes, "Require conversation resolution before merging" active.
+  Required status checks only once the CI workflows exist (M9).
+- **`delete_branch_on_merge = true`:** delete the branch after the merge.
+- **Wiki disabled.**
+- **Repository description and topics set.**
+
+**Note:** For private repositories branch protection is available only with
+GitHub Pro. Without Pro (and as long as the repository is private) it stays
+inactive and `main` is technically pushable.
+
+**Note:** Code Scanning (CodeQL) and Secret Scanning are free on public
+repositories; private repositories require GitHub Advanced Security. If code
+scanning is not enabled, the CodeQL workflow fails on upload. Clarify at the
+project start whether the repository is public or GitHub Advanced Security is
+available.
 
 ### Check points and markers
 

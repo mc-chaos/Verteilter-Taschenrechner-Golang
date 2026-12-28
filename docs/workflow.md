@@ -287,6 +287,11 @@ git branch -d {{branch-name}}
 The binding role and path assignment as well as the limits of the roles are in
 [agents.md](agents.md).
 
+Role and permission extensions require the approval of the human or a
+majority Council vote **before** implementation. Only then does the
+maintenance order table → hook → host permissions follow (see
+[AGENTS.md](../AGENTS.md)).
+
 ## 8. Context and handover
 
 - After every epic and every milestone the orchestrator runs a `compact`.

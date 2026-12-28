@@ -51,10 +51,15 @@ not approve their own changes; for these, judge and review must be delegated.
 
 ## 6. Spec before code
 
-First specification, then contract, then test, then implementation.
+First specification, then contract, then test, then implementation. Every
+coding session follows this sequence; code without a prior specification is a
+process finding.
 
 **Consequence:** Requirements in `docs/SPECS.md`, interfaces in
-`docs/architecture.md`, test before implementation (TDD).
+`docs/architecture.md`, test before implementation (TDD). Before the first
+line of code the specification is present — for a behaviour change the spec
+delta — and the task names it via `--ref`. If behaviour changes, the
+specification is updated first, then the test, then the implementation.
 
 ## 7. One branch, one role
 
