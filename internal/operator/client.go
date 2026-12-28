@@ -10,6 +10,10 @@ import (
 	"net/http"
 )
 
+// maxResponseBytes is the maximum response body size the client reads
+// (docs/architecture.md 4.2).
+const maxResponseBytes = 64 * 1024
+
 // ErrUnavailable reports that the operator service could not be reached, that
 // reading its response failed, or that it returned a server-side (5xx) error.
 // Callers can match it with errors.Is.
@@ -71,9 +75,12 @@ func (c *Client) Calculate(ctx context.Context, operator, left, right string) (s
 	}
 	defer resp.Body.Close()
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
 		return "", fmt.Errorf("%w: read response: %v", ErrUnavailable, err)
+	}
+	if len(body) > maxResponseBytes {
+		return "", fmt.Errorf("%w: response body exceeds %d bytes", ErrUnavailable, maxResponseBytes)
 	}
 
 	if resp.StatusCode >= 500 {
