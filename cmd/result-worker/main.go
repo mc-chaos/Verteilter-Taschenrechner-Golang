@@ -78,14 +78,18 @@ func orDefault(value, fallback string) string {
 	return value
 }
 
-// validateOperatorURL rejects URLs without an http(s) scheme and host.
+// validateOperatorURL rejects URLs whose scheme is not http or https (case
+// insensitive) and requires a host.
 func validateOperatorURL(raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil {
 		return fmt.Errorf("result-worker: invalid OPERATOR_URL: %w", err)
 	}
-	if u.Scheme == "" || u.Host == "" {
-		return errors.New("result-worker: OPERATOR_URL must include a scheme and host")
+	if !strings.EqualFold(u.Scheme, "http") && !strings.EqualFold(u.Scheme, "https") {
+		return errors.New("result-worker: OPERATOR_URL scheme must be http or https")
+	}
+	if u.Host == "" {
+		return errors.New("result-worker: OPERATOR_URL must include a host")
 	}
 	return nil
 }
@@ -163,7 +167,9 @@ func main() {
 	}
 
 	log.Printf("consuming %q as %q in group %q", cfg.jobStream, cfg.consumerName, cfg.consumerGroup)
-	if err := worker.ConsumeLoop(ctx, client, handler, cfg.jobStream, cfg.consumerGroup, cfg.consumerName, consumeBatch); err != nil {
+	if err := worker.ConsumeLoop(ctx, client, handler, cfg.jobStream, cfg.consumerGroup, cfg.consumerName, consumeBatch, func(err error) {
+		log.Printf("job error: %v", err)
+	}); err != nil {
 		log.Fatalf("consume: %v", err)
 	}
 	log.Printf("shutting down")

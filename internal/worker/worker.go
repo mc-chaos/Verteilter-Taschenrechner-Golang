@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/operator"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/stream"
 )
 
@@ -29,6 +30,7 @@ type Pruner interface {
 // acknowledges processed entries. stream.Client implements it.
 type GroupReader interface {
 	ReadGroup(ctx context.Context, stream, group, consumer string, count int) ([]stream.Entry, error)
+	ReadGroupPending(ctx context.Context, stream, group, consumer string, count int) ([]stream.Entry, error)
 	Ack(ctx context.Context, stream, group string, ids ...string) (int, error)
 }
 
@@ -96,24 +98,37 @@ func RetentionLoop(ctx context.Context, p Pruner, keep int, interval time.Durati
 	}
 }
 
-// ConsumeLoop reads entries from streamName as consumer in the consumer group
-// group, handles each entry and acknowledges the successfully handled IDs. A
-// handler error stops the loop with that error and leaves the failed entry
-// unacknowledged. Errors from ReadGroup are returned unless the context was
-// canceled. A canceled context returns nil.
-func ConsumeLoop(ctx context.Context, r GroupReader, h Handler, streamName, group, consumer string, count int) error {
+// ConsumeLoop processes the job stream until ctx is canceled. Each iteration
+// first re-processes the consumer's pending entries via ReadGroupPending and
+// then reads new entries via ReadGroup. Every successfully handled entry is
+// acknowledged immediately. A handler error is reported through onError (when
+// non-nil) and leaves the entry unacknowledged for retry, without stopping
+// the loop. A read or ack error stops the loop and is returned, unless the
+// context was canceled in the meantime, in which case nil is returned. Empty
+// reads pause briefly to avoid a busy loop. A canceled context returns nil.
+func ConsumeLoop(ctx context.Context, r GroupReader, h Handler, streamName, group, consumer string, count int, onError func(error)) error {
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil
 		}
-		entries, err := r.ReadGroup(ctx, streamName, group, consumer, count)
+
+		pending, err := r.ReadGroupPending(ctx, streamName, group, consumer, count)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil
 			}
 			return err
 		}
-		if len(entries) == 0 {
+
+		fresh, err := r.ReadGroup(ctx, streamName, group, consumer, count)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+
+		if len(pending) == 0 && len(fresh) == 0 {
 			select {
 			case <-ctx.Done():
 				return nil
@@ -122,17 +137,42 @@ func ConsumeLoop(ctx context.Context, r GroupReader, h Handler, streamName, grou
 			continue
 		}
 
-		ids := make([]string, 0, len(entries))
-		for _, e := range entries {
-			if err := h.Handle(ctx, e); err != nil {
-				return err
+		if err := handleEntries(ctx, r, h, streamName, group, pending, onError); err != nil {
+			if ctx.Err() != nil {
+				return nil
 			}
-			ids = append(ids, e.ID)
+			return err
 		}
-		if _, err := r.Ack(ctx, streamName, group, ids...); err != nil {
+		if err := handleEntries(ctx, r, h, streamName, group, fresh, onError); err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
 			return err
 		}
 	}
+}
+
+// handleEntries handles each entry, acknowledging every successfully handled
+// entry immediately. A handler failure is reported through onError and leaves
+// the entry unacknowledged; if the context was canceled mid-handler it returns
+// ctx.Err() so ConsumeLoop can shut down without reporting. An ack error is
+// returned unchanged.
+func handleEntries(ctx context.Context, r GroupReader, h Handler, streamName, group string, entries []stream.Entry, onError func(error)) error {
+	for _, e := range entries {
+		if err := h.Handle(ctx, e); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if onError != nil {
+				onError(err)
+			}
+			continue
+		}
+		if _, err := r.Ack(ctx, streamName, group, e.ID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ProcessJob evaluates one job entry and records its outcome. The payload
@@ -141,9 +181,11 @@ func ConsumeLoop(ctx context.Context, r GroupReader, h Handler, streamName, grou
 // and publishes {"status":"done","result":…}. On a calculation error it
 // stores status "error" and publishes
 // {"status":"error","error":{"code":"CALCULATION_FAILED","detail":…}},
-// returning nil so the entry is acknowledged. A malformed entry, an expired
-// context, a store error (success path) or a publish error (success path)
-// returns an error.
+// returning nil so the entry is acknowledged. A transient operator fault
+// (matching operator.ErrUnavailable) returns an error without any store or
+// publish side effect, leaving the entry unacknowledged for retry. A
+// malformed entry, an expired context, a store error (success path) or a
+// publish error (success path) returns an error.
 func ProcessJob(ctx context.Context, d JobDispatcher, s ResultStore, p ResultPublisher, resultStream string, entry stream.Entry) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -165,10 +207,15 @@ func ProcessJob(ctx context.Context, d JobDispatcher, s ResultStore, p ResultPub
 	if payload.Operator == nil || payload.Left == nil || payload.Right == nil {
 		return errors.New("worker: payload missing operator, left or right")
 	}
-	operator, left, right := *payload.Operator, *payload.Left, *payload.Right
+	op, left, right := *payload.Operator, *payload.Left, *payload.Right
 
-	result, err := d.Calculate(ctx, operator, left, right)
+	result, err := d.Calculate(ctx, op, left, right)
 	if err != nil {
+		if errors.Is(err, operator.ErrUnavailable) {
+			// A transient operator fault (unreachable, 5xx, read error)
+			// leaves the entry unacknowledged so it is retried later.
+			return fmt.Errorf("worker: operator unavailable: %w", err)
+		}
 		// The job was processed: the calculation failed, not the worker.
 		// Report the failure (best effort) and return nil so the entry is
 		// acknowledged instead of retried forever.

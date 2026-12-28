@@ -139,7 +139,20 @@ func (c *Client) CreateGroup(ctx context.Context, stream, group, id string) erro
 // consumer in consumer group group. New entries are marked pending and are
 // only delivered to this consumer again via explicit retry or XAUTOCLAIM.
 func (c *Client) ReadGroup(ctx context.Context, stream, group, consumer string, count int) ([]Entry, error) {
-	args := []string{"XREADGROUP", "GROUP", group, consumer, "COUNT", strconv.Itoa(count), "STREAMS", stream, ">"}
+	return c.readGroup(ctx, stream, group, consumer, count, ">")
+}
+
+// ReadGroupPending re-reads up to count entries already delivered to consumer
+// in consumer group group but not yet acknowledged, i.e. the consumer's
+// pending entries. It requests the XREADGROUP range starting at ID 0.
+func (c *Client) ReadGroupPending(ctx context.Context, stream, group, consumer string, count int) ([]Entry, error) {
+	return c.readGroup(ctx, stream, group, consumer, count, "0")
+}
+
+// readGroup issues one XREADGROUP command with the given starting ID and
+// parses the returned entry list via readReply.
+func (c *Client) readGroup(ctx context.Context, stream, group, consumer string, count int, id string) ([]Entry, error) {
+	args := []string{"XREADGROUP", "GROUP", group, consumer, "COUNT", strconv.Itoa(count), "STREAMS", stream, id}
 	return c.readReply(ctx, args)
 }
 
