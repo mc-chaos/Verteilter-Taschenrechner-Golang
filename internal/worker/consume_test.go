@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -20,6 +21,11 @@ type eventLog struct {
 func (l *eventLog) add(e string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	// Cap the log so a sustained-load test cannot grow it without bound.
+	// Contract tests assert on early events, far below this limit.
+	if len(l.events) >= 4096 {
+		return
+	}
 	l.events = append(l.events, e)
 }
 
@@ -44,16 +50,19 @@ func handleAckEvents(l *eventLog) []string {
 // It records read/ack activity in the shared log. All mutable state is
 // guarded by mu; scripted fields are fixed before the loop starts.
 type fakeGroupReader struct {
-	log        *eventLog
-	mu         sync.Mutex
-	pending    [][]stream.Entry
-	batches    [][]stream.Entry
-	claims     [][]stream.Entry
-	claimNext  []string // cursor returned per AutoClaim call; default "0-0"
-	pendingErr error
-	readErr    error
-	ackErr     error
-	claimErr   error
+	log     *eventLog
+	mu      sync.Mutex
+	pending [][]stream.Entry
+	batches [][]stream.Entry
+	// freshForever, when non-nil, is returned by every ReadGroup call so
+	// the loop never goes idle (sustained load for the F11 claim test).
+	freshForever []stream.Entry
+	claims       [][]stream.Entry
+	claimNext    []string // cursor returned per AutoClaim call; default "0-0"
+	pendingErr   error
+	readErr      error
+	ackErr       error
+	claimErr     error
 
 	pendingReads, reads                 int
 	claimCalls                          int
@@ -96,6 +105,9 @@ func (f *fakeGroupReader) ReadGroup(ctx context.Context, streamName, group, cons
 	}
 	if f.readErr != nil {
 		return nil, f.readErr
+	}
+	if f.freshForever != nil {
+		return f.freshForever, nil
 	}
 	if len(f.batches) > 0 {
 		b := f.batches[0]
@@ -149,15 +161,17 @@ func (f *fakeGroupReader) readCounts() (pending, fresh int) {
 }
 
 // fakeHandler records every handled entry. err fails every entry; onceErr
-// fails only the first Handle of the IDs in failOnce. release blocks Handle
-// of an entry until its channel is closed (for cancel-mid-handler tests).
+// fails the first Handle of the IDs in failOnce and the first failTimes[id]
+// handles of the IDs in failTimes. release blocks Handle of an entry until
+// its channel is closed (for cancel-mid-handler tests).
 type fakeHandler struct {
-	log      *eventLog
-	mu       sync.Mutex
-	err      error
-	onceErr  error
-	failOnce map[string]bool
-	release  map[string]chan struct{}
+	log       *eventLog
+	mu        sync.Mutex
+	err       error
+	onceErr   error
+	failOnce  map[string]bool
+	failTimes map[string]int
+	release   map[string]chan struct{}
 }
 
 func (h *fakeHandler) Handle(ctx context.Context, entry stream.Entry) error {
@@ -166,12 +180,16 @@ func (h *fakeHandler) Handle(ctx context.Context, entry stream.Entry) error {
 	release := h.release[entry.ID]
 	once := h.failOnce[entry.ID]
 	delete(h.failOnce, entry.ID)
+	times := h.failTimes[entry.ID]
+	if times > 0 {
+		h.failTimes[entry.ID] = times - 1
+	}
 	perm, onceErr := h.err, h.onceErr
 	h.mu.Unlock()
 	if release != nil {
 		<-release
 	}
-	if once {
+	if once || times > 0 {
 		return onceErr
 	}
 	return perm
@@ -357,7 +375,7 @@ func TestConsumeLoopNilOnErrorIsSafe(t *testing.T) {
 			{{ID: "1-0", Values: map[string]string{}}},
 		},
 	}
-	h := &fakeHandler{log: log, err: errors.New("handler failed")}
+	h := &fakeHandler{log: log, err: fmt.Errorf("permanent: %w", ErrPermanentJob)}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := startConsume(ctx, r, h, "jobs", "workers", "c1", 10, nil)
@@ -620,7 +638,7 @@ func TestConsumeLoopPendingEntryRetriedNextIteration(t *testing.T) {
 
 func TestConsumeLoopPoisonPendingEntryDeadLetteredAfterThreeAttempts(t *testing.T) {
 	log := &eventLog{}
-	handlerErr := errors.New("permanent handler failure")
+	handlerErr := fmt.Errorf("permanent handler failure: %w", ErrPermanentJob)
 	r := &fakeGroupReader{
 		log: log,
 		// The poison entry is redelivered on every iteration until the
@@ -801,5 +819,129 @@ func TestConsumeLoopClaimErrorOnCancelReturnsNil(t *testing.T) {
 
 	if err := waitConsumeResult(t, done); err != nil {
 		t.Fatalf("ConsumeLoop with canceled context = %v, want nil", err)
+	}
+}
+
+func TestConsumeLoopTransientErrorBacksOffAndNeverDeadLetters(t *testing.T) {
+	log := &eventLog{}
+	transientErr := errors.New("operator unavailable")
+	pending := make([][]stream.Entry, 40)
+	for i := range pending {
+		pending[i] = []stream.Entry{{ID: "p-1", Values: map[string]string{}}}
+	}
+	r := &fakeGroupReader{log: log, pending: pending}
+	h := &fakeHandler{log: log, err: transientErr}
+	rep := newErrorReporter()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := startConsume(ctx, r, h, "jobs", "workers", "c1", 10, rep.report)
+
+	time.Sleep(300 * time.Millisecond)
+	cancel()
+	if err := waitConsumeResult(t, done); err != nil {
+		t.Fatalf("ConsumeLoop after cancel = %v, want nil", err)
+	}
+
+	for _, e := range handleAckEvents(log) {
+		if strings.HasPrefix(e, "ack:") {
+			t.Fatalf("transient failure was dead-lettered: %v", e)
+		}
+	}
+	handles := countEvents(log, "handle:p-1")
+	if handles < 3 {
+		t.Fatalf("handle attempts = %d, want at least 3 (retries must continue past the permanent limit)", handles)
+	}
+	errs := rep.collected()
+	// Exponential backoff (20ms start, doubling) yields ~5 attempts in
+	// 300ms; a fixed 20ms pause would yield ~15. Bound well above the
+	// exponential expectation and well below the fixed-pause flood.
+	if len(errs) < 2 || len(errs) > 8 {
+		t.Fatalf("onError reports in 300ms = %d, want 2..8 (exponential backoff, no log flood)", len(errs))
+	}
+	if len(errs) != handles {
+		t.Fatalf("onError reports = %d, handle attempts = %d, want one report per failure", len(errs), handles)
+	}
+	for _, err := range errs {
+		if !errors.Is(err, transientErr) {
+			t.Fatalf("onError report = %v, want the transient handler error", err)
+		}
+	}
+}
+
+func TestConsumeLoopTransientEntryAckedOnceHandlerSucceeds(t *testing.T) {
+	log := &eventLog{}
+	transientErr := errors.New("operator unavailable")
+	r := &fakeGroupReader{
+		log: log,
+		pending: [][]stream.Entry{
+			{{ID: "p-1", Values: map[string]string{}}},
+			{{ID: "p-1", Values: map[string]string{}}},
+			{{ID: "p-1", Values: map[string]string{}}},
+		},
+	}
+	h := &fakeHandler{log: log, onceErr: transientErr, failTimes: map[string]int{"p-1": 2}}
+	rep := newErrorReporter()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := startConsume(ctx, r, h, "jobs", "workers", "c1", 10, rep.report)
+
+	waitFor(t, func() bool { return hasEvent(log, "ack:p-1") }, "entry was never acknowledged after the handler recovered")
+	cancel()
+	if err := waitConsumeResult(t, done); err != nil {
+		t.Fatalf("ConsumeLoop after cancel = %v, want nil", err)
+	}
+
+	want := []string{"handle:p-1", "handle:p-1", "handle:p-1", "ack:p-1"}
+	got := handleAckEvents(log)
+	if len(got) != len(want) {
+		t.Fatalf("events = %v, want exactly %v (two transient failures, then success ack)", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("events = %v, want %v", got, want)
+		}
+	}
+	errs := rep.collected()
+	if len(errs) != 2 {
+		t.Fatalf("onError reports = %d, want exactly 2 (the transient failures)", len(errs))
+	}
+	for _, err := range errs {
+		if !errors.Is(err, transientErr) {
+			t.Fatalf("onError report = %v, want the transient handler error", err)
+		}
+	}
+}
+
+func TestConsumeLoopClaimsEvenUnderLoad(t *testing.T) {
+	log := &eventLog{}
+	r := &fakeGroupReader{
+		log:          log,
+		freshForever: []stream.Entry{{ID: "n-1", Values: map[string]string{}}},
+		claims:       [][]stream.Entry{{{ID: "c-1", Values: map[string]string{}}}},
+	}
+	h := &fakeHandler{log: log}
+	rep := newErrorReporter()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := startConsume(ctx, r, h, "jobs", "workers", "c1", 10, rep.report)
+
+	// Fresh entries never stop, so the loop never goes idle: the claimed
+	// entry can only be processed if AutoClaim also runs under load.
+	waitFor(t, func() bool { return hasEvent(log, "ack:c-1") }, "AutoClaim starved under sustained fresh load")
+	cancel()
+	if err := waitConsumeResult(t, done); err != nil {
+		t.Fatalf("ConsumeLoop after cancel = %v, want nil", err)
+	}
+	if !hasEvent(log, "handle:c-1") {
+		t.Fatal("claimed entry was never handled")
+	}
+	r.mu.Lock()
+	claims := r.claimCalls
+	r.mu.Unlock()
+	if claims < 1 {
+		t.Fatalf("AutoClaim calls = %d, want at least 1 under load", claims)
+	}
+	if errs := rep.collected(); len(errs) != 0 {
+		t.Fatalf("onError reports = %v, want none", errs)
 	}
 }

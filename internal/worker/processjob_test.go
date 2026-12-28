@@ -207,6 +207,9 @@ func TestProcessJobUnavailableOperatorFailsWithoutSideEffects(t *testing.T) {
 			if !errors.Is(err, operator.ErrUnavailable) {
 				t.Fatalf("ProcessJob = %v, want an error matching operator.ErrUnavailable", err)
 			}
+			if errors.Is(err, ErrPermanentJob) {
+				t.Fatalf("ProcessJob = %v, transient fault must not be classified as ErrPermanentJob", err)
+			}
 			if d.calls != 1 {
 				t.Fatalf("Calculate calls = %d, want 1", d.calls)
 			}
@@ -218,14 +221,39 @@ func TestProcessJobUnavailableOperatorFailsWithoutSideEffects(t *testing.T) {
 	}
 }
 
-func TestProcessJobMalformedEntryFailsWithoutSideEffects(t *testing.T) {
+func TestProcessJobMalformedWithoutIDIsPermanentWithoutSideEffects(t *testing.T) {
 	cases := []struct {
 		name   string
 		values map[string]string
 	}{
 		{"missing calculation_id", map[string]string{"payload": `{"operator":"+","left":"2","right":"3"}`}},
-		{"missing payload", map[string]string{"calculation_id": "calc-1"}},
 		{"empty values", map[string]string{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d := &fakeDispatcher{result: "5"}
+			s := &fakeStore{}
+			p := &fakePublisher{}
+			entry := stream.Entry{ID: "9-0", Values: tc.values}
+
+			err := ProcessJob(context.Background(), d, s, p, "results", entry)
+			if !errors.Is(err, ErrPermanentJob) {
+				t.Fatalf("ProcessJob = %v, want an error matching ErrPermanentJob", err)
+			}
+			if d.calls != 0 || s.calls != 0 || p.calls != 0 {
+				t.Fatalf("side effects without calculation_id: calculate=%d update=%d publish=%d, want all 0",
+					d.calls, s.calls, p.calls)
+			}
+		})
+	}
+}
+
+func TestProcessJobMalformedWithIDIsPermanentAndWritesTerminalStatus(t *testing.T) {
+	cases := []struct {
+		name   string
+		values map[string]string
+	}{
+		{"missing payload", map[string]string{"calculation_id": "calc-1"}},
 		{"broken JSON", map[string]string{"calculation_id": "calc-1", "payload": "{"}},
 		{"empty payload object", map[string]string{"calculation_id": "calc-1", "payload": "{}"}},
 		{"missing operator", map[string]string{"calculation_id": "calc-1", "payload": `{"left":"2","right":"3"}`}},
@@ -238,14 +266,47 @@ func TestProcessJobMalformedEntryFailsWithoutSideEffects(t *testing.T) {
 			p := &fakePublisher{}
 			entry := stream.Entry{ID: "9-0", Values: tc.values}
 
-			if err := ProcessJob(context.Background(), d, s, p, "results", entry); err == nil {
-				t.Fatal("ProcessJob on malformed entry = nil, want an error")
+			err := ProcessJob(context.Background(), d, s, p, "results", entry)
+			if !errors.Is(err, ErrPermanentJob) {
+				t.Fatalf("ProcessJob = %v, want an error matching ErrPermanentJob", err)
 			}
-			if d.calls != 0 || s.calls != 0 || p.calls != 0 {
-				t.Fatalf("side effects on malformed entry: calculate=%d update=%d publish=%d, want all 0",
-					d.calls, s.calls, p.calls)
+			if d.calls != 0 {
+				t.Fatalf("Calculate calls = %d, want 0 for a malformed job", d.calls)
+			}
+			// Best-effort terminal status so the row does not stay pending.
+			if s.calls != 1 || s.gotID != "calc-1" || s.gotResult != "" || s.gotStatus != "error" {
+				t.Fatalf("UpdateResult calls=%d args=(%q,%q,%q), want 1 call with (calc-1,\"\",error)",
+					s.calls, s.gotID, s.gotResult, s.gotStatus)
+			}
+			if p.calls != 1 || p.gotStream != "results" || p.gotValues["calculation_id"] != "calc-1" {
+				t.Fatalf("Publish calls=%d stream=%q values=%v, want 1 publish of calc-1 to results",
+					p.calls, p.gotStream, p.gotValues)
+			}
+			m := publishedPayload(t, p)
+			if m["status"] != "error" {
+				t.Fatalf("published payload = %v, want status error", m)
+			}
+			errObj, ok := m["error"].(map[string]any)
+			if !ok || errObj["code"] != "CALCULATION_FAILED" {
+				t.Fatalf("published error = %v, want code CALCULATION_FAILED", m["error"])
 			}
 		})
+	}
+}
+
+func TestProcessJobMalformedTerminalStatusIgnoresStoreAndPublishErrors(t *testing.T) {
+	d := &fakeDispatcher{result: "5"}
+	s := &fakeStore{err: errors.New("store down")}
+	p := &fakePublisher{err: errors.New("stream down")}
+	entry := stream.Entry{ID: "9-0", Values: map[string]string{"calculation_id": "calc-1"}}
+
+	err := ProcessJob(context.Background(), d, s, p, "results", entry)
+	if !errors.Is(err, ErrPermanentJob) {
+		t.Fatalf("ProcessJob = %v, want ErrPermanentJob even when the terminal write fails", err)
+	}
+	if s.calls != 1 || p.calls != 1 {
+		t.Fatalf("terminal status attempts: update=%d publish=%d, want both attempted (best effort)",
+			s.calls, p.calls)
 	}
 }
 
@@ -259,6 +320,9 @@ func TestProcessJobStoreErrorFailsWithoutPublish(t *testing.T) {
 	err := ProcessJob(context.Background(), d, s, p, "results", entry)
 	if !errors.Is(err, storeErr) {
 		t.Fatalf("ProcessJob = %v, want the store error %v", err, storeErr)
+	}
+	if errors.Is(err, ErrPermanentJob) {
+		t.Fatalf("ProcessJob = %v, a store error must not be classified as ErrPermanentJob", err)
 	}
 	if p.calls != 0 {
 		t.Fatalf("Publish calls = %d, want 0 after a store error", p.calls)
@@ -275,6 +339,9 @@ func TestProcessJobPublishErrorFails(t *testing.T) {
 	err := ProcessJob(context.Background(), d, s, p, "results", entry)
 	if !errors.Is(err, pubErr) {
 		t.Fatalf("ProcessJob = %v, want the publish error %v", err, pubErr)
+	}
+	if errors.Is(err, ErrPermanentJob) {
+		t.Fatalf("ProcessJob = %v, a publish error must not be classified as ErrPermanentJob", err)
 	}
 	if s.calls != 1 {
 		t.Fatalf("UpdateResult calls = %d, want 1 before the publish attempt", s.calls)
