@@ -77,14 +77,10 @@ Detailed architecture, data flow and interfaces: **[docs/architecture.md](docs/a
 
 Milestone state according to the backlog and [docs/PROJECT.md](docs/PROJECT.md#11-milestones):
 
-- **M0–M6 complete:** skeleton, walking skeleton, concept, repository
-  infrastructure, calculation core, services, database/queue/OTel.
-- **M7 acceptance tests:** suites, the `scripts/acceptance.sh` runner and the
-  report [docs/nachweise/m7-abnahme.md](docs/nachweise/m7-abnahme.md) exist;
-  the backlog tasks are still open.
-- **M8 documentation:** in progress.
-- **M9–M11 open in the backlog:** GitHub CI, Rauthy authentication, human
-  acceptance. CI workflows already exist under `.github/workflows/`.
+- **M0–M12 archived/completed.**
+- **M13 — Restart v2: active.** The old calculator software artifacts were
+  removed on the restart branch; the rebuild from the existing
+  specification and architecture follows.
 
 ## Project structure
 

@@ -88,6 +88,9 @@ binary is installed project-locally, never globally.
 
 ## 3. Push and commit checks
 
+In CI, the Go steps in the `lint` and `test` jobs and the CodeQL Go analysis
+are skipped when `go.mod` is absent; when it exists, they run unchanged.
+
 | Hook | Check | Behavior |
 |------|---------|-----------|
 | `pre-push/010` | Protected branches, branch binding to tasks and active milestone | Blocks `main` and the dynamically determined default branch; `PROTECTED_BRANCHES` adds further branches, `main` always stays protected. With an existing `backlog/`, every pushed non-protected branch must match the task pattern `M<Zahl>/task-<ID>(.<ID>)*` or `backlog/<JJJJ-MM-TT>`; `BRANCH_PATTERN` replaces the pattern (POSIX ERE), `BRANCH_CHECK=off` disables the branch check. For `M<n>/task-...` the hook checks against the active milestones: the push is blocked only when exactly one other milestone is active; with an unknown format, no active milestone or more than one active milestone it only warns. Without `backlog/`: no branch check |
