@@ -133,10 +133,14 @@ evaluates it through `internal/operator.Client`:
 
 ### 4.3 Retention
 
-Retention keeps the newest rows globally: `store.Postgres.Prune` deletes
-every calculation except the newest `keep` rows ordered by `created_at`
-descending. From M10 retention is applied per owner. The history worker is
-configured through environment variables:
+On each `Save`, the store enforces retention in the insert transaction:
+under a per-owner `pg_advisory_xact_lock`, it keeps the newest 10 rows for
+that owner and deletes older rows (FR-026, ADR-004). PostgreSQL sets
+`created_at` with `DEFAULT now()` (FR-024). The history worker also runs
+`store.Postgres.Prune` periodically; each prune keeps the newest `keep` rows
+per owner. `AdminHistory` returns the union of the newest 10 rows per owner,
+capped at 30 rows (FR-027). The history worker is configured through
+environment variables:
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
@@ -163,9 +167,9 @@ Backend ──accepted + calculation_id──► Frontend ──202──► Bro
 3. The frontend calls the unary RPC `SubmitCalculation` over gRPC with TLS.
 4. The backend validates the input. Invalid input ends here with `400` and
    creates neither a row nor a queue entry.
-5. Valid input is inserted into `calculations` and only then is the job
-   appended to the Redis Stream. Retention is not part of the insert; the
-   history worker prunes on its interval (section 4.3).
+5. Valid input is inserted into `calculations`; the store enforces per-owner
+   retention in the same transaction. Only then is the job appended to the
+   Redis Stream; the history worker also prunes periodically (section 4.3).
 6. The backend answers with `accepted` and the `calculation_id`; the frontend
    returns `202` to the browser.
 
