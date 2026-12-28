@@ -315,7 +315,9 @@ section 9).
   The wrapper changes into the main checkout and passes all arguments
   unchanged to `backlog`, for example `scripts/backlog.sh task list --plain`
   or `scripts/backlog.sh task edit 123 -s "In Progress"` (details:
-  [workflow.md](workflow.md)).
+  [workflow.md](workflow.md)). It also clears Git hook environment variables
+  such as `GIT_DIR`, so invocations from hooks or worktrees reach the main
+  checkout.
 - **Hygiene round before the daily commit:** `fast-generic` reconciles the
   state with `scripts/backlog.sh task list --plain -s "In Progress"` and
   reports orphaned tasks to the orchestrator, which routes them. A task is

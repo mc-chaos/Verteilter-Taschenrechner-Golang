@@ -5,7 +5,9 @@
 #
 # Wrapper fuer die backlog-CLI: fuehrt sie immer im Haupt-Checkout (Git-Wurzel)
 # aus, damit in Worktrees nicht versehentlich ein eigenes backlog/ getroffen
-# wird. Argumente werden unveraendert durchgereicht.
+# wird. Argumente werden unveraendert durchgereicht. Git-Umgebungsvariablen
+# aus Hooks (z. B. GIT_DIR) werden bereinigt, damit die CLI den Haupt-Checkout
+# erkennt und nicht den Worktree.
 
 set -euo pipefail
 
@@ -19,6 +21,10 @@ common_dir="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
   exit 1
 }
 root="$(dirname "$common_dir")"
+
+# Git-Hook-Umgebung bereinigen, damit die CLI das Repo am CWD erkennt.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR \
+  GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_PREFIX
 
 current_root="$(pwd -P)"
 if [ "$current_root" != "$root" ]; then
