@@ -10,6 +10,10 @@ SemVer is mandatory for every project. Version tags use the format
 
 ### Added
 
+- Restart v2 rebuild (TASK-34.6): recreated `internal/worker` (retention loop,
+  consumer-group consume loop with acknowledgement, job processing with the
+  `CALCULATION_FAILED` result contract) and the `cmd/result-worker` and
+  `cmd/history-worker` commands with environment parsing and graceful shutdown.
 - Restart v2 rebuild (TASK-34.5): recreated the stdlib RESP2 Redis Streams
   client (`internal/stream`) with XADD, XREAD (COUNT/BLOCK), XGROUP CREATE,
   XREADGROUP and XACK, context/deadline handling, and in-process `net.Pipe`

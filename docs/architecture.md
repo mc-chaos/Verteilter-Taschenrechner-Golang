@@ -123,12 +123,13 @@ evaluates it through `internal/operator.Client`:
 - A 4xx answer becomes a `RemoteError` carrying `code` and `detail`; an
   unreachable service, a read error or a 5xx answer wraps
   `operator.ErrUnavailable`.
-- On a calculation error the worker stores the row as `error` (empty result)
-  and publishes `{"status": "error", "error": {"code": "CALCULATION_FAILED",
-  "detail": …}}`. On success it stores `done` with the result and publishes
-  `{"status": "done", "result": …}`.
-- A malformed job payload or a store error returns an error, so the entry
-  stays unacknowledged instead of being lost.
+- On a calculation error the worker attempts to store the row as `error`
+  (empty result) and publish `{"status": "error", "error": {"code":
+  "CALCULATION_FAILED", "detail": …}}`; these writes are best effort, and the
+  job is acknowledged even if either write fails. On success it stores `done`
+  with the result and publishes `{"status": "done", "result": …}`.
+- A malformed job payload or a store/publish error on the success path returns
+  an error, so the entry stays unacknowledged instead of being lost.
 - The frontend maps a server fault to `503 UNAVAILABLE` (section 9).
 
 ### 4.3 Retention
