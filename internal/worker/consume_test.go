@@ -183,9 +183,13 @@ func startConsume(ctx context.Context, r GroupReader, h Handler, streamName, gro
 	return done
 }
 
-// errorReporter collects onError reports on a buffered channel.
+// errorReporter collects onError reports on a buffered channel. collected
+// drains the channel into an accumulating buffer, so repeated calls return
+// every report seen so far (non-destructive).
 type errorReporter struct {
 	errs chan error
+	mu   sync.Mutex
+	seen []error
 }
 
 func newErrorReporter() *errorReporter {
@@ -195,13 +199,14 @@ func newErrorReporter() *errorReporter {
 func (r *errorReporter) report(err error) { r.errs <- err }
 
 func (r *errorReporter) collected() []error {
-	var out []error
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	for {
 		select {
 		case err := <-r.errs:
-			out = append(out, err)
+			r.seen = append(r.seen, err)
 		default:
-			return out
+			return append([]error(nil), r.seen...)
 		}
 	}
 }
