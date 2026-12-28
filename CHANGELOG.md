@@ -10,6 +10,12 @@ SemVer is mandatory for every project. Version tags use the format
 
 ### Added
 
+- Template alignment (TASK-29): `docs/best-practices-code-dokumentation.md`
+  and twelve templates under `docs/templates/` (`analyse.md`,
+  `backlog-config.yml`, `decision.md`, `epic.md`, `frage.md`,
+  `meilensteine.md`, `meilenstein.md`, `pdr.md`, `release.md`, `spike.md`,
+  `story.md`, `task.md`) taken over from the template and adapted to Go and
+  English; index and anchor chain updated.
 - Template alignment (TASK-30): scripts `backlog-hygiene.sh`, `check-docs.sh`,
   `doctor.sh` advisories; hooks aligned (`commit-msg` `Task:` trailer,
   `pre-commit/050` `.agents/` exception, `pre-commit/060` deny list/test paths

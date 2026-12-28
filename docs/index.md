@@ -18,6 +18,7 @@ index and to `docs/PROJECT.md`.
 | Agent overview | [agents.md](agents.md) | Roles, write authority, agent catalog and gates |
 | Task management | [task-management.md](task-management.md) | Backlog and tasks |
 | Quality | [quality.md](quality.md) | Hooks and language-neutral quality checks |
+| Code documentation | [best-practices-code-dokumentation.md](best-practices-code-dokumentation.md) | Best practices for code-level docs (Go doc comments) |
 | Tests | [testing.md](testing.md) | Test strategy and test evidence |
 | Security | [security.md](security.md) | Security rules |
 | Acceptance catalog | [abnahme.md](abnahme.md) | Generic acceptance catalog with project parameters |
@@ -49,6 +50,18 @@ index and to `docs/PROJECT.md`.
 - [spec-delta.md](templates/spec-delta.md) — specification change
 - [spec.md](templates/spec.md) — template for a new specification
 - [planung.md](templates/planung.md) — Planning template: milestone → epic → story → task with backlog commands
+- [meilensteine.md](templates/meilensteine.md) — milestone structure and rules (orientation baseline)
+- [meilenstein.md](templates/meilenstein.md) — milestone template: goal, planning gate, completion
+- [epic.md](templates/epic.md) — epic prompt template
+- [story.md](templates/story.md) — story prompt template
+- [task.md](templates/task.md) — task prompt template with checks and evidence
+- [decision.md](templates/decision.md) — decision task linking an ADR or PDR
+- [pdr.md](templates/pdr.md) — PDR template pointer to the binding template
+- [analyse.md](templates/analyse.md) — analysis task template
+- [spike.md](templates/spike.md) — spike template (time-boxed, always closed)
+- [release.md](templates/release.md) — release task template
+- [frage.md](templates/frage.md) — question to the human as a backlog task
+- [backlog-config.yml](templates/backlog-config.yml) — status list for `backlog/config.yml`
 
 ## Evidence
 
@@ -75,6 +88,7 @@ README.md  ->  docs/index.md  ->  docs/skills-review.md
 README.md  ->  docs/index.md  ->  docs/workflow.md
 README.md  ->  docs/index.md  ->  docs/agents.md
 README.md  ->  docs/index.md  ->  docs/quality.md
+README.md  ->  docs/index.md  ->  docs/best-practices-code-dokumentation.md
 README.md  ->  docs/index.md  ->  docs/security.md
 README.md  ->  docs/index.md  ->  docs/task-management.md
 README.md  ->  docs/index.md  ->  docs/templates/feature.md
@@ -85,6 +99,18 @@ README.md  ->  docs/index.md  ->  docs/templates/votum.md
 README.md  ->  docs/index.md  ->  docs/templates/adr.md
 README.md  ->  docs/index.md  ->  docs/templates/spec-delta.md
 README.md  ->  docs/index.md  ->  docs/templates/spec.md
+README.md  ->  docs/index.md  ->  docs/templates/meilensteine.md
+README.md  ->  docs/index.md  ->  docs/templates/meilenstein.md
+README.md  ->  docs/index.md  ->  docs/templates/epic.md
+README.md  ->  docs/index.md  ->  docs/templates/story.md
+README.md  ->  docs/index.md  ->  docs/templates/task.md
+README.md  ->  docs/index.md  ->  docs/templates/decision.md
+README.md  ->  docs/index.md  ->  docs/templates/pdr.md
+README.md  ->  docs/index.md  ->  docs/templates/analyse.md
+README.md  ->  docs/index.md  ->  docs/templates/spike.md
+README.md  ->  docs/index.md  ->  docs/templates/release.md
+README.md  ->  docs/index.md  ->  docs/templates/frage.md
+README.md  ->  docs/index.md  ->  docs/templates/backlog-config.yml
 README.md  ->  docs/index.md  ->  docs/testing.md
 README.md  ->  docs/index.md  ->  docs/observability.md
 README.md  ->  docs/index.md  ->  docs/lsp.md
