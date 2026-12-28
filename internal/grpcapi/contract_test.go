@@ -37,7 +37,7 @@ import (
 var (
 	_ grpcapi.CalculatorClient = grpcapi.NewCalculatorClient(nil)
 
-	_ func(context.Context, *grpcapi.SubmitCalculationRequest, ...grpc.CallOption) (*grpcapi.SubmitCalculationResponse, error) = grpcapi.CalculatorClient(nil).SubmitCalculation
+	_ func(grpcapi.CalculatorClient, context.Context, *grpcapi.SubmitCalculationRequest, ...grpc.CallOption) (*grpcapi.SubmitCalculationResponse, error) = grpcapi.CalculatorClient.SubmitCalculation
 
 	_ = grpcapi.RegisterCalculatorServer
 )
@@ -153,11 +153,11 @@ func TestProtoFileContract(t *testing.T) {
 func TestSubmitCalculationRequestRoundTrip(t *testing.T) {
 	cases := []struct {
 		name string
-		req  grpcapi.SubmitCalculationRequest
+		req  *grpcapi.SubmitCalculationRequest
 	}{
 		{
 			name: "with owner",
-			req: grpcapi.SubmitCalculationRequest{
+			req: &grpcapi.SubmitCalculationRequest{
 				Operator:  "+",
 				Left:      "123456789012345678901234567890",
 				Right:     "-42",
@@ -167,7 +167,7 @@ func TestSubmitCalculationRequestRoundTrip(t *testing.T) {
 		},
 		{
 			name: "without owner",
-			req: grpcapi.SubmitCalculationRequest{
+			req: &grpcapi.SubmitCalculationRequest{
 				Operator: "/",
 				Left:     "7",
 				Right:    "2",
@@ -176,7 +176,7 @@ func TestSubmitCalculationRequestRoundTrip(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			wire, err := proto.Marshal(&tc.req)
+			wire, err := proto.Marshal(tc.req)
 			if err != nil {
 				t.Fatalf("marshal: %v", err)
 			}
@@ -202,20 +202,20 @@ func TestSubmitCalculationRequestRoundTrip(t *testing.T) {
 func TestSubmitCalculationResponseRoundTrip(t *testing.T) {
 	cases := []struct {
 		name string
-		resp grpcapi.SubmitCalculationResponse
+		resp *grpcapi.SubmitCalculationResponse
 	}{
 		{
 			name: "accepted",
-			resp: grpcapi.SubmitCalculationResponse{Accepted: true, CalculationId: "calc-0000000001"},
+			resp: &grpcapi.SubmitCalculationResponse{Accepted: true, CalculationId: "calc-0000000001"},
 		},
 		{
 			name: "not accepted",
-			resp: grpcapi.SubmitCalculationResponse{Accepted: false, CalculationId: ""},
+			resp: &grpcapi.SubmitCalculationResponse{Accepted: false, CalculationId: ""},
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			wire, err := proto.Marshal(&tc.resp)
+			wire, err := proto.Marshal(tc.resp)
 			if err != nil {
 				t.Fatalf("marshal: %v", err)
 			}
