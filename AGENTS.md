@@ -80,14 +80,26 @@ und den Backlog über die CLI pflegt, ohne beliebig Inhalte zu erzeugen.
 
 ### Änderungen an Berechtigungen brauchen Freigabe
 
-Änderungen an Host-Berechtigungen und an Freigabemustern — den nativen
+Erweiterungen der Rollen- und Schreibhoheit — die Rollen-Tabelle in
+`docs/agents.md` und der Rollen-Hook
+(`.githooks/hooks/pre-commit/060-role-write-scope`) — sowie Änderungen an
+Host-Berechtigungen und an Freigabemustern — den nativen
 `agents.<id>.permissions` in `opencode.jsonc` des Projekts — brauchen die
 ausdrückliche Freigabe des Menschen oder ein Mehrheits-Council-Votum
-(Abschnitt 4); vor dem Startschuss entscheidet der Mensch.
+(Abschnitt 4). Die Freigabe wird **vor der Umsetzung** eingeholt; vor dem
+Startschuss entscheidet der Mensch. Die pro-Agent-Permissions liegen
+ausschließlich in `opencode.jsonc`; `.opencode/oh-my-opencode-slim.json`
+trägt keine `permission`-Blöcke mehr.
 
 Das gilt auch, wenn ein Subagent die Änderung ausführt. Der Orchestrator
 entscheidet einen solchen Auftrag nicht selbst. Er schlägt ihn vor, nennt die
 betroffenen Muster und ihre Wirkung und wartet auf die Antwort.
+
+Ohne Vorab-Freigabe gilt die Erweiterung nicht als erledigt: Der Orchestrator
+stoppt die Arbeit daran und legt den Vorgang dem Menschen oder dem Council zur
+Entscheidung vor. Die fehlende Vorab-Freigabe wird als Prozessbefund im Task
+und in der Retro festgehalten; eine nachträgliche Freigabe heilt den Ablauf
+nicht.
 
 Der Grund: Ein Orchestrator, der eine solche Änderung delegiert, kann seine
 eigene Schranke erweitern. Eine Erweiterung wirkt auf jedes Projekt
@@ -165,7 +177,8 @@ ihr abgewichen.
 
 Der Hook `.githooks/hooks/pre-commit/060-role-write-scope` setzt genau diese
 Tabelle technisch durch. Ändert sich die Schreibhoheit einer Rolle, wird
-zuerst die Tabelle in `docs/agents.md` angepasst und danach der Hook.
+zuerst die Tabelle in `docs/agents.md` angepasst und danach der Hook — erst
+nach der Freigabe (siehe oben).
 
 ### Was der Orchestrator nicht darf
 
@@ -410,11 +423,18 @@ Details: [docs/security.md](docs/security.md).
   nativen Agenten-Berechtigungen (`agents.<id>.permissions`) und keine
   Zugangsdaten. Details: [docs/lsp.md](docs/lsp.md).
 - Unvermeidbare Ausnahmen im Pull Request begründen.
+- Fremde Skills werden nur mit Review-Nachweis genutzt: Jeder Skill hat einen
+  Eintrag in [docs/skills-review.md](docs/skills-review.md); für Fremd-Skills
+  nennt er den Hash aus `skills-lock.json`. Ändert sich der Hash, ist ein
+  neuer Review nötig.
 
 ## 4. Sprache und Dokumentation
 
-- **Sprache:** Deutsch (Antworten, Erklärungen, Dokumentation). Commit-Texte
-  dürfen Englisch sein, aber konsistent.
+- **Sprache:** Die Sprache der Projekt-Dokumentation und des Chat-Interfaces
+  wird beim Projektstart erfragt. In diesem Projekt wurde Englisch für Code,
+  Commits, Dokumente und Fehlermeldungen gewählt; Deutsch bleibt der Chat mit
+  dem Menschen (siehe [docs/SPECS.md](docs/SPECS.md) FR-036). Innerhalb eines
+  Dokuments nicht mischen.
 - `README.md` bei relevanten Code- oder Konfigurationsänderungen aktualisieren.
 - Doku als kurze, fokussierte Markdown-Dateien (ein Thema pro Datei).
 - **Berichte mit eindeutigen Labels:** Befunde und Risiken werden mit einem
@@ -481,6 +501,12 @@ Details: [docs/security.md](docs/security.md).
   Vergessen ist kein Ausnahmefall: Bei Abweichung wird angehalten und die
   Regel nachgelesen, bevor es weitergeht.
 - Kein Commit mit roten Checks; kein Merge ohne grüne Checks.
+- **Spec vor Code:** Jede Coding-Session folgt dem Ablauf Spezifikation →
+  Vertrag → Test → Implementierung. Vor der ersten Code-Zeile liegt die
+  Spezifikation in `docs/SPECS.md` vor — bei einer Verhaltensänderung das
+  Spec-Delta — und der Task nennt sie über `--ref`. Ohne Spezifikation startet
+  keine Implementierungs-Lane; Code ohne Spec ist ein Prozessbefund. Details:
+  [docs/principles.md](docs/principles.md) Abschnitt 6.
 - Qualität und Werkzeuge: [docs/quality.md](docs/quality.md).
 - Aufgabenverwaltung: [docs/task-management.md](docs/task-management.md).
 - Schreibhoheit der Rollen: [docs/agents.md](docs/agents.md). Der
@@ -507,8 +533,9 @@ Details: [docs/security.md](docs/security.md).
   der Review-Methode aus. Die Dokumentation übernimmt `chronicler`:
   `CHANGELOG.md`, `README.md`, `SECURITY.md` und `docs/*.md`. Der Orchestrator
   merged erst nach grünen Gates.
-- **Der Orchestrator ändert nur `AGENTS.md` und die Codemap-Dateien.** Für
-  jeden anderen Pfad im Repository hat er kein Schreibrecht. Details:
+- **Der Orchestrator ändert nur `AGENTS.md`, die Codemap-Dateien, die
+  Bus-Ablage `.bus/**` und — über die Backlog-CLI — `backlog/`.** Für jeden
+  anderen Pfad im Repository hat er kein Schreibrecht. Details:
   [Abschnitt 0](#0-der-orchestrator-macht-nichts-selbst) und
   [docs/project-start.md](docs/project-start.md).
 - Werkzeuge wie Language Server werden **projektlokal** installiert. Globale

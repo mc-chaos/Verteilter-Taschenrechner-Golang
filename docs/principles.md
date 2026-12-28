@@ -51,10 +51,15 @@ not approve their own changes; for these, judge and review must be delegated.
 
 ## 6. Spec before code
 
-First specification, then contract, then test, then implementation.
+First specification, then contract, then test, then implementation. Every
+coding session follows this sequence; code without a prior specification is a
+process finding.
 
 **Consequence:** Requirements in `docs/SPECS.md`, interfaces in
-`docs/architecture.md`, test before implementation (TDD).
+`docs/architecture.md`, test before implementation (TDD). Before the first
+line of code the specification is present — for a behaviour change the spec
+delta — and the task names it via `--ref`. If behaviour changes, the
+specification is updated first, then the test, then the implementation.
 
 ## 7. One branch, one role
 
@@ -89,7 +94,8 @@ without a measured baseline to support them.
 ## 10. Terms
 
 - **Orchestrator** (= project lead): distributes and routes, writes only
-  `AGENTS.md`.
+  `AGENTS.md`, the codemap files, the bus store `.bus/**` and maintains
+  `backlog/` via the backlog CLI (see [AGENTS.md](../AGENTS.md)).
 - **Role:** area of responsibility (e.g. `governance`, `smith`).
 - **Subagent:** executing instance of a role.
 - **Vote:** gate comment in the task, written by the checking agent.
@@ -117,7 +123,7 @@ Inadmissible and a red incident:
 - using evidence from another run or state,
 - bypassing hooks with `--no-verify` (exception only on express instruction of
   the human, documented),
-- claiming a check vote without filing it as a file,
+- claiming a check vote without recording it in the task,
 - setting one's own task status,
 - installing skills or tools without an entry.
 
