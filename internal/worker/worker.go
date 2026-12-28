@@ -27,9 +27,21 @@ const emptyReadPause = 20 * time.Millisecond
 // test's comparison against both this symbol and the literal 30*time.Second.
 var pendingClaimMinIdle = 30 * time.Second
 
-// maxAttempts is the number of times a single entry is handled before it is
-// dead-lettered (acknowledged despite the handler error).
+// maxAttempts is the number of times a single permanent job error is handled
+// before it is dead-lettered (acknowledged despite the handler error).
 const maxAttempts = 3
+
+// retryBackoffInitial is the pause after the first failed iteration; it
+// doubles after each consecutive failed iteration up to retryBackoffMax.
+const retryBackoffInitial = emptyReadPause
+
+// retryBackoffMax caps the exponential backoff between failed iterations.
+const retryBackoffMax = 5 * time.Second
+
+// ErrPermanentJob marks a job that cannot succeed even after retries (for
+// example a malformed payload). Such entries are dead-lettered by
+// ConsumeLoop after maxAttempts and stored as a terminal error by ProcessJob.
+var ErrPermanentJob = errors.New("worker: permanent job error")
 
 // Pruner deletes retained history rows, keeping the newest keep rows per
 // owner. store.Postgres implements it.
@@ -111,20 +123,22 @@ func RetentionLoop(ctx context.Context, p Pruner, keep int, interval time.Durati
 }
 
 // ConsumeLoop processes the job stream until ctx is canceled. Each iteration
-// first re-processes the consumer's pending entries via ReadGroupPending and
-// then reads new entries via ReadGroup. Every successfully handled entry is
-// acknowledged immediately. A handler error is reported through onError (when
-// non-nil) and leaves the entry unacknowledged for retry; after maxAttempts
-// failures the entry is acknowledged (dead-lettered) and dropped. When both
-// the pending and fresh reads are empty, the loop reclaims stale pending
-// entries via AutoClaim and processes them the same way. A read, ack or claim
-// error stops the loop and is returned, unless the context was canceled in
-// the meantime, in which case nil is returned. Empty and failed iterations
-// pause briefly to avoid a busy loop or log flood. A canceled context returns
-// nil.
+// re-processes the consumer's pending entries via ReadGroupPending, reads new
+// entries via ReadGroup and reclaims stale pending entries via AutoClaim, then
+// handles all of them the same way. Every successfully handled entry is
+// acknowledged immediately. A permanent handler error (matching
+// ErrPermanentJob) is reported through onError and leaves the entry
+// unacknowledged until maxAttempts failures for the same ID, at which point
+// the entry is acknowledged (dead-lettered) and dropped. A transient handler
+// error is reported and leaves the entry pending without counting toward the
+// dead-letter limit. Failed iterations pause with exponential backoff; idle
+// iterations pause briefly. A read, ack or claim error stops the loop and is
+// returned, unless the context was canceled in the meantime, in which case
+// nil is returned. A canceled context returns nil.
 func ConsumeLoop(ctx context.Context, r GroupReader, h Handler, streamName, group, consumer string, count int, onError func(error)) error {
 	attempts := make(map[string]int)
 	start := "0-0"
+	backoff := retryBackoffInitial
 	for {
 		if err := ctx.Err(); err != nil {
 			return nil
@@ -146,36 +160,6 @@ func ConsumeLoop(ctx context.Context, r GroupReader, h Handler, streamName, grou
 			return err
 		}
 
-		if len(pending) == 0 && len(fresh) == 0 {
-			// The stream is idle: reclaim stale pending entries.
-			entries, next, err := r.AutoClaim(ctx, streamName, group, consumer, pendingClaimMinIdle, start, count)
-			if err != nil {
-				if ctx.Err() != nil {
-					return nil
-				}
-				return err
-			}
-			if next == "" {
-				start = "0-0"
-			} else {
-				start = next
-			}
-
-			if _, err := processEntries(ctx, r, h, streamName, group, entries, onError, attempts); err != nil {
-				if ctx.Err() != nil {
-					return nil
-				}
-				return err
-			}
-
-			select {
-			case <-ctx.Done():
-				return nil
-			case <-time.After(emptyReadPause):
-			}
-			continue
-		}
-
 		handlerErrored := false
 		he, perr := processEntries(ctx, r, h, streamName, group, pending, onError, attempts)
 		handlerErrored = handlerErrored || he
@@ -194,23 +178,71 @@ func ConsumeLoop(ctx context.Context, r GroupReader, h Handler, streamName, grou
 			return perr
 		}
 
-		if handlerErrored {
-			select {
-			case <-ctx.Done():
+		// Reclaim stale pending entries on every iteration so sustained fresh
+		// load cannot starve the reclaim path.
+		claimed, next, err := r.AutoClaim(ctx, streamName, group, consumer, pendingClaimMinIdle, start, count)
+		if err != nil {
+			if ctx.Err() != nil {
 				return nil
-			case <-time.After(emptyReadPause):
+			}
+			return err
+		}
+		if next == "" {
+			start = "0-0"
+		} else {
+			start = next
+		}
+		he, perr = processEntries(ctx, r, h, streamName, group, claimed, onError, attempts)
+		handlerErrored = handlerErrored || he
+		if perr != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return perr
+		}
+
+		if handlerErrored {
+			if err := waitPause(ctx, backoff); err != nil {
+				return nil
+			}
+			if backoff < retryBackoffMax {
+				backoff *= 2
+				if backoff > retryBackoffMax {
+					backoff = retryBackoffMax
+				}
+			}
+			continue
+		}
+
+		backoff = retryBackoffInitial
+		if len(pending) == 0 && len(fresh) == 0 && len(claimed) == 0 {
+			if err := waitPause(ctx, emptyReadPause); err != nil {
+				return nil
 			}
 		}
 	}
 }
 
+// waitPause blocks for d or until ctx is canceled. A canceled context returns
+// ctx.Err() so the caller can shut down.
+func waitPause(ctx context.Context, d time.Duration) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(d):
+		return nil
+	}
+}
+
 // processEntries handles each entry, acknowledging every successfully handled
-// entry immediately. A handler failure is reported through onError and leaves
-// the entry unacknowledged until maxAttempts failures for the same ID, at
-// which point the entry is acknowledged (dead-lettered) and its attempt
-// counter removed. The first return value reports whether any handler error
-// occurred. A non-nil second return value signals that ConsumeLoop should
-// stop: ctx.Err() when the context was canceled mid-handler, or an ack error.
+// entry immediately. A permanent handler error (matching ErrPermanentJob) is
+// reported through onError and leaves the entry unacknowledged until
+// maxAttempts failures for the same ID, at which point the entry is
+// acknowledged (dead-lettered) and its attempt counter removed. A transient
+// handler error is reported and leaves the entry pending without counting.
+// The first return value reports whether any handler error occurred. A
+// non-nil second return value signals that ConsumeLoop should stop: ctx.Err()
+// when the context was canceled mid-handler, or an ack error.
 func processEntries(ctx context.Context, r GroupReader, h Handler, streamName, group string, entries []stream.Entry, onError func(error), attempts map[string]int) (bool, error) {
 	var handlerErrored bool
 	for _, e := range entries {
@@ -219,6 +251,12 @@ func processEntries(ctx context.Context, r GroupReader, h Handler, streamName, g
 				return handlerErrored, ctx.Err()
 			}
 			handlerErrored = true
+			if !errors.Is(err, ErrPermanentJob) {
+				if onError != nil {
+					onError(err)
+				}
+				continue
+			}
 			attempts[e.ID]++
 			if attempts[e.ID] < maxAttempts {
 				if onError != nil {
@@ -252,8 +290,10 @@ func processEntries(ctx context.Context, r GroupReader, h Handler, streamName, g
 // returning nil so the entry is acknowledged. A transient operator fault
 // (matching operator.ErrUnavailable) returns an error without any store or
 // publish side effect, leaving the entry unacknowledged for retry. A
-// malformed entry, an expired context, a store error (success path) or a
-// publish error (success path) returns an error.
+// malformed entry returns an error matching ErrPermanentJob and, when a
+// calculation_id is present, writes a best-effort terminal error status. A
+// store error (success path) or a publish error (success path) returns an
+// error without the permanent sentinel.
 func ProcessJob(ctx context.Context, d JobDispatcher, s ResultStore, p ResultPublisher, resultStream string, entry stream.Entry) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -261,19 +301,19 @@ func ProcessJob(ctx context.Context, d JobDispatcher, s ResultStore, p ResultPub
 
 	id := entry.Values["calculation_id"]
 	if id == "" {
-		return errors.New("worker: entry missing calculation_id")
+		return fmt.Errorf("%w: entry missing calculation_id", ErrPermanentJob)
 	}
 	raw := entry.Values["payload"]
 	if raw == "" {
-		return errors.New("worker: entry missing payload")
+		return terminalJobError(ctx, s, p, resultStream, id, errors.New("entry missing payload"))
 	}
 
 	var payload jobPayload
 	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
-		return fmt.Errorf("worker: malformed payload: %w", err)
+		return terminalJobError(ctx, s, p, resultStream, id, fmt.Errorf("malformed payload: %w", err))
 	}
 	if payload.Operator == nil || payload.Left == nil || payload.Right == nil {
-		return errors.New("worker: payload missing operator, left or right")
+		return terminalJobError(ctx, s, p, resultStream, id, errors.New("payload missing operator, left or right"))
 	}
 	op, left, right := *payload.Operator, *payload.Left, *payload.Right
 
@@ -307,6 +347,15 @@ func errorPayload(detail string) map[string]any {
 			"detail": detail,
 		},
 	}
+}
+
+// terminalJobError writes a best-effort terminal error status for id (both
+// the store update and the result-stream publication, ignoring their errors)
+// and returns an error matching ErrPermanentJob.
+func terminalJobError(ctx context.Context, s ResultStore, p ResultPublisher, resultStream, id string, cause error) error {
+	_ = s.UpdateResult(ctx, id, "", "error")
+	_ = publishResult(ctx, p, resultStream, id, errorPayload(cause.Error()))
+	return fmt.Errorf("%w: %v", ErrPermanentJob, cause)
 }
 
 // successPayload builds the JSON document published for a successful
