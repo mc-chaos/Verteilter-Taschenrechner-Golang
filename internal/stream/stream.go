@@ -25,6 +25,22 @@ import (
 // (XREAD BLOCK 5000).
 const DefaultReadBlock = 5000 * time.Millisecond
 
+const (
+	// maxBulkLen is the largest bulk string length the client accepts. It
+	// mirrors Redis proto-max-bulk-len (512 MiB) so a hostile or broken
+	// reply cannot force a huge allocation before its body arrives.
+	maxBulkLen = 512 << 20
+
+	// maxArrayLen bounds the number of elements the client accepts in a
+	// single reply array. Stream replies are tiny; the cap exists only to
+	// keep a malformed reply from triggering an oversized allocation.
+	maxArrayLen = 1 << 20
+)
+
+// errClientClosed is returned by every operation once the client has been
+// closed or poisoned.
+var errClientClosed = errors.New("stream: client is closed")
+
 // Entry is a single stream entry: its monotonically ordered ID and the
 // flat field/value map stored with it.
 type Entry struct {
@@ -36,9 +52,9 @@ type Entry struct {
 // net.Conn and serializes all commands over a mutex so that concurrent
 // callers can never observe crossed replies.
 type Client struct {
-	// ReadBlock is the BLOCK timeout, in milliseconds, sent with XREAD
-	// and XREADGROUP. A value of zero omits the BLOCK argument, which
-	// makes the read return immediately instead of blocking.
+	// ReadBlock is the BLOCK timeout, in milliseconds, sent with XREAD by
+	// Read. A value of zero omits the BLOCK argument, which makes Read
+	// return immediately instead of blocking. ReadGroup never sends BLOCK.
 	ReadBlock time.Duration
 
 	conn   net.Conn
@@ -59,10 +75,16 @@ func New(conn net.Conn) *Client {
 }
 
 // Close closes the underlying connection. Further calls return an error;
-// repeated Close calls are a no-op.
+// repeated Close calls are a no-op and always succeed.
 func (c *Client) Close() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.poisonLocked()
+}
+
+// poisonLocked marks the client as closed and closes the underlying
+// connection. It is idempotent and must be called with c.mu held.
+func (c *Client) poisonLocked() error {
 	if c.closed {
 		return nil
 	}
@@ -144,36 +166,58 @@ func (c *Client) readReply(ctx context.Context, args []string) ([]Entry, error) 
 }
 
 // do writes one command and reads one reply under the client mutex. It
-// honors ctx by refusing to run when already canceled and by bounding the
-// reply read to the context deadline.
+// honors ctx by refusing to run when already canceled and by unblocking the
+// reply read as soon as the context is canceled or its deadline expires.
+// If the context aborts a read, the connection is poisoned: a late reply
+// may still be in flight, so the connection cannot be reused safely.
 func (c *Client) do(ctx context.Context, args []string) (respValue, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	if c.closed {
-		return respValue{}, errors.New("stream: client is closed")
+		return respValue{}, errClientClosed
 	}
 	if err := ctx.Err(); err != nil {
 		return respValue{}, err
 	}
 
 	if err := writeCommand(c.w, args); err != nil {
+		_ = c.poisonLocked()
 		return respValue{}, err
 	}
 	if err := c.w.Flush(); err != nil {
+		_ = c.poisonLocked()
 		return respValue{}, err
 	}
+
+	// Watch the context so a cancel without a deadline also unblocks the
+	// read. The stop channel is closed after the read so the goroutine can
+	// never touch the connection after do returns.
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		select {
+		case <-ctx.Done():
+			_ = c.conn.SetReadDeadline(time.Now())
+		case <-stop:
+		}
+	}()
 
 	if dl, ok := ctx.Deadline(); ok {
 		_ = c.conn.SetReadDeadline(dl)
 	} else {
 		_ = c.conn.SetReadDeadline(time.Time{})
 	}
+
 	v, err := readReply(c.r)
+	close(stop)
+	<-done
 	_ = c.conn.SetReadDeadline(time.Time{})
 
 	if err != nil {
 		if cerr := ctx.Err(); cerr != nil {
+			_ = c.poisonLocked()
 			return respValue{}, cerr
 		}
 		return respValue{}, err
@@ -223,7 +267,7 @@ func readReply(r *bufio.Reader) (respValue, error) {
 		}
 		return respValue{typ: ':', int: n}, nil
 	case '$':
-		n, err := strconv.Atoi(line[1:])
+		n, err := strconv.ParseInt(line[1:], 10, 64)
 		if err != nil {
 			return respValue{}, fmt.Errorf("stream: bad bulk length %q", line[1:])
 		}
@@ -233,16 +277,20 @@ func readReply(r *bufio.Reader) (respValue, error) {
 			}
 			return respValue{}, fmt.Errorf("stream: negative bulk length %d", n)
 		}
-		buf := make([]byte, n+2)
+		if n > maxBulkLen {
+			return respValue{}, fmt.Errorf("stream: bulk length %d exceeds maximum %d", n, int64(maxBulkLen))
+		}
+		size := int(n)
+		buf := make([]byte, size+2)
 		if _, err := io.ReadFull(r, buf); err != nil {
 			return respValue{}, err
 		}
-		if buf[n] != '\r' || buf[n+1] != '\n' {
+		if buf[size] != '\r' || buf[size+1] != '\n' {
 			return respValue{}, errors.New("stream: bulk body not terminated by CRLF")
 		}
-		return respValue{typ: '$', str: string(buf[:n])}, nil
+		return respValue{typ: '$', str: string(buf[:size])}, nil
 	case '*':
-		n, err := strconv.Atoi(line[1:])
+		n, err := strconv.ParseInt(line[1:], 10, 64)
 		if err != nil {
 			return respValue{}, fmt.Errorf("stream: bad array length %q", line[1:])
 		}
@@ -252,7 +300,10 @@ func readReply(r *bufio.Reader) (respValue, error) {
 			}
 			return respValue{}, fmt.Errorf("stream: negative array length %d", n)
 		}
-		arr := make([]respValue, n)
+		if n > maxArrayLen {
+			return respValue{}, fmt.Errorf("stream: array length %d exceeds maximum %d", n, int64(maxArrayLen))
+		}
+		arr := make([]respValue, int(n))
 		for i := range arr {
 			v, err := readReply(r)
 			if err != nil {
@@ -311,6 +362,9 @@ func expectInt(v respValue) (int, error) {
 	}
 	if v.typ != ':' {
 		return 0, fmt.Errorf("stream: unexpected reply type %q", v.typ)
+	}
+	if int64(int(v.int)) != v.int {
+		return 0, fmt.Errorf("stream: integer reply out of range: %d", v.int)
 	}
 	return int(v.int), nil
 }
