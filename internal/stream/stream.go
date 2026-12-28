@@ -190,9 +190,20 @@ func (c *Client) do(ctx context.Context, args []string) (respValue, error) {
 		return respValue{}, err
 	}
 
+	// Set the read deadline before starting the watcher. If the watcher fired
+	// a cancel (setting the deadline to now) before this point, the clear
+	// for a deadline-less context below would overwrite it and the read could
+	// block past the cancel.
+	if dl, ok := ctx.Deadline(); ok {
+		_ = c.conn.SetReadDeadline(dl)
+	} else {
+		_ = c.conn.SetReadDeadline(time.Time{})
+	}
+
 	// Watch the context so a cancel without a deadline also unblocks the
-	// read. The stop channel is closed after the read so the goroutine can
-	// never touch the connection after do returns.
+	// read. The stop channel is closed after the read and drained before the
+	// deadline is reset, so the goroutine can never touch the connection
+	// after do returns.
 	stop := make(chan struct{})
 	done := make(chan struct{})
 	go func() {
@@ -204,20 +215,17 @@ func (c *Client) do(ctx context.Context, args []string) (respValue, error) {
 		}
 	}()
 
-	if dl, ok := ctx.Deadline(); ok {
-		_ = c.conn.SetReadDeadline(dl)
-	} else {
-		_ = c.conn.SetReadDeadline(time.Time{})
-	}
-
 	v, err := readReply(c.r)
 	close(stop)
 	<-done
 	_ = c.conn.SetReadDeadline(time.Time{})
 
 	if err != nil {
+		// A read error after the command was sent makes the protocol state
+		// uncertain: a late reply may still arrive and desync the next call,
+		// so the connection is always poisoned.
+		_ = c.poisonLocked()
 		if cerr := ctx.Err(); cerr != nil {
-			_ = c.poisonLocked()
 			return respValue{}, cerr
 		}
 		return respValue{}, err
