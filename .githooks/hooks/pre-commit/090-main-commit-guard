@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Linting: shellcheck .githooks/hooks/pre-commit/090-main-commit-guard
+# Testing: bash -n; bats tests/unit/main-commit-guard.bats
+# Frameworks: git, bash
+#
+# Verhindert direkte Commits auf dem Branch main. Merge-Commits aus
+# git merge (MERGE_HEAD vorhanden) sowie Commits auf anderen Branches und
+# detached HEAD bleiben erlaubt.
+# Details: docs/workflow.md
+
+set -euo pipefail
+
+branch="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+
+# Anderer Branch oder detached HEAD: erlaubt.
+if [ "$branch" != "main" ]; then
+  exit 0
+fi
+
+# Merge-Commit: Existenz von MERGE_HEAD genuegt, Inhalt ist unerheblich.
+merge_head_path="$(git rev-parse --git-path MERGE_HEAD)"
+if [ -e "$merge_head_path" ]; then
+  exit 0
+fi
+
+echo "[main-commit-guard] FEHLER: Direkte Commits auf 'main' sind nicht erlaubt." >&2
+echo "[main-commit-guard]   Nutze einen Feature-Branch in einem Worktree und einen Pull Request." >&2
+echo "[main-commit-guard]   Details: docs/workflow.md" >&2
+exit 1
