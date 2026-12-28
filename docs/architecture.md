@@ -113,6 +113,30 @@ Browser ──────────► nginx ──────────�
   through `worker.RetentionLoop` and `store.Postgres.Prune`; it requires
   `PG_DSN` (section 4.3).
 
+The backend (`cmd/backend`, `internal/backend`) reads this environment
+configuration at startup:
+
+| Variable | Default | Validation and use |
+|----------|---------|--------------------|
+| `BACKEND_GRPC_ADDR` | `:8083` | Must have a valid host-and-port form; the gRPC listener binds to it. |
+| `CALCULATION_STREAM` | `calculations` | Redis Stream that receives accepted jobs. |
+| `BACKEND_MAX_CONCURRENT` | `16` | Must be a positive integer; maximum concurrently processed submissions. |
+| `BACKEND_MAX_WAITING` | `128` | Must be a positive integer; maximum queued submissions waiting for a slot. |
+| `BACKEND_GRPC_TLS_CERT` | `/run/grpc-tls/backend.crt` | Nonblank certificate path; certificates are generated at startup. |
+| `BACKEND_GRPC_TLS_KEY` | `/run/grpc-tls/backend.key` | Nonblank key-file path; certificates are generated at startup. |
+| `BACKEND_GRPC_TLS_CA` | `/run/grpc-tls/ca.crt` | Nonblank CA certificate path; certificates are generated at startup. |
+| `BACKEND_GRPC_TLS_SERVER_NAME` | `backend` | Must not be blank; used when generating the certificates. |
+| `PG_DSN` | required | PostgreSQL connection string; startup fails if unset or PostgreSQL cannot be reached. |
+| `REDIS_ADDR` | `localhost:6379` | Must have a valid host-and-port form; startup fails if Redis cannot be reached. |
+
+Unset or empty values with defaults select the defaults shown above. A
+configured non-positive or malformed concurrency limit, invalid listener or
+Redis address, or blank TLS setting causes startup failure. TLS certificate
+generation or loading also fails startup if the configured paths cannot be
+used. The HTTP dependency-health listener is fixed at `:8081`; it checks
+PostgreSQL and Redis and has no environment override. The gRPC server limits
+each received message to 64 KiB.
+
 ### 4.2 Dispatch seam
 
 The result worker, not the backend, calls the operator service. The backend
@@ -227,7 +251,7 @@ consistently.
 
 Backpressure applies at 16 concurrently processed and 128 waiting jobs
 (`BACKEND_MAX_CONCURRENT`, `BACKEND_MAX_WAITING`); further requests receive
-`503`.
+gRPC `resource_exhausted`, which the frontend maps to HTTP `503`.
 
 ## 6. Data model
 

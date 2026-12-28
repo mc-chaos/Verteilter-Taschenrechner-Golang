@@ -68,11 +68,11 @@ Priorities use `must`, `should` and `could`. Each criterion is testable.
 | FR-015 | Expose `GET /api/health` reporting the availability of frontend, backend, PostgreSQL and Redis. | must | Healthy returns `200`; an unavailable dependency is reported with a non-healthy state. |
 | FR-016 | Poll `GET /api/results/{id}` from the UI every 500 ms for at most 5 s. | must | The UI stops polling after a result, an error or 5 s and shows a timeout state. |
 | FR-017 | Consume results in the frontend with `XREAD BLOCK 5000`. | must | The frontend receives result entries within the blocking window without busy waiting. |
-| FR-018 | Apply backpressure at 16 concurrent and 128 waiting calculations and return `503` beyond that. | must | Load tests reach the limit and receive `503` with a stable code. |
+| FR-018 | Apply backpressure at 16 concurrent and 128 waiting calculations and return `503` beyond that. | must | The backend rejects requests beyond its configured positive limits with gRPC `resource_exhausted`; the frontend returns `503` with a stable code. |
 | FR-019 | Provide a unary gRPC interface between frontend and backend with RPC `SubmitCalculation` defined in `internal/grpcapi/calculator.proto` (ADR-014). | must | Requests and responses conform to the protobuf contract. |
 | FR-020 | Describe the gRPC contract with a protobuf definition and generate the Go stubs from it; `internal/grpcapi/calculator.proto` is the reference. | must | The generated stubs in `internal/grpcapi` match the proto file. |
 | FR-021 | Answer `SubmitCalculation` with a pure acceptance confirmation (`accepted` and `calculation_id`), not with the arithmetic result. | must | The response contains no result field. |
-| FR-022 | Protect the internal gRPC hop with TLS using runtime-generated certificates and limit requests to 64 KiB via `MaxRecvMsgSize`; map errors to `invalid_argument`, `resource_exhausted` and `internal`. | must | Certificates are generated at startup into `/run/grpc-tls` and configured via `BACKEND_GRPC_TLS_*`; oversized messages are rejected; error mapping is covered by tests. |
+| FR-022 | Protect the internal gRPC hop with TLS using runtime-generated certificates and limit requests to 64 KiB via `MaxRecvMsgSize`; map errors to `invalid_argument`, `resource_exhausted` and `internal`. | must | Certificates are generated at startup into `/run/grpc-tls` and configured via `BACKEND_GRPC_TLS_*`; invalid backend configuration or unusable TLS paths fail startup; oversized messages are rejected; error mapping is covered by tests. |
 | FR-023 | Backend enqueues the calculation; the result-worker dispatches to the operator service over HTTP/JSON. | must | Each operator has a service endpoint and the result-worker uses it. |
 | FR-024 | Store calculations in PostgreSQL 16 in the `calculations` table with a UUID, operands, operator, result and `created_at` (`TIMESTAMPTZ`) as the only timestamp source. | must | The schema migration exists and `created_at` is set by the database. |
 | FR-025 | Extend the schema in M10 with `owner_sub`, `owner_name` and `status` (`done`, `error`, `timeout`). | must | A forward migration adds the columns without data loss. |
@@ -266,6 +266,18 @@ The machine-readable contract is [specs/rest.yaml](specs/rest.yaml).
   server errors. The result stays asynchronous over the Redis stream and
   polling.
 - Health: the backend health endpoint remains HTTP on `:8081`.
+- Environment: `BACKEND_GRPC_ADDR` defaults to `:8083`;
+  `CALCULATION_STREAM` to `calculations`; `BACKEND_MAX_CONCURRENT` to `16`;
+  `BACKEND_MAX_WAITING` to `128`; `BACKEND_GRPC_TLS_CERT`,
+  `BACKEND_GRPC_TLS_KEY` and `BACKEND_GRPC_TLS_CA` to
+  `/run/grpc-tls/backend.crt`, `/run/grpc-tls/backend.key` and
+  `/run/grpc-tls/ca.crt`; and `BACKEND_GRPC_TLS_SERVER_NAME` to `backend`.
+  `PG_DSN` is required. `REDIS_ADDR` defaults to `localhost:6379`. Health has
+  no environment override and checks PostgreSQL and Redis.
+- Startup validation: the gRPC and Redis addresses must have host-and-port
+  form, concurrency and waiting limits must be positive integers, TLS
+  settings must not be blank, and TLS paths must be usable for certificate
+  generation/loading. Invalid values fail startup.
 - Contract document: `internal/grpcapi/calculator.proto`. The former
   [specs/calculator.wsdl](specs/calculator.wsdl) is superseded by ADR-014 and
   kept for history.
@@ -296,6 +308,11 @@ through a read-only role. Retention deletes all but the newest 10 rows per
 owner inside the inserting transaction under an advisory lock.
 
 ### 7.5 Error and status model
+
+For backend `SubmitCalculation`, the operator must be one of `+`, `-`, `*` or
+`/`. Each signed decimal operand must contain 1–100 digits (excluding an
+optional leading sign) and must not be zero. Invalid requests are rejected
+before persistence or queue publication.
 
 Error responses are JSON objects:
 

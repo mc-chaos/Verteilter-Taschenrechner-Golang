@@ -71,6 +71,12 @@ to a second stream that the frontend reads. The history worker prunes stored
 rows on an interval. PostgreSQL is the durable store, Redis the transient
 queue.
 
+The backend exposes TLS gRPC `SubmitCalculation` on `:8083` (64 KiB request
+limit) and HTTP health checks on `:8081`. It validates input before side
+effects, persists accepted work before queueing it, and shuts down gracefully.
+`PG_DSN` is required; backend environment defaults and startup validation are
+documented in the [architecture guide](docs/architecture.md#41-service-layout).
+
 Detailed architecture, data flow and interfaces: **[docs/architecture.md](docs/architecture.md)**.
 
 ## Status

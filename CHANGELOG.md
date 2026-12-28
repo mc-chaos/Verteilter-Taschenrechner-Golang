@@ -10,6 +10,11 @@ SemVer is mandatory for every project. Version tags use the format
 
 ### Added
 
+- Backend gRPC service (TASK-34.8; `internal/backend`, `cmd/backend`): TLS
+  `SubmitCalculation` on `:8083` with runtime-generated certificates in
+  `/run/grpc-tls`, a 64 KiB receive limit, validation before side effects,
+  persist-before-queue ordering, backpressure (16 concurrent, 128 waiting),
+  HTTP dependency health on `:8081`, and graceful shutdown.
 - Updated `.agents/skills/project-manager-backlog/SKILL.md` from
   `_tpl_Project` at `ee06eb6` for Backlog CLI 2.0.4 guidance, preserving the
   main-checkout wrapper and project-specific acceptance-criteria rule.
