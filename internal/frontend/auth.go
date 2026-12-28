@@ -61,29 +61,68 @@ type SessionStore interface {
 	Delete(ctx context.Context, id string)
 }
 
-// MemoryStore is a concurrency-safe in-memory SessionStore.
+// maxMemorySessions caps the number of simultaneously held server-side
+// sessions (paladin F1: a memory DoS bound).
+const maxMemorySessions = 4096
+
+// MemoryStore is a concurrency-safe, self-cleaning in-memory SessionStore.
 type MemoryStore struct {
-	mu sync.Mutex
-	m  map[string]Session
+	mu    sync.Mutex
+	m     map[string]Session
+	clock Clock
 }
 
-// NewMemoryStore returns an empty MemoryStore.
+// NewMemoryStore returns an empty MemoryStore using the system clock.
 func NewMemoryStore() *MemoryStore {
-	return &MemoryStore{m: make(map[string]Session)}
+	return NewMemoryStoreWithClock(nil)
 }
 
-// Get returns the session stored under id.
+// NewMemoryStoreWithClock returns an empty MemoryStore using c for expiry
+// checks; nil selects the system clock.
+func NewMemoryStoreWithClock(c Clock) *MemoryStore {
+	clock := c
+	if clock == nil {
+		clock = systemClock{}
+	}
+	return &MemoryStore{m: make(map[string]Session), clock: clock}
+}
+
+// Get returns the session stored under id. An expired session is deleted and
+// reported as missing.
 func (s *MemoryStore) Get(_ context.Context, id string) (Session, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sess, ok := s.m[id]
-	return sess, ok
+	if !ok {
+		return Session{}, false
+	}
+	if sess.ExpiresAt.Before(s.clock.Now()) {
+		delete(s.m, id)
+		return Session{}, false
+	}
+	return sess, true
 }
 
-// Put stores sess under id.
+// Put purges expired sessions, evicts the oldest live session when the map is
+// at capacity, then stores sess under id.
 func (s *MemoryStore) Put(_ context.Context, id string, sess Session) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	now := s.clock.Now()
+	for k, e := range s.m {
+		if e.ExpiresAt.Before(now) {
+			delete(s.m, k)
+		}
+	}
+	if len(s.m) >= maxMemorySessions {
+		var oldest string
+		for k, e := range s.m {
+			if oldest == "" || e.ExpiresAt.Before(s.m[oldest].ExpiresAt) {
+				oldest = k
+			}
+		}
+		delete(s.m, oldest)
+	}
 	s.m[id] = sess
 }
 
@@ -98,7 +137,7 @@ func (s *MemoryStore) Delete(_ context.Context, id string) {
 type AuthDeps struct {
 	Sessions SessionStore // required
 	Clock    Clock        // nil -> system clock
-	Client   *http.Client // nil -> http.DefaultClient
+	Client   *http.Client // nil -> private client with a finite timeout
 	Logger   *log.Logger  // nil -> discard
 }
 
@@ -123,6 +162,10 @@ type pendingLogin struct {
 
 // pendingTTL is the lifetime of a pending login (single-use, 10 min).
 const pendingTTL = 10 * time.Minute
+
+// maxPendingLogins caps the number of simultaneously held pending logins
+// (paladin F1: a memory DoS bound on the open login route).
+const maxPendingLogins = 1024
 
 // sessionTTL is the server-side session lifetime (24 h).
 const sessionTTL = 24 * time.Hour
@@ -155,7 +198,10 @@ func NewAuth(cfg AuthConfig, d AuthDeps) (*Auth, error) {
 	}
 	client := d.Client
 	if client == nil {
-		client = http.DefaultClient
+		// F4: a hung IdP must not pile up goroutines on the open login
+		// route, so the default client carries a finite timeout rather than
+		// reusing http.DefaultClient.
+		client = &http.Client{Timeout: 10 * time.Second}
 	}
 	logger := d.Logger
 	if logger == nil {
@@ -507,23 +553,45 @@ func idTokenNonce(idToken string) (string, error) {
 	return nonce, nil
 }
 
-// storePending records a pending login under state.
+// storePending records a pending login under state, purging expired entries
+// and evicting the oldest when the map is at capacity (paladin F1).
 func (a *Auth) storePending(state string, p pendingLogin) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.purgePendingLocked(a.clock.Now())
+	if len(a.pending) >= maxPendingLogins {
+		var oldest string
+		for s, e := range a.pending {
+			if oldest == "" || e.expiresAt.Before(a.pending[oldest].expiresAt) {
+				oldest = s
+			}
+		}
+		delete(a.pending, oldest)
+	}
 	a.pending[state] = p
 }
 
+// purgePendingLocked removes expired pending logins. The caller must hold a.mu.
+func (a *Auth) purgePendingLocked(now time.Time) {
+	for state, p := range a.pending {
+		if p.expiresAt.Before(now) {
+			delete(a.pending, state)
+		}
+	}
+}
+
 // consumePending returns and removes the pending login for state, rejecting
-// unknown, expired and replayed states.
+// unknown, expired and replayed states. Expired entries are purged first.
 func (a *Auth) consumePending(state string) (pendingLogin, bool) {
 	a.mu.Lock()
+	now := a.clock.Now()
+	a.purgePendingLocked(now)
 	p, ok := a.pending[state]
 	if ok {
 		delete(a.pending, state)
 	}
 	a.mu.Unlock()
-	if !ok || p.expiresAt.Before(a.clock.Now()) {
+	if !ok || p.expiresAt.Before(now) {
 		return pendingLogin{}, false
 	}
 	return p, true

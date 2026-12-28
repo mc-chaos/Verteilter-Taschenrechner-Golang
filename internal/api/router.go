@@ -192,16 +192,25 @@ func (d Deps) results(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "method not allowed")
 		return
 	}
-	if _, ok := requireSession(w, r, d.Session); !ok {
+	identity, ok := requireSession(w, r, d.Session)
+	if !ok {
 		return
 	}
 	id := r.PathValue("id")
-	if _, err := d.Store.Result(r.Context(), id); err != nil {
+	calc, err := d.Store.Result(r.Context(), id)
+	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "NOT_FOUND", "unknown calculation ID")
 			return
 		}
 		writeError(w, http.StatusInternalServerError, "INTERNAL_ERROR", "internal error")
+		return
+	}
+	// Ownership: a non-admin may read only their own result. A foreign or
+	// empty OwnerSub answers the same 404 as an unknown ID so existence is
+	// not disclosed, and WaitResult is never invoked (paladin F2).
+	if identity.Role != "admin" && calc.OwnerSub != identity.Sub {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "unknown calculation ID")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), resultWaitWindow)
