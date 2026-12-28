@@ -10,6 +10,11 @@ SemVer is mandatory for every project. Version tags use the format
 
 ### Added
 
+- Restart v2 rebuild (TASK-34.2): recreated the Go module base (`go.mod`) and
+  calculation core `internal/calc` with arbitrary-precision integer arithmetic
+  (`math/big`) for `+ - * /`, a 100-digit operand limit, zero-operand
+  rejection, division truncation toward zero, and stable sentinel errors;
+  table, property, and fuzz tests cover FR-001–FR-008.
 - Template alignment (TASK-32): added missing template rules to `AGENTS.md`
   and `docs/` — approval of role and permission extensions before
   implementation (`docs/workflow.md` section 7), mandatory skill review,
