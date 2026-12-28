@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 )
 
 // maxResponseBytes is the maximum response body size the client reads
@@ -41,10 +42,10 @@ type Client struct {
 }
 
 // NewClient returns a Client that talks to the operator service at baseURL.
-// A nil hc falls back to http.DefaultClient.
+// A nil hc uses a client with a 30s timeout.
 func NewClient(baseURL string, hc *http.Client) *Client {
 	if hc == nil {
-		hc = http.DefaultClient
+		hc = &http.Client{Timeout: 30 * time.Second}
 	}
 	return &Client{baseURL: baseURL, http: hc}
 }
@@ -73,7 +74,7 @@ func (c *Client) Calculate(ctx context.Context, operator, left, right string) (s
 	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
