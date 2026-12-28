@@ -135,9 +135,15 @@ evaluates it through `internal/operator.Client`:
   store/publish errors on the success path also leave the entry unacknowledged.
 - The consume loop reads pending entries (`XREADGROUP` ID `0`) before new
   entries and processes them first. It acknowledges each successfully handled
-  entry immediately. Handler errors are logged and leave the entry pending
-  without stopping the loop; non-cancellation read or acknowledgement errors
-  stop it, while context cancellation ends the loop cleanly.
+  entry immediately. Handler errors are reported and leave the entry pending
+  for retry; after three failures for an entry ID, the entry is acknowledged
+  and dropped as a poison message. Failed iterations pause briefly before
+  retrying. Non-cancellation read or acknowledgement errors stop the loop;
+  context cancellation ends it cleanly.
+- When both pending and new-entry reads are empty, the loop uses
+  `internal/stream.Client.AutoClaim` (`XAUTOCLAIM`) to reclaim stale pending
+  entries in the consumer group, with a 30-second minimum idle time and a scan
+  cursor. Claimed entries follow the same processing and acknowledgement rules.
 - The frontend maps a server fault to `503 UNAVAILABLE` (section 9).
 
 ### 4.3 Retention
