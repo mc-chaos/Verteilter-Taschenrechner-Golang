@@ -10,6 +10,11 @@ SemVer is mandatory for every project. Version tags use the format
 
 ### Added
 
+- Frontend OIDC authentication (TASK-34.10): authorization-code login with
+  PKCE S256, one-time state/nonce validation, server-side sessions in the
+  `calc_session` cookie, `user`/`admin` roles, `/api/session` and
+  admin-only `/api/admin/history`; documented routes, configuration and
+  behavior in the README, architecture guide and REST contract.
 - Backend gRPC service (TASK-34.8; `internal/backend`, `cmd/backend`): TLS
   `SubmitCalculation` on `:8083` with runtime-generated certificates in
   `/run/grpc-tls`, a 64 KiB receive limit, validation before side effects,

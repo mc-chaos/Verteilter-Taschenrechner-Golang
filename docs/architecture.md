@@ -152,6 +152,10 @@ from this environment:
 | `PG_DSN` | required | Connection string for frontend history reads; startup fails if unset. |
 | `REDIS_ADDR` | `localhost:6379` | Must have a valid host-and-port form; used for result reads and Redis health. |
 | `BACKEND_HEALTH_URL` | `http://backend:8081/health` | Must be an HTTP(S) URL with a host; the frontend probes this URL. |
+| `RAUTHY_ISSUER_URL` | required | Must not be blank and must be an HTTP(S) URL with a host; used to fetch OIDC discovery metadata. |
+| `RAUTHY_CLIENT_ID` | required | Must not be blank; identifies the frontend to the OIDC provider. |
+| `RAUTHY_CLIENT_SECRET` | unset | Optional; if set, sent during the authorization-code token exchange. |
+| `RAUTHY_REDIRECT_URI` | required | Must not be blank and must be an HTTP(S) URL with a host; registered callback URI, normally ending in `/auth/callback`. |
 
 Empty address values select their defaults before validation. Invalid address
 shapes, blank TLS settings, an unreadable or invalid CA file, a missing
@@ -161,6 +165,11 @@ PostgreSQL and Redis status, returning `200` when all are healthy and `503`
 when any dependency is unavailable. Each dependency probe has a 2-second
 timeout. The backend probe defaults to `http://backend:8081/health`; this is
 separate from the browser-facing API route.
+
+The three required `RAUTHY_*` settings have no defaults. Startup fails when
+`RAUTHY_ISSUER_URL`, `RAUTHY_CLIENT_ID` or `RAUTHY_REDIRECT_URI` is blank; the
+issuer and redirect values must also be HTTP(S) URLs with a host. The client
+secret is optional, including for a public PKCE client.
 
 ### 4.2 Dispatch seam
 
@@ -217,6 +226,48 @@ environment variables:
 
 A prune error is logged and does not stop the loop; a non-positive `keep` is
 rejected.
+
+### 4.4 Authentication and sessions
+
+The frontend authenticates users through Rauthy using the OIDC authorization
+code flow with PKCE S256 (ADR-013). It fetches provider metadata from
+`<RAUTHY_ISSUER_URL>/.well-known/openid-configuration`; the authorization,
+token and userinfo endpoints are required, while `end_session_endpoint` is
+optional.
+
+`GET /auth/login` creates a random state, nonce and PKCE verifier. State, nonce
+and verifier remain in a server-side pending-login entry, expire after 10
+minutes and can be consumed only once. The browser is redirected to the
+discovered authorization endpoint with the code response type, client ID,
+redirect URI, state, nonce and S256 challenge (not the verifier). On
+`GET /auth/callback`, the frontend consumes the pending state, exchanges the
+authorization code at the token endpoint, compares the ID token's nonce claim
+with the pending nonce, and requests `sub`, `name` and `roles` from userinfo.
+The ID-token signature is not verified by this implementation. A user with
+`admin` in the returned roles receives role `admin`; all other users receive
+role `user`.
+
+The frontend stores the identity and ID token in its server-side session
+store, keyed by a fresh opaque random ID. The current runtime uses an
+in-memory store; sessions last 24 hours and are lost when the frontend
+restarts. The browser receives only the ID in the `calc_session` cookie:
+`Path=/`, `HttpOnly`, `SameSite=Lax` and `Max-Age=86400`. The `Secure` flag is
+not set by the current implementation.
+
+`GET` and `POST /auth/logout` delete the local session and expire the cookie
+regardless of whether provider logout is available. If discovery supplies an
+`end_session_endpoint`, the frontend redirects there with `client_id`,
+`post_logout_redirect_uri` (the request host's `/`, using
+`X-Forwarded-Proto`, TLS state, or HTTP to determine the scheme) and
+`id_token_hint` when a session ID token is available. Discovery failure or a
+missing end-session endpoint falls back to `/`. `GET /auth/discovery` returns
+the upstream discovery document.
+
+The authorization code is received in the callback query and exchanged by the
+frontend. The login redirect contains no token, client secret or PKCE verifier.
+Tokens, the client secret and verifier are not logged or returned in API error
+bodies; the ID token is kept server-side except when sent as the
+OIDC-mandated `id_token_hint` on the provider logout redirect.
 
 ## 5. Data flow
 
@@ -293,14 +344,35 @@ gRPC `resource_exhausted`, which the frontend maps to HTTP `503`.
 
 | Interface | Type | Description |
 |-----------|------|-------------|
-| WebUI ↔ browser | REST/JSON over HTTP | `/api/calculate`, `/api/results/{id}`, `/api/history`, `/api/health` |
+| WebUI ↔ browser | REST/JSON over HTTP | `/api/calculate`, `/api/results/{id}`, `/api/history`, `/api/session`, `/api/admin/history`, `/api/health` |
 | Frontend → Backend | gRPC over TLS | unary `SubmitCalculation` (`internal/grpcapi/calculator.proto`), returns `calculation_id`; runtime-generated certificates in `/run/grpc-tls` (`BACKEND_GRPC_TLS_*`); 64 KiB `MaxRecvMsgSize` |
 | Result-worker → operator service | HTTP/JSON | `POST /add`, `/sub`, `/mul`, `/div` since M5 |
 | Backend/Frontend → PostgreSQL | SQL | Backend read/write, frontend read-only role |
 | Backend/Frontend → Redis | Redis protocol | `XADD`, `XREAD` (with `COUNT`; the frontend uses `BLOCK`, default 5000 ms) |
 | Result-worker → Redis | Redis protocol | `XREADGROUP`, `XACK`, `XADD` (result stream) |
 | All services → Collector | OTLP | Traces, metrics, logs |
-| Frontend → Rauthy (M10) | OIDC | Authorization code with PKCE S256 |
+| Frontend → Rauthy (M10) | OIDC | Discovery, authorization code with PKCE S256, token exchange and userinfo; optional RP-initiated logout |
+
+The frontend also exposes these browser-facing routes:
+
+| Method and path | Access and behavior |
+|-----------------|---------------------|
+| `POST /api/calculate` | Requires a session; ownership is taken from the authenticated identity. |
+| `GET /api/results/{id}` | Requires a session. |
+| `GET /api/history` | Requires a session; returns at most the caller's newest 10 rows, including for admins. |
+| `GET /api/health` | Open; reports dependency health. |
+| `GET /auth/login` | Open; starts OIDC login and redirects to the provider. |
+| `GET /auth/callback` | Open; validates the pending login, completes the code exchange and establishes a session. |
+| `GET`, `POST /auth/logout` | Open; invalidates the local session and cookie, then redirects to provider logout when available or `/`. |
+| `GET /auth/discovery` | Open; returns the provider's discovery document. |
+| `GET /api/session` | Requires a session; returns `sub`, `name` and `role`. |
+| `GET /api/admin/history` | Requires role `admin`; returns the union of each owner's newest 10 rows, capped at 30, including owner fields (ADR-004). |
+| Other registered `/api/*` routes | Require a valid session; missing or invalid sessions return `401 UNAUTHENTICATED`. |
+
+`POST /api/calculate` forwards `owner_sub` and `owner_name` to backend
+`SubmitCalculation` from the authenticated session; these ownership fields are
+not supplied by the browser request body. `/api/history` remains owner-scoped
+for administrators; only `/api/admin/history` returns the cross-owner union.
 
 The gRPC server listens on `:8083` (`BACKEND_GRPC_ADDR`) and enforces the
 64 KiB request limit through `MaxRecvMsgSize`. Its certificates are generated
@@ -360,7 +432,7 @@ otel-tui runs on the host for development.
 | frontend → backend | gRPC over TLS with runtime-generated certificates; the protobuf request is untrusted input bounded to 64 KiB |
 | backend → PostgreSQL/Redis | Data boundary with service credentials |
 | result-worker → operator service | Arithmetic boundary with validated operands only |
-| frontend → Rauthy (M10) | Redirect boundary for OIDC; tokens are not logged |
+| frontend → Rauthy (M10) | OIDC redirect and token-exchange boundary; tokens and secrets are not logged or exposed in error bodies |
 | all services → collector | Telemetry boundary; no secrets in span or log attributes |
 
 Each boundary and its threats are documented in

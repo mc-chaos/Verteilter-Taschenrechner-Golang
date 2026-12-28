@@ -10,7 +10,9 @@ info:
     accepted calculations to the backend over gRPC with TLS
     (`SubmitCalculation`, see `internal/grpcapi/calculator.proto`). Every
     error response uses the shared error object with a human-readable
-    `detail` and a stable machine-readable `code`.
+    `detail` and a stable machine-readable `code`. A Rauthy login is required
+    for registered API routes other than `/api/health`; the open login,
+    callback, logout and discovery routes are under `/auth/*`.
   license:
     name: GPL-3.0
 servers:
@@ -23,12 +25,16 @@ tags:
     description: Read the retained calculation history.
   - name: health
     description: Dependency health of the running stack.
+  - name: session
+    description: Current authenticated identity and administrator history.
 paths:
   /api/calculate:
     post:
       tags: [calculation]
       operationId: submitCalculation
       summary: Submit one binary integer calculation.
+      security:
+        - SessionCookie: []
       description: |
         Accepts one operator and two integer operands as decimal strings and
         returns the UUID of the accepted calculation. Acceptance means the
@@ -48,6 +54,12 @@ paths:
             schema:
               $ref: '#/components/schemas/CalculationRequest'
       responses:
+        '401':
+          description: Missing or invalid session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '202':
           description: Calculation accepted, persisted and queued.
           content:
@@ -77,6 +89,8 @@ paths:
       tags: [calculation]
       operationId: getCalculationResult
       summary: Read the result of a calculation.
+      security:
+        - SessionCookie: []
       description: |
         Returns the current state of an accepted calculation. The UI polls
         this endpoint every 500 ms for at most 5 s.
@@ -95,6 +109,12 @@ paths:
             type: string
             format: uuid
       responses:
+        '401':
+          description: Missing or invalid session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '200':
           description: Result available (done, error or timeout state).
           content:
@@ -118,6 +138,8 @@ paths:
       tags: [history]
       operationId: getHistory
       summary: List the visible calculation history.
+      security:
+        - SessionCookie: []
       description: |
         Returns the newest entries first, at most 10 per owner.
 
@@ -126,6 +148,12 @@ paths:
         - At most 10 entries are returned for the caller's owner.
         - The list survives a restart of the stack.
       responses:
+        '401':
+          description: Missing or invalid session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '200':
           description: History entries, newest first.
           content:
@@ -135,6 +163,60 @@ paths:
                 maxItems: 10
                 items:
                   $ref: '#/components/schemas/HistoryEntry'
+  /api/session:
+    get:
+      tags: [session]
+      operationId: getSession
+      summary: Return the current authenticated identity.
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Authenticated identity.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionIdentity'
+        '401':
+          description: Missing or invalid session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/admin/history:
+    get:
+      tags: [session, history]
+      operationId: getAdminHistory
+      summary: List retained history across owners (administrators only).
+      description: |
+        Returns the union of each owner's newest 10 rows, at most 30 rows in
+        total, as defined by ADR-004. Each row includes its owner subject and
+        display name. `/api/history` remains limited to the caller's own rows,
+        including when the caller has the admin role.
+      security:
+        - SessionCookie: []
+      responses:
+        '200':
+          description: Admin history, newest first, with owner fields.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 30
+                items:
+                  $ref: '#/components/schemas/AdminHistoryEntry'
+        '401':
+          description: Missing or invalid session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Authenticated session does not have the admin role.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/health:
     get:
       tags: [health]
@@ -160,6 +242,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Health'
 components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: calc_session
   schemas:
     Error:
       type: object
@@ -244,6 +331,54 @@ components:
         created_at:
           type: string
           format: date-time
+      additionalProperties: false
+    SessionIdentity:
+      type: object
+      required: [sub, name, role]
+      properties:
+        sub:
+          type: string
+          description: Identity-provider subject.
+        name:
+          type: string
+          description: Display name returned by the identity provider.
+        role:
+          type: string
+          enum: [user, admin]
+      additionalProperties: false
+    AdminHistoryEntry:
+      type: object
+      required:
+        - calculation_id
+        - operator
+        - left
+        - right
+        - result
+        - created_at
+        - owner_sub
+        - owner_name
+      properties:
+        calculation_id:
+          type: string
+          format: uuid
+        operator:
+          type: string
+          enum: ['+', '-', '*', '/']
+        left:
+          type: string
+        right:
+          type: string
+        result:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        owner_sub:
+          type: string
+          description: Subject of the calculation owner.
+        owner_name:
+          type: string
+          description: Display name of the calculation owner.
       additionalProperties: false
     Health:
       type: object
