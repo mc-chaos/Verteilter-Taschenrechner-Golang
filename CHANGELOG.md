@@ -129,6 +129,11 @@ SemVer is mandatory for every project. Version tags use the format
   may read the external `_tpl_Project` directory, while `edit`, `write` and
   `apply_patch` are denied there. Read/env and shell rules are unchanged; the
   update takes effect after a confirmed host reload.
+- Restart v2 (TASK-34.1): removed the previous calculator software artifacts
+  (Go product code and tests, WebUI assets, Robot acceptance suites,
+  service/deployment/container configuration, and examples) while keeping
+  documentation, ADRs, PDRs, README, `AGENTS.md`, hooks, scripts, CI workflows,
+  backlog, and agent configuration; the rebuild follows under M13.
 - Per-agent permissions migrated 1:1 from
   `.opencode/oh-my-opencode-slim.json` to native `opencode.jsonc`
   `agents.<id>.permissions` for oh-my-opencode-slim 3.0.11 (`judge`,

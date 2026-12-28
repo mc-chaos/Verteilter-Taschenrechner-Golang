@@ -189,11 +189,16 @@ All services ── OTLP ──► OTel Collector ──► otel-tui (developmen
 | M4 | Calculation core | open | `abgeschlossen` |
 | M5 | Services (backend microservices) | open | `abgeschlossen` |
 | M6 | Database, queue and OTel | open | `abgeschlossen` |
-| M7 | Acceptance tests | open | `aktiv` |
-| M8 | Documentation | open | `aktiv` |
-| M9 | GitHub CI | open | `geplant` |
-| M10 | Authentication (Rauthy) | open | `geplant` |
-| M11 | Human acceptance | open | `geplant` |
+| M7 | Acceptance tests | open | `abgeschlossen` |
+| M8 | Documentation | open | `abgeschlossen` |
+| M9 | GitHub CI | open | `abgeschlossen` |
+| M10 | Authentication (Rauthy) | open | `abgeschlossen` |
+| M11 | Human acceptance | open | `abgeschlossen` |
+| M12 | Human directive (2026-12-21) | open | `abgeschlossen` |
+| M13 | Restart v2 | open | `aktiv` |
+
+M13 started on 2026-12-28 with a clean slate; the calculator is being rebuilt
+from the existing documentation.
 
 The ID follows the pattern `M<number>` or `M<number>.<number>`. Milestone
 rules and allowed states are described in
