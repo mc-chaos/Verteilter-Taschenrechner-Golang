@@ -71,6 +71,12 @@ to a second stream that the frontend reads. The history worker prunes stored
 rows on an interval. PostgreSQL is the durable store, Redis the transient
 queue.
 
+The frontend exposes `POST /api/calculate`, `GET /api/results/{id}`,
+`GET /api/history` and `GET /api/health`. It reads results from Redis and
+aggregates backend, PostgreSQL and Redis health; request bodies are limited to
+64 KiB. Its environment defaults and validation are documented in the
+[architecture guide](docs/architecture.md#41-service-layout).
+
 The backend exposes TLS gRPC `SubmitCalculation` on `:8083` (64 KiB request
 limit) and HTTP health checks on `:8081`. It validates input before side
 effects, persists accepted work before queueing it, and shuts down gracefully.

@@ -15,6 +15,12 @@ SemVer is mandatory for every project. Version tags use the format
   `/run/grpc-tls`, a 64 KiB receive limit, validation before side effects,
   persist-before-queue ordering, backpressure (16 concurrent, 128 waiting),
   HTTP dependency health on `:8081`, and graceful shutdown.
+- Frontend REST/JSON API (TASK-34.9; `internal/api`, `internal/frontend`,
+  `cmd/frontend`): `POST /api/calculate`, `GET /api/results/{id}`,
+  `GET /api/history` and `GET /api/health` per `docs/specs/rest.yaml`; TLS gRPC
+  submission with error mapping, Redis result reads using `XREAD BLOCK 5000`,
+  a session interface seam, read-only history limited to 10 entries, aggregate
+  health checks, and a 64 KiB request-body limit.
 - Updated `.agents/skills/project-manager-backlog/SKILL.md` from
   `_tpl_Project` at `ee06eb6` for Backlog CLI 2.0.4 guidance, preserving the
   main-checkout wrapper and project-specific acceptance-criteria rule.
