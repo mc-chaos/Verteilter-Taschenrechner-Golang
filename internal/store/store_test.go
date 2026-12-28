@@ -295,7 +295,7 @@ func TestSaveEnforcesRetentionInOneTransaction(t *testing.T) {
 		t.Fatalf("Save must BEGIN, take pg_advisory_xact_lock, INSERT, DELETE old rows and COMMIT (begin=%d lock=%d insert=%d delete=%d commit=%d); events: %+v",
 			iBegin, iLock, iIns, iDel, iCommit, evts)
 	}
-	if !(iBegin < iLock && iLock < iIns && iIns < iDel && iDel < iCommit) {
+	if iBegin >= iLock || iLock >= iIns || iIns >= iDel || iDel >= iCommit {
 		t.Errorf("Save order begin=%d lock=%d insert=%d delete=%d commit=%d, want lock before insert, retention delete after insert, all before commit",
 			iBegin, iLock, iIns, iDel, iCommit)
 	}
@@ -641,7 +641,7 @@ func assertAdminHistoryContract(t *testing.T, ev fakeEvent, wantLimit int64) {
 	if !strings.Contains(n, "row_number") && !strings.Contains(n, "rank(") {
 		t.Errorf("AdminHistory needs row_number/rank for the per-owner top 10: %q", ev.query)
 	}
-	if !strings.Contains(n, "<= 10") && !(regexp.MustCompile(`<=\s*\$\d`).MatchString(n) && argsContainInt(ev.args, 10)) {
+	if !strings.Contains(n, "<= 10") && (!regexp.MustCompile(`<=\s*\$\d`).MatchString(n) || !argsContainInt(ev.args, 10)) {
 		t.Errorf("AdminHistory must filter rank <= 10: %q args %v", ev.query, ev.args)
 	}
 	lm := regexp.MustCompile(`limit \$(\d+)`).FindStringSubmatch(n)
