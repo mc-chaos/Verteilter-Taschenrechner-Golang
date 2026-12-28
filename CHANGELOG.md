@@ -10,6 +10,12 @@ SemVer is mandatory for every project. Version tags use the format
 
 ### Added
 
+- Template alignment (TASK-30): scripts `backlog-hygiene.sh`, `check-docs.sh`,
+  `doctor.sh` advisories; hooks aligned (`commit-msg` `Task:` trailer,
+  `pre-commit/050` `.agents/` exception, `pre-commit/060` deny list/test paths
+  and warden `.github/` + `.cursorrules`, `pre-push` milestone check);
+  `.github/copilot-instructions.md`, `.github/PULL_REQUEST_TEMPLATE.md`,
+  `.cursorrules` added.
 - CodeQL analysis extended to Go: `.github/workflows/codeql.yml` uses a
   language matrix (`python`, `go`) with Go autobuild, producing the checks
   `Analyze (python)` and `Analyze (go)`; `.yamllint` sets `line-length` to

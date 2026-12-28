@@ -22,6 +22,9 @@ Back-reference: [AGENTS.md](../AGENTS.md)
 - Put new skills through a security review before use.
 - `.agents/` is excluded from the project linters (vendored third-party skills
   are not checked with our configuration).
+- For the same reason, the Markdown link check (`pre-commit/050-markdown-links`)
+  skips staged files under `.agents/` (vendored skills whose links, for
+  example, point to LICENSE files that are not shipped).
 
 ## 4. Local LLM configuration
 

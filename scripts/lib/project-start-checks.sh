@@ -63,7 +63,10 @@ project_start_direct_checks() {
   elif command -v backlog >/dev/null 2>&1; then
     # Aktive, abgeschlossene und archivierte Milestones abdecken: sind alle
     # archiviert (backlog/archive/milestones/), liefert --show-completed nichts.
-    if (cd "$repo_root" && { backlog milestone list --plain --show-completed 2>/dev/null; backlog milestone list --plain --archived 2>/dev/null; } | grep -q 'M1'); then
+    if (cd "$repo_root" && {
+      backlog milestone list --plain --show-completed 2>/dev/null
+      backlog milestone list --plain --archived 2>/dev/null
+    } | grep -q 'M1'); then
       echo "OK $key"
     else
       echo "FEHLT $key Milestone M1 nicht in 'backlog milestone list --show-completed/--archived'"

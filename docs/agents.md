@@ -29,7 +29,7 @@ requested via a task.
 | `governance` | `docs/`, `README.md`, `CHANGELOG.md`, `SECURITY.md`, `.agents/`, `CLAUDE.md` | `chronicler`, `documenter` |
 | `smith` | `cmd/`, `internal/`, `go.mod`, `go.sum` | `smith` |
 | `prover` | `tests/`, `internal/*_test.go`, `cmd/*_test.go` | `prover` |
-| `warden` | `podman-compose.yml`, `config/`, `services/db/`, `services/otel/`, `webui/`, `scripts/`, `.githooks/`, `.tools/`, `opencode.jsonc`, `.megalinter.yaml`, `VERSION`, `.yamllint`, `.gitignore`, `.editorconfig`, `.dockerignore`, `.containerignore`, `.opencode/`, `.github/workflows/` | `warden` |
+| `warden` | `podman-compose.yml`, `config/`, `services/db/`, `services/otel/`, `webui/`, `scripts/`, `.github/`, `.cursorrules`, `.githooks/`, `.tools/`, `opencode.jsonc`, `.megalinter.yaml`, `VERSION`, `.yamllint`, `.gitignore`, `.editorconfig`, `.dockerignore`, `.containerignore`, `.opencode/`, `skills-lock.json` | `warden` |
 | `backlog` | `backlog/` | `fast-generic` |
 
 The orchestrator may additionally write the bus store `.bus/**`; it remains
@@ -51,6 +51,10 @@ may not write manifest files under `tests/`. For that, the hook checks the
 base names `pyproject.toml`, `uv.lock`, `Cargo.toml`, `Cargo.lock`,
 `package.json`, `package-lock.json`, `pnpm-lock.yaml` and `tsconfig.json`;
 if a commit by `prover` contains such a file under `tests/`, it is rejected.
+The hook also keeps a deny list per role: `smith` may not write test paths
+(including `*_test.go`, `*_test.py`, `test_*.py`, `*/src/test/*`,
+`*/__tests__/*`, `*/spec/*`, `*Test.java`, `*Tests.java`, `*IT.java`,
+`*.test.*` and `*.spec.*`); test paths belong to `prover`.
 
 - The orchestrator writes `AGENTS.md` and the codemap files
   (`.slim/codemap.json`, `codemap.md` in any directory), and maintains the
