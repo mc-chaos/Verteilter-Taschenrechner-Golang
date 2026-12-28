@@ -216,6 +216,10 @@ SemVer is mandatory for every project. Version tags use the format
 
 ### Fixed
 
+- `scripts/backlog.sh` clears Git hook environment variables (`GIT_DIR` and
+  others), so the backlog CLI reliably reads the main checkout from worktrees
+  and hooks; fixes wrong milestone queries in `pre-push/010-prevent-main-push`
+  (TASK-33).
 - The model configuration validator now also covers marketplace
   and custom agents. Agents without a model are reported as a warning;
   `--strict` exits the validator with status 1 only if
