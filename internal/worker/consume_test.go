@@ -48,15 +48,24 @@ type fakeGroupReader struct {
 	mu         sync.Mutex
 	pending    [][]stream.Entry
 	batches    [][]stream.Entry
+	claims     [][]stream.Entry
+	claimNext  []string // cursor returned per AutoClaim call; default "0-0"
 	pendingErr error
 	readErr    error
 	ackErr     error
+	claimErr   error
 
 	pendingReads, reads                 int
+	claimCalls                          int
 	gotStream, gotGroup, gotConsumer    string
 	gotCount                            int
 	pGotStream, pGotGroup, pGotConsumer string
 	pGotCount                           int
+	cGotStream, cGotGroup, cGotConsumer string
+	cGotMinIdle                         time.Duration
+	cGotStart                           string
+	cGotCount                           int
+	claimStarts                         []string
 	ackStream, ackGroup                 string
 }
 
@@ -94,6 +103,31 @@ func (f *fakeGroupReader) ReadGroup(ctx context.Context, streamName, group, cons
 		return b, nil
 	}
 	return []stream.Entry{}, nil
+}
+
+func (f *fakeGroupReader) AutoClaim(ctx context.Context, streamName, group, consumer string, minIdle time.Duration, start string, count int) ([]stream.Entry, string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.claimCalls++
+	if f.claimCalls == 1 {
+		f.cGotStream, f.cGotGroup, f.cGotConsumer = streamName, group, consumer
+		f.cGotMinIdle, f.cGotStart, f.cGotCount = minIdle, start, count
+	}
+	f.claimStarts = append(f.claimStarts, start)
+	if f.claimErr != nil {
+		return nil, "", f.claimErr
+	}
+	next := "0-0"
+	if len(f.claimNext) > 0 {
+		next = f.claimNext[0]
+		f.claimNext = f.claimNext[1:]
+	}
+	if len(f.claims) > 0 {
+		b := f.claims[0]
+		f.claims = f.claims[1:]
+		return b, next, nil
+	}
+	return []stream.Entry{}, next, nil
 }
 
 func (f *fakeGroupReader) Ack(ctx context.Context, streamName, group string, ids ...string) (int, error) {
@@ -191,6 +225,16 @@ func hasEvent(l *eventLog, want string) bool {
 		}
 	}
 	return false
+}
+
+func countEvents(l *eventLog, want string) int {
+	n := 0
+	for _, e := range l.snapshot() {
+		if e == want {
+			n++
+		}
+	}
+	return n
 }
 
 func waitConsumeResult(t *testing.T, done <-chan error) error {
@@ -300,27 +344,33 @@ func TestConsumeLoopHandlerErrorReportsAndContinues(t *testing.T) {
 func TestConsumeLoopNilOnErrorIsSafe(t *testing.T) {
 	log := &eventLog{}
 	r := &fakeGroupReader{
-		log:     log,
-		batches: [][]stream.Entry{{{ID: "1-0", Values: map[string]string{}}}},
+		log: log,
+		// The poison entry is redelivered until the retry limit acks it.
+		pending: [][]stream.Entry{
+			{{ID: "1-0", Values: map[string]string{}}},
+			{{ID: "1-0", Values: map[string]string{}}},
+			{{ID: "1-0", Values: map[string]string{}}},
+		},
 	}
 	h := &fakeHandler{log: log, err: errors.New("handler failed")}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := startConsume(ctx, r, h, "jobs", "workers", "c1", 10, nil)
 
-	// Further iterations prove the loop keeps running without an onError.
+	// The dead-letter ack after three attempts proves the loop survived
+	// every handler error without an onError callback.
+	waitFor(t, func() bool { return hasEvent(log, "ack:1-0") }, "loop stopped before the dead-letter ack with nil onError")
+	// Further iterations prove the loop keeps running afterwards.
 	waitFor(t, func() bool {
 		pending, fresh := r.readCounts()
-		return pending+fresh >= 4
-	}, "loop stopped after a handler error with nil onError")
+		return pending+fresh >= 6
+	}, "loop stopped after the dead-letter ack with nil onError")
 	cancel()
 	if err := waitConsumeResult(t, done); err != nil {
 		t.Fatalf("ConsumeLoop with nil onError after cancel = %v, want nil", err)
 	}
-	for _, e := range handleAckEvents(log) {
-		if strings.HasPrefix(e, "ack:") {
-			t.Fatalf("failed entry was acknowledged: %v", handleAckEvents(log))
-		}
+	if n := countEvents(log, "handle:1-0"); n != 3 {
+		t.Fatalf("handle attempts = %d, want exactly 3 before the dead-letter ack", n)
 	}
 }
 
@@ -560,5 +610,191 @@ func TestConsumeLoopPendingEntryRetriedNextIteration(t *testing.T) {
 	errs := rep.collected()
 	if len(errs) != 1 || !errors.Is(errs[0], handlerErr) {
 		t.Fatalf("onError reports = %v, want exactly the first handler error %v", errs, handlerErr)
+	}
+}
+
+func TestConsumeLoopPoisonPendingEntryDeadLetteredAfterThreeAttempts(t *testing.T) {
+	log := &eventLog{}
+	handlerErr := errors.New("permanent handler failure")
+	r := &fakeGroupReader{
+		log: log,
+		// The poison entry is redelivered on every iteration until the
+		// retry limit dead-letters it.
+		pending: [][]stream.Entry{
+			{{ID: "p-1", Values: map[string]string{}}},
+			{{ID: "p-1", Values: map[string]string{}}},
+			{{ID: "p-1", Values: map[string]string{}}},
+		},
+	}
+	h := &fakeHandler{log: log, err: handlerErr}
+	rep := newErrorReporter()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	start := time.Now()
+	done := startConsume(ctx, r, h, "jobs", "workers", "c1", 10, rep.report)
+
+	waitFor(t, func() bool { return hasEvent(log, "ack:p-1") }, "poison entry was never dead-lettered")
+	elapsed := time.Since(start)
+	cancel()
+	if err := waitConsumeResult(t, done); err != nil {
+		t.Fatalf("ConsumeLoop after cancel = %v, want nil", err)
+	}
+
+	want := []string{"handle:p-1", "handle:p-1", "handle:p-1", "ack:p-1"}
+	got := handleAckEvents(log)
+	if len(got) != len(want) {
+		t.Fatalf("events = %v, want exactly %v (3 attempts, then dead-letter ack)", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("events = %v, want %v", got, want)
+		}
+	}
+	errs := rep.collected()
+	if len(errs) != 3 {
+		t.Fatalf("onError reports = %d, want exactly 3 (attempts 1-3, then silence)", len(errs))
+	}
+	for i, err := range errs {
+		if err == nil {
+			t.Fatalf("onError report %d is nil, want an error", i)
+		}
+	}
+	if !errors.Is(errs[0], handlerErr) || !errors.Is(errs[1], handlerErr) {
+		t.Fatalf("onError reports 1-2 = %v, want the handler error", errs[:2])
+	}
+	// Backoff: two pauses of emptyReadPause (20ms) separate the three
+	// attempts. A hot loop would finish in microseconds.
+	if elapsed < 15*time.Millisecond {
+		t.Fatalf("three attempts took %v, want backoff pauses between failed iterations", elapsed)
+	}
+	if pending, _ := r.readCounts(); pending > 8 {
+		t.Fatalf("ReadGroupPending calls = %d, want bounded reads until the dead-letter ack", pending)
+	}
+	// After the dead-letter ack the entry must not be redelivered again.
+	time.Sleep(30 * time.Millisecond)
+	if n := countEvents(log, "handle:p-1"); n != 3 {
+		t.Fatalf("handle attempts after dead-letter = %d, want still 3", n)
+	}
+	if errs := rep.collected(); len(errs) != 3 {
+		t.Fatalf("onError reports after dead-letter = %d, want still 3 (no log flood)", len(errs))
+	}
+}
+
+func TestConsumeLoopIdleClaimHandlesAndAcksEntry(t *testing.T) {
+	log := &eventLog{}
+	r := &fakeGroupReader{
+		log:    log,
+		claims: [][]stream.Entry{{{ID: "c-1", Values: map[string]string{}}}},
+	}
+	h := &fakeHandler{log: log}
+	rep := newErrorReporter()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := startConsume(ctx, r, h, "jobs", "workers", "c1", 10, rep.report)
+
+	waitFor(t, func() bool { return hasEvent(log, "ack:c-1") }, "claimed entry was never acknowledged")
+	cancel()
+	if err := waitConsumeResult(t, done); err != nil {
+		t.Fatalf("ConsumeLoop after cancel = %v, want nil", err)
+	}
+
+	want := []string{"handle:c-1", "ack:c-1"}
+	got := handleAckEvents(log)
+	if len(got) != len(want) {
+		t.Fatalf("events = %v, want exactly %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("events = %v, want %v", got, want)
+		}
+	}
+	if errs := rep.collected(); len(errs) != 0 {
+		t.Fatalf("onError reports = %v, want none", errs)
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.claimCalls == 0 {
+		t.Fatal("AutoClaim was never called on idle reads")
+	}
+	if r.cGotStream != "jobs" || r.cGotGroup != "workers" || r.cGotConsumer != "c1" || r.cGotCount != 10 {
+		t.Fatalf("AutoClaim args = (%q,%q,%q,count %d), want (jobs,workers,c1,10)",
+			r.cGotStream, r.cGotGroup, r.cGotConsumer, r.cGotCount)
+	}
+	if r.cGotMinIdle != pendingClaimMinIdle || r.cGotMinIdle != 30*time.Second {
+		t.Fatalf("AutoClaim minIdle = %v, want pendingClaimMinIdle (30s)", r.cGotMinIdle)
+	}
+	if r.cGotStart != "0-0" {
+		t.Fatalf("AutoClaim start = %q, want 0-0", r.cGotStart)
+	}
+}
+
+func TestConsumeLoopClaimCursorAdvances(t *testing.T) {
+	log := &eventLog{}
+	handlerErr := errors.New("transient claim handler failure")
+	r := &fakeGroupReader{
+		log:       log,
+		claims:    [][]stream.Entry{{{ID: "c-1", Values: map[string]string{}}}, {{ID: "c-1", Values: map[string]string{}}}},
+		claimNext: []string{"5-0", "9-0"},
+	}
+	h := &fakeHandler{log: log, onceErr: handlerErr, failOnce: map[string]bool{"c-1": true}}
+	rep := newErrorReporter()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := startConsume(ctx, r, h, "jobs", "workers", "c1", 10, rep.report)
+
+	waitFor(t, func() bool { return hasEvent(log, "ack:c-1") }, "redelivered claimed entry was never acknowledged")
+	cancel()
+	if err := waitConsumeResult(t, done); err != nil {
+		t.Fatalf("ConsumeLoop after cancel = %v, want nil", err)
+	}
+
+	r.mu.Lock()
+	starts := append([]string(nil), r.claimStarts...)
+	r.mu.Unlock()
+	if len(starts) < 2 {
+		t.Fatalf("AutoClaim calls = %d, want at least 2", len(starts))
+	}
+	if starts[0] != "0-0" || starts[1] != "5-0" {
+		t.Fatalf("AutoClaim starts = %v, want first 0-0 then the returned cursor 5-0", starts)
+	}
+	want := []string{"handle:c-1", "handle:c-1", "ack:c-1"}
+	got := handleAckEvents(log)
+	if len(got) != len(want) {
+		t.Fatalf("events = %v, want exactly %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("events = %v, want %v", got, want)
+		}
+	}
+}
+
+func TestConsumeLoopClaimErrorReturnsError(t *testing.T) {
+	log := &eventLog{}
+	claimErr := errors.New("autoclaim failed")
+	r := &fakeGroupReader{log: log, claimErr: claimErr}
+	h := &fakeHandler{log: log}
+	rep := newErrorReporter()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := startConsume(ctx, r, h, "jobs", "workers", "c1", 10, rep.report)
+
+	if err := waitConsumeResult(t, done); !errors.Is(err, claimErr) {
+		t.Fatalf("ConsumeLoop = %v, want the AutoClaim error %v", err, claimErr)
+	}
+}
+
+func TestConsumeLoopClaimErrorOnCancelReturnsNil(t *testing.T) {
+	log := &eventLog{}
+	r := &fakeGroupReader{log: log, claimErr: errors.New("autoclaim failed")}
+	h := &fakeHandler{log: log}
+	rep := newErrorReporter()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	done := startConsume(ctx, r, h, "jobs", "workers", "c1", 10, rep.report)
+
+	if err := waitConsumeResult(t, done); err != nil {
+		t.Fatalf("ConsumeLoop with canceled context = %v, want nil", err)
 	}
 }
