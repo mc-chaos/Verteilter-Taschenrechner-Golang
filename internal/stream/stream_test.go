@@ -7,9 +7,15 @@ package stream
 // Command arguments are asserted verbatim; replies are raw RESP2 bytes.
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"math"
+	"net"
+	"os"
+	"os/exec"
 	"reflect"
 	"strings"
 	"sync"
@@ -472,6 +478,138 @@ func TestAckOverflowingBulkLength(t *testing.T) {
 	if err == nil {
 		t.Fatal("Ack: want error for overflowing bulk length, got nil")
 	}
+}
+
+// --- Aborted blocking read (F1: connection desync) ---
+
+// TestAbortedBlockingReadPoisonsConnection requires that a Read aborted by
+// its context deadline leaves the connection closed/poisoned: the next call
+// must fail fast instead of reading the late XREAD reply (desync) or hanging.
+// The fake confirms receipt of the XREAD command before the reply is released,
+// so the ordering is deterministic, and it must observe the connection close.
+func TestAbortedBlockingReadPoisonsConnection(t *testing.T) {
+	clientConn, serverConn := net.Pipe()
+	cmdSeen := make(chan []string, 1)
+	release := make(chan struct{})
+	serverErr := make(chan error, 1)
+	go func() {
+		r := bufio.NewReader(serverConn)
+		cmd, err := readCommand(r)
+		if err != nil {
+			serverErr <- err
+			return
+		}
+		cmdSeen <- cmd
+		<-release // deliberately hold the XREAD reply past the client deadline
+		if _, err := io.WriteString(serverConn, rNullArray); err != nil {
+			serverErr <- err // late reply undeliverable: client closed the conn
+			return
+		}
+		_, err = readCommand(r)
+		serverErr <- err // expect EOF/closed error, never a clean next command
+	}()
+	c := New(clientConn)
+	t.Cleanup(func() {
+		_ = serverConn.Close()
+		_ = c.Close()
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	err := callWithTimeout(t, func() error {
+		_, err := c.Read(ctx, "results", "$", 10)
+		return err
+	})
+	if err == nil {
+		t.Fatal("Read: want error when the context expires during a blocking read")
+	}
+	select {
+	case cmd := <-cmdSeen:
+		if cmd[0] != "XREAD" {
+			t.Fatalf("fake server saw %q, want XREAD", cmd)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("fake server never received the XREAD command")
+	}
+	close(release) // the server now sends the late XREAD reply
+
+	err = callWithTimeout(t, func() error {
+		_, err := c.Add(context.Background(), "results", map[string]string{"k": "v"})
+		return err
+	})
+	if err == nil {
+		t.Fatal("Add after aborted blocking read: want error (poisoned conn), got nil")
+	}
+	select {
+	case serr := <-serverErr:
+		if serr == nil {
+			t.Fatal("fake server: want EOF/error after the abort, got a clean next command")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("fake server did not observe the connection close within 2s")
+	}
+}
+
+// --- Oversized but in-range RESP lengths (F2: unbounded allocation) ---
+
+// TestAckOversizedBulkLength sends only the header line of a bulk reply one
+// byte beyond Redis proto-max-bulk-len (512 MiB). The client must reject the
+// length before allocating or reading the payload. The old implementation
+// allocates ~512 MiB and then blocks on a body that never arrives; the
+// timeout guard turns that hang into a failure.
+func TestAckOversizedBulkLength(t *testing.T) {
+	c, _ := newFakeRedis(t, func([]string) string { return "$536870913\r\n" })
+	err := callWithTimeout(t, func() error {
+		_, err := c.Ack(context.Background(), "s", "g", "1-0")
+		return err
+	})
+	if err == nil {
+		t.Fatal("Ack: want error for bulk length beyond proto-max-bulk-len, got nil")
+	}
+}
+
+// TestAckOversizedArrayLength sends only the header line of an array reply
+// with 1<<30+1 elements — far beyond any legitimate need, but inside int
+// range. The client must reject the length without allocating the element
+// slice. The old implementation attempts a ~64 GiB allocation: depending on
+// the host it either crashes the process (fatal OOM, not recoverable) or
+// hangs waiting for elements. The scenario therefore runs in a child process
+// so neither outcome can take down the test binary.
+func TestAckOversizedArrayLength(t *testing.T) {
+	const childEnv = "STREAM_TEST_OVERSIZED_ARRAY_CHILD"
+	if os.Getenv(childEnv) == "1" {
+		c, _ := newFakeRedis(t, func([]string) string { return "*1073741825\r\n" })
+		err := callWithTimeout(t, func() error {
+			_, err := c.Ack(context.Background(), "s", "g", "1-0")
+			return err
+		})
+		if err == nil {
+			t.Fatal("Ack: want error for oversized array length, got nil")
+		}
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	var stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestAckOversizedArrayLength$")
+	cmd.Env = append(os.Environ(), childEnv+"=1")
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	if ctx.Err() != nil {
+		t.Fatal("Ack with oversized array length hung (child killed after 10s)")
+	}
+	if err != nil {
+		t.Fatalf("Ack with oversized array length: child failed instead of returning an error: %v\n%s",
+			err, firstLines(stderr.String(), 3))
+	}
+}
+
+func firstLines(s string, n int) string {
+	lines := strings.SplitN(s, "\n", n+1)
+	if len(lines) > n {
+		lines = lines[:n]
+	}
+	return strings.Join(lines, "\n")
 }
 
 // --- Close ---

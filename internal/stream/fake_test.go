@@ -36,8 +36,11 @@ func newFakeRedis(t *testing.T, respond func(cmd []string) string) (*Client, *fa
 	go f.serve(respond)
 	c := New(clientConn)
 	t.Cleanup(func() {
-		_ = c.Close()
+		// Close the server end first: a hung client call holds the client
+		// mutex while blocked on pipe I/O, so closing the client first could
+		// deadlock the cleanup. Closing the pipe unblocks both ends.
 		_ = serverConn.Close()
+		_ = c.Close()
 		select {
 		case <-f.done:
 		case <-time.After(2 * time.Second):
@@ -84,8 +87,8 @@ func newTruncatingFake(t *testing.T, rawReply string) *Client {
 	}()
 	c := New(clientConn)
 	t.Cleanup(func() {
-		_ = c.Close()
 		_ = serverConn.Close()
+		_ = c.Close()
 	})
 	return c
 }
