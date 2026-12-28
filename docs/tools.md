@@ -63,9 +63,10 @@ Regenerate the gRPC contract stubs from the repository root with:
 .tools/bin/protoc \
   --plugin=protoc-gen-go=.tools/bin/protoc-gen-go \
   --plugin=protoc-gen-go-grpc=.tools/bin/protoc-gen-go-grpc \
-  --go_out=. --go_opt=paths=source_relative \
-  --go-grpc_out=. --go-grpc_opt=paths=source_relative \
-  internal/grpcapi/calculator.proto
+  -I internal/grpcapi \
+  --go_out=internal/grpcapi --go_opt=paths=source_relative \
+  --go-grpc_out=internal/grpcapi --go-grpc_opt=paths=source_relative \
+  calculator.proto
 ```
 
 ### Marksman
