@@ -13,10 +13,17 @@ package backend
 //     it returns ErrOverloaded immediately. A canceled context aborts the wait
 //     with the context error and frees the waiting slot. release frees the
 //     running slot so a waiter can proceed.
+//
+// Synchronisation contract (pinned for smith): Acquire must occupy the waiting
+// slot BEFORE it first observes ctx.Done() on the queued path, and must not
+// call ctx.Done() on the fast/overflow paths. Tests therefore observe queue
+// entry deterministically with a context wrapper whose Done() signals a ready
+// channel on first call — no sleep heuristics.
 
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 )
@@ -60,28 +67,48 @@ func waitResult(t *testing.T, ch <-chan acquireResult) acquireResult {
 	}
 }
 
-// saturate drives the limiter until an Acquire reports ErrOverloaded, proving
-// all running and waiting slots are occupied. Short-lived probe acquires are
-// released again so only the intended holders keep slots.
-func saturate(t *testing.T, l *Limiter) {
+// queuedContext wraps a context so the test can observe when Acquire enters
+// the queued wait: per the pinned contract the waiting slot is occupied before
+// Acquire first observes ctx.Done(), so the first Done() call marks the waiter
+// as queued. Done() is safe for concurrent use.
+type queuedContext struct {
+	context.Context
+	ready chan struct{}
+	once  sync.Once
+}
+
+func (c *queuedContext) Done() <-chan struct{} {
+	c.once.Do(func() { close(c.ready) })
+	return c.Context.Done()
+}
+
+// acquireQueued starts Acquire in a goroutine and blocks until the waiter is
+// provably queued (holding a waiting slot). An Acquire that returns before
+// queueing fails the test immediately.
+func acquireQueued(t *testing.T, l *Limiter, ctx context.Context) <-chan acquireResult {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
-		release, err := l.Acquire(ctx)
-		cancel()
-		if errors.Is(err, ErrOverloaded) {
-			return
-		}
-		if err == nil {
-			release()
-		} else if !errors.Is(err, context.DeadlineExceeded) {
-			t.Fatalf("saturate: Acquire = %v, want ErrOverloaded or a wait timeout", err)
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("limiter never reached overflow within 2s")
-		}
-		time.Sleep(2 * time.Millisecond)
+	qc := &queuedContext{Context: ctx, ready: make(chan struct{})}
+	ch := acquireAsync(l, qc)
+	select {
+	case <-qc.ready:
+		return ch
+	case r := <-ch:
+		t.Fatalf("Acquire returned before queueing (err=%v), want a queued wait", r.err)
+		return nil
+	case <-time.After(2 * time.Second):
+		t.Fatal("Acquire did not enter the queued wait within 2s")
+		return nil
+	}
+}
+
+// assertOverloaded verifies that Acquire reports ErrOverloaded immediately
+// while all running and waiting slots are occupied.
+func assertOverloaded(t *testing.T, l *Limiter) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if _, err := l.Acquire(ctx); !errors.Is(err, ErrOverloaded) {
+		t.Fatalf("Acquire on full limiter = %v, want immediate ErrOverloaded", err)
 	}
 }
 
@@ -123,14 +150,8 @@ func TestLimiterOverflowAndRelease(t *testing.T) {
 		t.Fatalf("NewLimiter = %v", err)
 	}
 	release := mustAcquire(t, lim) // the only running slot
-	waiter := acquireAsync(lim, context.Background())
-	saturate(t, lim) // the waiter holds the only waiting slot
-
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	if _, err := lim.Acquire(ctx); !errors.Is(err, ErrOverloaded) {
-		t.Fatalf("Acquire on full limiter = %v, want ErrOverloaded", err)
-	}
+	waiter := acquireQueued(t, lim, context.Background())
+	assertOverloaded(t, lim) // the waiter holds the only waiting slot
 
 	// The waiter is still queued, not rejected.
 	select {
@@ -159,8 +180,7 @@ func TestLimiterWaitCancelFreesWaitingSlot(t *testing.T) {
 	defer release()
 
 	wctx, wcancel := context.WithCancel(context.Background())
-	waiter := acquireAsync(lim, wctx)
-	saturate(t, lim) // the waiter is queued
+	waiter := acquireQueued(t, lim, wctx) // the waiter is provably queued
 
 	wcancel()
 	wr := waitResult(t, waiter)

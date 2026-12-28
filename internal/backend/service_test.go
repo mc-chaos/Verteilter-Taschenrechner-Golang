@@ -310,15 +310,15 @@ func TestSubmitValidatesBeforeLimiter(t *testing.T) {
 	}
 	release := mustAcquire(t, lim)
 	defer release()
-	waiter := acquireAsync(lim, context.Background())
-	saturate(t, lim)
+	wctx, wcancel := context.WithCancel(context.Background())
+	defer wcancel() // releases the queued waiter at test end
+	acquireQueued(t, lim, wctx)
 
 	svc := NewService(&fakeStore{}, &fakePublisher{}, "calculations", lim)
 	_, err = svc.SubmitCalculation(context.Background(), submitRequest("%", "2", "3"))
 	if status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("invalid request on saturated service code = %v, want InvalidArgument", status.Code(err))
 	}
-	_ = waiter
 }
 
 func TestSubmitStoreErrorMapsInternal(t *testing.T) {
@@ -383,9 +383,8 @@ func TestSubmitOverloadedReturnsResourceExhausted(t *testing.T) {
 	fp := &fakePublisher{}
 	svc := NewService(fs, fp, "calculations", lim)
 
-	release := mustAcquire(t, lim) // running slot taken
-	waiter := acquireAsync(lim, context.Background())
-	saturate(t, lim) // waiting slot taken by the waiter
+	release := mustAcquire(t, lim)                        // running slot taken
+	waiter := acquireQueued(t, lim, context.Background()) // waiting slot taken
 
 	_, err = svc.SubmitCalculation(context.Background(), submitRequest("+", "2", "3"))
 	if status.Code(err) != codes.ResourceExhausted {
