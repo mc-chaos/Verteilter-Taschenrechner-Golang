@@ -1,9 +1,11 @@
 package stream
 
 // Contract tests for the RESP2 Redis Streams client (TASK-34.5, FR-011,
-// FR-017, FR-023; SPECS 7.3; ADR-002). The seam is the exported API
-// (New/Close/Add/Read/CreateGroup/ReadGroup/Ack, Entry, DefaultReadBlock,
-// ReadBlock) observed against an in-process RESP2 fake (fake_test.go).
+// FR-017, FR-023; SPECS 7.3; ADR-002; TASK-34.6 pending retry, ADR-012).
+// The seam is the exported API
+// (New/Close/Add/Read/CreateGroup/ReadGroup/ReadGroupPending/Ack, Entry,
+// DefaultReadBlock, ReadBlock) observed against an in-process RESP2 fake
+// (fake_test.go).
 // Command arguments are asserted verbatim; replies are raw RESP2 bytes.
 
 import (
@@ -357,6 +359,78 @@ func TestReadGroupErrorResponse(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "NOGROUP") {
 		t.Fatalf("ReadGroup error must carry the server message, got: %v", err)
+	}
+}
+
+// --- ReadGroupPending ---
+
+func TestReadGroupPendingCommandAndEntries(t *testing.T) {
+	reply := streamReply("calculations",
+		entryReply("5-0", "calculation_id", "abc", "payload", `{"operator":"+","left":"2","right":"3"}`),
+	)
+	c, f := newFakeRedis(t, func([]string) string { return reply })
+	entries, err := c.ReadGroupPending(context.Background(), "calculations", "result-workers", "worker-1", 5)
+	if err != nil {
+		t.Fatalf("ReadGroupPending: %v", err)
+	}
+	want := []Entry{
+		{ID: "5-0", Values: map[string]string{
+			"calculation_id": "abc", "payload": `{"operator":"+","left":"2","right":"3"}`,
+		}},
+	}
+	if !reflect.DeepEqual(entries, want) {
+		t.Fatalf("ReadGroupPending entries = %#v, want %#v", entries, want)
+	}
+	wantCommand(t, f, []string{
+		"XREADGROUP", "GROUP", "result-workers", "worker-1", "COUNT", "5", "STREAMS", "calculations", "0",
+	})
+}
+
+func TestReadGroupPendingNullReply(t *testing.T) {
+	c, _ := newFakeRedis(t, func([]string) string { return rNullArray })
+	entries, err := c.ReadGroupPending(context.Background(), "calculations", "result-workers", "worker-1", 5)
+	if err != nil {
+		t.Fatalf("ReadGroupPending: %v", err)
+	}
+	if entries == nil || len(entries) != 0 {
+		t.Fatalf("ReadGroupPending: want non-nil empty slice on null reply, got %#v", entries)
+	}
+}
+
+func TestReadGroupPendingErrorResponse(t *testing.T) {
+	c, _ := newFakeRedis(t, func([]string) string {
+		return rError("NOGROUP No such consumer group 'result-workers'")
+	})
+	_, err := c.ReadGroupPending(context.Background(), "calculations", "result-workers", "worker-1", 5)
+	if err == nil {
+		t.Fatal("ReadGroupPending: want error on RESP error reply, got nil")
+	}
+	if !strings.Contains(err.Error(), "NOGROUP") {
+		t.Fatalf("ReadGroupPending error must carry the server message, got: %v", err)
+	}
+}
+
+func TestReadGroupPendingMalformedReply(t *testing.T) {
+	cases := []struct {
+		name  string
+		reply string
+	}{
+		{"stream pair missing entries", rArray(rArray(rBulk("calculations")))},
+		{"entry missing fields", rArray(rArray(rBulk("calculations"), rArray(rArray(rBulk("5-0")))))},
+		{"odd field/value count", streamReply("calculations", rArray(rBulk("5-0"), rArray(rBulk("calculation_id"))))},
+		{"unexpected simple string", rSimple("OK")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := newFakeRedis(t, func([]string) string { return tc.reply })
+			err := callWithTimeout(t, func() error {
+				_, err := c.ReadGroupPending(context.Background(), "calculations", "result-workers", "worker-1", 5)
+				return err
+			})
+			if err == nil {
+				t.Fatalf("ReadGroupPending: want error on malformed reply %q, got nil", tc.reply)
+			}
+		})
 	}
 }
 

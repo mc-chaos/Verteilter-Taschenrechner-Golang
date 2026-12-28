@@ -88,3 +88,46 @@ func TestLoadConfigRejectsInvalidRedisAddr(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateOperatorURLAcceptsHTTPAndHTTPS(t *testing.T) {
+	for _, raw := range []string{
+		"http://localhost:8082",
+		"https://operator.example:9000",
+		"HTTP://localhost:8082",
+		"HtTpS://operator.example",
+	} {
+		t.Run(raw, func(t *testing.T) {
+			if err := validateOperatorURL(raw); err != nil {
+				t.Fatalf("validateOperatorURL(%q) = %v, want nil (scheme is case-insensitive)", raw, err)
+			}
+		})
+	}
+}
+
+func TestValidateOperatorURLRejectsNonHTTPSchemeOrMissingHost(t *testing.T) {
+	for _, raw := range []string{
+		"file:///tmp/operator.sock",
+		"file://localhost/tmp/operator.sock",
+		"ftp://operator.example",
+		"grpc://operator.example:9000",
+		"//operator.example:9000",
+		"http://",
+		"https://",
+	} {
+		t.Run(raw, func(t *testing.T) {
+			if err := validateOperatorURL(raw); err == nil {
+				t.Fatalf("validateOperatorURL(%q) = nil, want an error (only http/https with a host)", raw)
+			}
+		})
+	}
+}
+
+func TestLoadConfigRejectsFileOperatorURL(t *testing.T) {
+	_, err := loadConfig(envFrom(map[string]string{
+		"PG_DSN":       testDSN,
+		"OPERATOR_URL": "file://localhost/tmp/operator.sock",
+	}))
+	if err == nil {
+		t.Fatal("loadConfig with a file:// OPERATOR_URL = nil error, want an error")
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -182,6 +183,38 @@ func TestProcessJobRemoteErrorPublishesCalculationFailed(t *testing.T) {
 	}
 	if detail, _ := errObj["detail"].(string); detail == "" {
 		t.Fatal("published error detail is empty, want a description")
+	}
+}
+
+func TestProcessJobUnavailableOperatorFailsWithoutSideEffects(t *testing.T) {
+	// Transient operator faults (unreachable, 5xx, read error) must leave
+	// the entry unacknowledged for retry: no store write, no publish.
+	cases := []struct {
+		name string
+		err  error
+	}{
+		{"bare ErrUnavailable", operator.ErrUnavailable},
+		{"wrapped ErrUnavailable", fmt.Errorf("wrap: %w", operator.ErrUnavailable)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d := &fakeDispatcher{err: tc.err}
+			s := &fakeStore{}
+			p := &fakePublisher{}
+			entry := jobEntry("calc-1", `{"operator":"+","left":"2","right":"3"}`)
+
+			err := ProcessJob(context.Background(), d, s, p, "results", entry)
+			if !errors.Is(err, operator.ErrUnavailable) {
+				t.Fatalf("ProcessJob = %v, want an error matching operator.ErrUnavailable", err)
+			}
+			if d.calls != 1 {
+				t.Fatalf("Calculate calls = %d, want 1", d.calls)
+			}
+			if s.calls != 0 || p.calls != 0 {
+				t.Fatalf("side effects on transient fault: update=%d publish=%d, want both 0",
+					s.calls, p.calls)
+			}
+		})
 	}
 }
 
