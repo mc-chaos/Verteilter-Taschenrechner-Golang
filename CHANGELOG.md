@@ -10,6 +10,10 @@ SemVer is mandatory for every project. Version tags use the format
 
 ### Added
 
+- CodeQL analysis extended to Go: `.github/workflows/codeql.yml` uses a
+  language matrix (`python`, `go`) with Go autobuild, producing the checks
+  `Analyze (python)` and `Analyze (go)`; `.yamllint` sets `line-length` to
+  100 for SHA-pinned workflow lines.
 - Asynchronous calculation split (ADR-012): the backend validates the
   request, stores the row as `pending` and publishes the job; the
   `result-worker` consumes the job stream in a consumer group, evaluates over
