@@ -90,6 +90,11 @@ SemVer is mandatory for every project. Version tags use the format
   an nginx edge.
 - Robot acceptance suites and project-local robot tooling under
   `config/robot/`.
+- Milestone-start synchronization rule for local `main`, including the
+  required `origin/main...main` count check; local
+  `pre-commit/090-main-commit-guard` and its Bats test
+  (`tests/unit/main-commit-guard.bats`), documented in
+  `docs/workflow.md` and `docs/quality.md`.
 
 ### Changed
 
@@ -191,6 +196,8 @@ SemVer is mandatory for every project. Version tags use the format
   `backlog` always runs in the main checkout (`docs/agents.md` section 3).
 - Role write scopes extended for the Go source paths and `webui/`.
 - `.editorconfig` aligned with `gofmt` (tabs for Go, final newline).
+- Removed separate human approval for pushes: pushing is part of the normal
+  workflow; direct pushes to `main` remain forbidden.
 
 ### Fixed
 

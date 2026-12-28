@@ -45,6 +45,7 @@ a file list.
 | `pre-commit/040-typos` | Staged text files of many extensions | Notice only, not a blocker |
 | `pre-commit/050-markdown-links` | Markdown links | Local `lychee`, then Podman image, otherwise a clear "skipped" message |
 | `pre-commit/080-backlog-worktree` | Change the backlog only in the main checkout | Blocks when paths under `backlog/` are staged in a linked worktree; no effect in the main checkout |
+| `pre-commit/090-main-commit-guard` | Direct commits on `main` | Blocks direct commits on `main` (also in the main checkout); allows merge commits from `git merge` via `.git/MERGE_HEAD`; other branches unaffected; tested by `bats tests/unit/main-commit-guard.bats` |
 
 `pre-commit/020-hygiene` and `pre-commit/060-role-write-scope` require Bash 4.4
 or newer because they use `mapfile -d`. The other hooks using `mapfile` —
@@ -128,7 +129,7 @@ repository and are not checked. Exit 1 is returned only for real errors.
 
 If the hooks are not installed, the startup check derives five expected hook
 types from the directories under `.githooks/hooks/` and reports the five
-missing types as errors; there are 15 hook scripts in total. It ends with
+missing types as errors; there are 16 hook scripts in total. It ends with
 exit 1. This is expected and not a defect; after
 `bash .githooks/autohook.sh install` it runs without errors.
 

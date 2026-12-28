@@ -294,8 +294,20 @@ und routet.
 ## 1. Goldene Regel: Änderungen nur über Feature-Branch und Pull Request
 
 - **Direkte Pushes auf `main` sind nicht erlaubt.**
+- Ein Push ist Teil des normalen Workflows und braucht keine gesonderte
+  Freigabe des Menschen; direkte Pushes auf `main` bleiben verboten.
 - Jede Arbeit — auch die kleinste — in einem eigenen **Feature-Branch**.
 - Der Weg nach `main` führt **ausschließlich** über einen **Pull Request (PR)**.
+- **Synchronisation:** Der lokale `main` wird regelmäßig mit `origin/main`
+  synchronisiert – spätestens zum Abschluss eines Epics oder Meilensteins.
+  **Pflichtprüfung vor dem Start eines neuen Meilensteins:** `git fetch origin`
+  und `git rev-list --left-right --count origin/main...main` muss `0\t0`
+  liefern. Sonst zuerst synchronisieren (ausstehende Commits über Branch + PR
+  nach `origin/main`, danach lokal `git pull --ff-only origin main`), bevor
+  neue Arbeit beginnt.
+- Ein lokaler `pre-commit`-Hook (`pre-commit/090-main-commit-guard`) lehnt
+  direkte Commits auf `main` ab; Merge-Commits aus `git merge` bleiben über
+  `.git/MERGE_HEAD` erlaubt. `pre-push/010-prevent-main-push` bleibt unverändert.
 - Entwicklung findet in einem **Git-Worktree** statt; der Haupt-Checkout bleibt
   auf `main`. Worktrees liegen unter `worktrees/` (gitignored).
 
