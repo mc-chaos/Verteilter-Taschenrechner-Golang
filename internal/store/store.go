@@ -155,7 +155,7 @@ func (p *Postgres) queryAll(ctx context.Context, query string, args ...any) ([]C
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var out []Calculation
 	for rows.Next() {
