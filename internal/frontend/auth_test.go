@@ -445,7 +445,13 @@ func beginLogin(t *testing.T, rig *authRig) url.Values {
 		t.Fatalf("login status = %d, want 302 (body %s)", resp.StatusCode, readBody(t, resp))
 	}
 	loc := resp.Header.Get("Location")
-	azResp, err := rig.idp.srv.Client().Get(loc)
+	// The IdP answers with a 302 to the callback URI; keep that response
+	// instead of following the redirect into the callback host (F1).
+	noRedirect := *rig.idp.srv.Client()
+	noRedirect.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	azResp, err := noRedirect.Get(loc)
 	if err != nil {
 		t.Fatalf("GET authorize %q: %v", loc, err)
 	}

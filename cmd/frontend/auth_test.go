@@ -48,16 +48,23 @@ const (
 )
 
 // withRauthy adds valid RAUTHY values to an env map (TASK-34.10: login is
-// mandatory, so every loadConfig success case needs them).
+// mandatory, so every loadConfig success case needs them). Keys already
+// present in m keep their value, so explicit overrides win (F2).
 func withRauthy(m map[string]string) map[string]string {
 	out := make(map[string]string, len(m)+4)
 	for k, v := range m {
 		out[k] = v
 	}
-	out["RAUTHY_ISSUER_URL"] = testIssuer
-	out["RAUTHY_CLIENT_ID"] = testClientID
-	out["RAUTHY_CLIENT_SECRET"] = testClientSecret
-	out["RAUTHY_REDIRECT_URI"] = testRedirectURI
+	for k, v := range map[string]string{
+		"RAUTHY_ISSUER_URL":    testIssuer,
+		"RAUTHY_CLIENT_ID":     testClientID,
+		"RAUTHY_CLIENT_SECRET": testClientSecret,
+		"RAUTHY_REDIRECT_URI":  testRedirectURI,
+	} {
+		if _, ok := out[k]; !ok {
+			out[k] = v
+		}
+	}
 	return out
 }
 
