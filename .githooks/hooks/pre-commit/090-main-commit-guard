@@ -3,27 +3,39 @@
 # Testing: bash -n; bats tests/unit/main-commit-guard.bats
 # Frameworks: git, bash
 #
-# Verhindert direkte Commits auf dem Branch main. Merge-Commits aus
-# git merge (MERGE_HEAD vorhanden) sowie Commits auf anderen Branches und
-# detached HEAD bleiben erlaubt.
-# Details: docs/workflow.md
+# Lehnt direkte Commits auf `main` ab. Entwicklung läuft ausschließlich
+# über Feature-Branches in Worktrees und erreicht `main` nur über einen
+# Pull Request (docs/quality.md, docs/workflow.md).
+#
+# Merge-Commits aus `git merge` bleiben erlaubt: Ist MERGE_HEAD vorhanden,
+# wird nicht blockiert. Der Pfad wird worktree-sicher über `git rev-parse
+# --git-path MERGE_HEAD` bestimmt (in einem Worktree ist `.git` eine Datei).
 
 set -euo pipefail
 
 branch="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+# Detached HEAD oder ungeborener HEAD: kein benannter Branch, nichts zu prüfen.
+if [ -z "$branch" ]; then
+  exit 0
+fi
 
-# Anderer Branch oder detached HEAD: erlaubt.
+# Nur direkte Commits auf `main` sind betroffen.
 if [ "$branch" != "main" ]; then
   exit 0
 fi
 
-# Merge-Commit: Existenz von MERGE_HEAD genuegt, Inhalt ist unerheblich.
-merge_head_path="$(git rev-parse --git-path MERGE_HEAD)"
-if [ -e "$merge_head_path" ]; then
+# Merge-Commits aus `git merge` erlauben: MERGE_HEAD existiert genau dann,
+# wenn gerade ein Merge abgeschlossen wird.
+merge_head="$(git rev-parse --path-format=absolute --git-path MERGE_HEAD)"
+if [ -e "$merge_head" ]; then
   exit 0
 fi
 
 echo "[main-commit-guard] FEHLER: Direkte Commits auf 'main' sind nicht erlaubt." >&2
-echo "[main-commit-guard]   Nutze einen Feature-Branch in einem Worktree und einen Pull Request." >&2
-echo "[main-commit-guard]   Details: docs/workflow.md" >&2
+echo "[main-commit-guard]   Entwicklung läuft über Feature-Branches in Worktrees;" >&2
+echo "[main-commit-guard]   nach 'main' gelangt Code ausschließlich über einen Pull Request." >&2
+echo "[main-commit-guard]   Lege einen Feature-Branch an (z. B. in einem Worktree)" >&2
+echo "[main-commit-guard]   und eröffne anschließend einen PR gegen 'main'." >&2
+echo "[main-commit-guard]   '--no-verify' nur auf ausdrückliche Anweisung des Menschen." >&2
+echo "[main-commit-guard]   Details: docs/quality.md, docs/workflow.md." >&2
 exit 1

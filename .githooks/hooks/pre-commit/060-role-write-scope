@@ -15,11 +15,18 @@
 # pnpm-lock.yaml, tsconfig.json. Der Prover schreibt Tests, keine Manifeste;
 # Manifeste sind Sache von `smith`.
 #
+# Neben der Erlaubnisliste (`role_paths`) gibt es eine Sperrliste
+# (`role_denied_paths`) je Rolle. Ein Pfad, der beide Listen trifft, gilt als
+# gesperrt. `smith` ist damit von den Testpfaden `*/src/test/*`,
+# `*/__tests__/*`, `*/spec/*`, `*_test.go`, `*_test.py`, `test_*.py`,
+# `*Test.java`, `*Tests.java`, `*IT.java`, `*.test.*` und `*.spec.*`
+# ausgeschlossen; diese Pfade gehoeren der Pruefrolle `prover`, die sie in
+# ihrer Erlaubnisliste hat.
+#
 # `Role: orchestrator` darf `AGENTS.md`, die Codemap-Dateien
 # (`.slim/codemap.json`, `codemap.md`, `*/codemap.md`) und `backlog/`
-# (ueber die Backlog-CLI) schreiben. Eintraege
-# mit `*` in der Pfadliste gelten als Glob-Muster, alle anderen als Praefix
-# (endet der Eintrag auf `/`) oder exakter Pfad.
+# schreiben. Eintraege mit `*` in der Pfadliste gelten als Glob-Muster, alle
+# anderen als Praefix (endet der Eintrag auf `/`) oder exakter Pfad.
 #
 # Ohne `Role:`-Trailer wird der Commit abgelehnt, sobald das Projekt
 # `backlog/` besitzt. Davor gilt die Pre-Projekt-Ausnahme.
@@ -78,6 +85,7 @@ fi
 
 # Pfadlisten je Rolle. Mehrere Praefixe je Rolle sind erlaubt.
 role_paths=""
+role_denied_paths=""
 case "$role" in
 orchestrator)
   role_paths="AGENTS.md .slim/codemap.json codemap.md */codemap.md backlog/"
@@ -87,12 +95,13 @@ governance)
   ;;
 smith)
   role_paths="cmd/ internal/ go.mod go.sum"
+  role_denied_paths="*/src/test/* */__tests__/* */spec/* *_test.go *_test.py test_*.py *Test.java *Tests.java *IT.java *.test.* *.spec.*"
   ;;
 prover)
   role_paths="tests/ internal/*_test.go cmd/*_test.go"
   ;;
 warden)
-  role_paths="podman-compose.yml config/ services/db/ services/otel/ scripts/ .github/workflows/ .githooks/ .tools/ opencode.jsonc .megalinter.yaml VERSION .yamllint .gitignore .editorconfig .dockerignore .containerignore .opencode/ skills-lock.json webui/"
+  role_paths="podman-compose.yml config/ services/db/ services/otel/ scripts/ .github/ .cursorrules .githooks/ .tools/ opencode.jsonc .megalinter.yaml VERSION .yamllint .gitignore .editorconfig .dockerignore .containerignore .opencode/ skills-lock.json webui/"
   ;;
 backlog)
   role_paths="backlog/"
@@ -116,35 +125,49 @@ is_manifest() {
   esac
 }
 
-violations=()
-manifest_violations=()
 # Kein Pathname-Expansion der Pfadliste: Glob-Muster wie `*/codemap.md`
 # sollen unveraendert in die case-Pruefung gehen, nicht vorher zu
 # existierenden Dateien expandieren.
 set -f
-for file in "${staged[@]}"; do
-  allowed=0
-  for prefix in $role_paths; do
-    case "$prefix" in
+
+# Prueft, ob die Datei einem Eintrag der Leerzeichen-getrennten Liste
+# entspricht. Glob-Muster (mit `*`) werden per case geprueft, Eintraege mit
+# abschliessendem `/` als Praefix, alle anderen exakt.
+matches_list() {
+  local file="$1" patterns="$2" pattern
+  for pattern in $patterns; do
+    case "$pattern" in
     */)
       case "$file" in
-      "$prefix"*) allowed=1 ;;
+      "$pattern"*) return 0 ;;
       esac
       ;;
     *\**)
       # shellcheck disable=SC2254
       case "$file" in
-      $prefix) allowed=1 ;;
+      $pattern) return 0 ;;
       esac
       ;;
     *)
-      if [ "$file" = "$prefix" ]; then
-        allowed=1
+      if [ "$file" = "$pattern" ]; then
+        return 0
       fi
       ;;
     esac
   done
-  if [ "$allowed" -eq 0 ]; then
+  return 1
+}
+
+violations=()
+manifest_violations=()
+test_violations=()
+for file in "${staged[@]}"; do
+  # Sperrliste schlaegt Erlaubnisliste.
+  if [ -n "$role_denied_paths" ] && matches_list "$file" "$role_denied_paths"; then
+    test_violations+=("$file")
+    continue
+  fi
+  if ! matches_list "$file" "$role_paths"; then
     violations+=("$file")
   fi
   if [ "$role" = "prover" ]; then
@@ -163,6 +186,14 @@ if [ "${#manifest_violations[@]}" -gt 0 ]; then
   echo "[role-write-scope] FEHLER: Rolle 'prover' schreibt Tests, keine Manifeste:" >&2
   printf '  %s\n' "${manifest_violations[@]}" >&2
   echo "[role-write-scope]   Manifest-Dateien gehoeren smith (siehe docs/agents.md)." >&2
+  exit 1
+fi
+
+if [ "${#test_violations[@]}" -gt 0 ]; then
+  echo "[role-write-scope] FEHLER: Testpfade gehoeren der Pruefrolle prover." >&2
+  printf '  %s\n' "${test_violations[@]}" >&2
+  echo "[role-write-scope]   Rolle '$role' darf diese Pfade nicht schreiben: $role_denied_paths" >&2
+  echo "[role-write-scope]   Tabelle: docs/agents.md." >&2
   exit 1
 fi
 
