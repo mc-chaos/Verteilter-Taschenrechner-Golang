@@ -19,7 +19,7 @@ strict=0
 warnings=0
 
 usage() {
-  cat << 'EOF'
+  cat <<'EOF'
 Verwendung: scripts/skills-review-check.sh [--strict]
 
 Vergleicht skills-lock.json mit docs/skills-review.md.
@@ -39,22 +39,22 @@ ok() { printf '%s OK %s\n' "$prefix" "$*"; }
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    -h | --help)
-      usage
-      exit 0
-      ;;
-    --strict) strict=1 ;;
-    *)
-      printf '%s unbekannte Option: %s\n' "$prefix" "$1" >&2
-      usage >&2
-      exit 2
-      ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  --strict) strict=1 ;;
+  *)
+    printf '%s unbekannte Option: %s\n' "$prefix" "$1" >&2
+    usage >&2
+    exit 2
+    ;;
   esac
   shift
 done
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-if git rev-parse --git-dir > /dev/null 2>&1; then
+if git rev-parse --git-dir >/dev/null 2>&1; then
   root="$(git rev-parse --show-toplevel)"
 else
   root="$(cd "$script_dir/.." && pwd -P)"
@@ -78,7 +78,7 @@ if [ ! -f "$lock" ]; then
   exit 0
 fi
 
-if ! command -v jq > /dev/null 2>&1 && ! command -v python3 > /dev/null 2>&1; then
+if ! command -v jq >/dev/null 2>&1 && ! command -v python3 >/dev/null 2>&1; then
   warn "weder jq noch python3 verfuegbar - Lockfile nicht lesbar"
   if [ "$strict" -eq 1 ]; then
     exit 1
@@ -88,10 +88,10 @@ fi
 
 # Gibt "name<TAB>computedHash" je Skill aus (Hash kann leer sein).
 lock_entries() {
-  if command -v jq > /dev/null 2>&1; then
+  if command -v jq >/dev/null 2>&1; then
     jq -r '.skills // {} | to_entries[] | [.key, (.value.computedHash // "")] | @tsv' "$1"
   else
-    python3 - "$1" << 'PY'
+    python3 - "$1" <<'PY'
 import json
 import sys
 
