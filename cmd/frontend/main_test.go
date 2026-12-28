@@ -2,6 +2,10 @@ package main
 
 // Contract tests for the frontend command configuration (TASK-34.9; SPECS
 // 7.1/7.2, FR-015, FR-017; architecture 4.1/5.2/7; ADR-012/ADR-014).
+// TASK-34.10 extends the contract: ADR-013 makes login mandatory, so
+// loadConfig additionally requires RAUTHY_ISSUER_URL, RAUTHY_CLIENT_ID and
+// RAUTHY_REDIRECT_URI (RAUTHY_CLIENT_SECRET stays optional); the pinned
+// fields and the authSession adapter are documented in auth_test.go.
 // Implemented by smith; the pinned seam follows the cmd/backend convention:
 //
 //   - type config struct with the fields below
@@ -49,19 +53,23 @@ func envFrom(m map[string]string) func(string) string {
 const testDSN = "postgres://localhost/testdb"
 
 func TestLoadConfigDefaults(t *testing.T) {
-	cfg, err := loadConfig(envFrom(map[string]string{"PG_DSN": testDSN}))
+	cfg, err := loadConfig(envFrom(withRauthy(map[string]string{"PG_DSN": testDSN})))
 	if err != nil {
 		t.Fatalf("loadConfig with defaults = %v, want nil", err)
 	}
 	want := config{
-		addr:             ":8080",
-		backendAddr:      "backend:8083",
-		tlsCA:            "/run/grpc-tls/ca.crt",
-		tlsServerName:    "backend",
-		resultStream:     "results",
-		pgDSN:            testDSN,
-		redisAddr:        "localhost:6379",
-		backendHealthURL: "http://backend:8081/health",
+		addr:               ":8080",
+		backendAddr:        "backend:8083",
+		tlsCA:              "/run/grpc-tls/ca.crt",
+		tlsServerName:      "backend",
+		resultStream:       "results",
+		pgDSN:              testDSN,
+		redisAddr:          "localhost:6379",
+		backendHealthURL:   "http://backend:8081/health",
+		rauthyIssuerURL:    testIssuer,
+		rauthyClientID:     testClientID,
+		rauthyClientSecret: testClientSecret, // dummy fixture, not a real secret
+		rauthyRedirectURI:  testRedirectURI,
 	}
 	if cfg != want {
 		t.Fatalf("config = %+v, want %+v", cfg, want)
@@ -69,7 +77,7 @@ func TestLoadConfigDefaults(t *testing.T) {
 }
 
 func TestLoadConfigOverrides(t *testing.T) {
-	cfg, err := loadConfig(envFrom(map[string]string{
+	cfg, err := loadConfig(envFrom(withRauthy(map[string]string{
 		"PG_DSN":                       testDSN,
 		"FRONTEND_ADDR":                ":9080",
 		"BACKEND_GRPC_ADDR":            "backend.internal:9083",
@@ -79,19 +87,27 @@ func TestLoadConfigOverrides(t *testing.T) {
 		"RESULT_STREAM":                "worker-results",
 		"REDIS_ADDR":                   "redis.example:6380",
 		"BACKEND_HEALTH_URL":           "http://backend.internal:9081/health",
-	}))
+		"RAUTHY_ISSUER_URL":            "https://idp.internal/auth/v1",
+		"RAUTHY_CLIENT_ID":             "calc-internal",
+		"RAUTHY_CLIENT_SECRET":         "dummy-other-secret",
+		"RAUTHY_REDIRECT_URI":          "http://calc.internal:9080/auth/callback",
+	})))
 	if err != nil {
 		t.Fatalf("loadConfig with overrides = %v, want nil", err)
 	}
 	want := config{
-		addr:             ":9080",
-		backendAddr:      "backend.internal:9083",
-		tlsCA:            "/tmp/tls/ca.crt",
-		tlsServerName:    "backend.internal",
-		resultStream:     "front-results",
-		pgDSN:            testDSN,
-		redisAddr:        "redis.example:6380",
-		backendHealthURL: "http://backend.internal:9081/health",
+		addr:               ":9080",
+		backendAddr:        "backend.internal:9083",
+		tlsCA:              "/tmp/tls/ca.crt",
+		tlsServerName:      "backend.internal",
+		resultStream:       "front-results",
+		pgDSN:              testDSN,
+		redisAddr:          "redis.example:6380",
+		backendHealthURL:   "http://backend.internal:9081/health",
+		rauthyIssuerURL:    "https://idp.internal/auth/v1",
+		rauthyClientID:     "calc-internal",
+		rauthyClientSecret: "dummy-other-secret",
+		rauthyRedirectURI:  "http://calc.internal:9080/auth/callback",
 	}
 	if cfg != want {
 		t.Fatalf("config = %+v, want %+v", cfg, want)
@@ -111,7 +127,7 @@ func TestLoadConfigStreamFallback(t *testing.T) {
 		{"both empty select default", map[string]string{"FRONTEND_RESULT_STREAM": "", "RESULT_STREAM": ""}, "results"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			vars := map[string]string{"PG_DSN": testDSN}
+			vars := withRauthy(map[string]string{"PG_DSN": testDSN})
 			for k, v := range tc.vars {
 				vars[k] = v
 			}
@@ -136,7 +152,7 @@ func TestLoadConfigRejectsInvalidAddrs(t *testing.T) {
 	for _, key := range []string{"FRONTEND_ADDR", "BACKEND_GRPC_ADDR", "REDIS_ADDR"} {
 		for _, raw := range []string{"no-port", "a:b:c", "   "} {
 			t.Run(key+"="+raw, func(t *testing.T) {
-				_, err := loadConfig(envFrom(map[string]string{"PG_DSN": testDSN, key: raw}))
+				_, err := loadConfig(envFrom(withRauthy(map[string]string{"PG_DSN": testDSN, key: raw})))
 				if err == nil {
 					t.Fatalf("loadConfig with %s=%q = nil error, want an error", key, raw)
 				}
@@ -148,7 +164,7 @@ func TestLoadConfigRejectsInvalidAddrs(t *testing.T) {
 func TestLoadConfigRejectsBlankTLSValues(t *testing.T) {
 	for _, key := range []string{"BACKEND_GRPC_TLS_CA", "BACKEND_GRPC_TLS_SERVER_NAME"} {
 		t.Run(key, func(t *testing.T) {
-			_, err := loadConfig(envFrom(map[string]string{"PG_DSN": testDSN, key: "   "}))
+			_, err := loadConfig(envFrom(withRauthy(map[string]string{"PG_DSN": testDSN, key: "   "})))
 			if err == nil {
 				t.Fatalf("loadConfig with %s=blank = nil error, want an error", key)
 			}
@@ -159,7 +175,7 @@ func TestLoadConfigRejectsBlankTLSValues(t *testing.T) {
 func TestLoadConfigRejectsInvalidHealthURL(t *testing.T) {
 	for _, raw := range []string{"backend:8081", "ftp://backend:8081/health", "http://", "not a url", "   "} {
 		t.Run(raw, func(t *testing.T) {
-			_, err := loadConfig(envFrom(map[string]string{"PG_DSN": testDSN, "BACKEND_HEALTH_URL": raw}))
+			_, err := loadConfig(envFrom(withRauthy(map[string]string{"PG_DSN": testDSN, "BACKEND_HEALTH_URL": raw})))
 			if err == nil {
 				t.Fatalf("loadConfig with BACKEND_HEALTH_URL=%q = nil error, want an error", raw)
 			}
