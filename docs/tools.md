@@ -24,6 +24,9 @@ code; this file also names only the source. The project version is kept in
 | --- | --- | --- | --- |
 | Agent skills | per skill in `skills-lock.json` and [suggested_skills.md](suggested_skills.md) | per source, as `LICENSE` in the skill directory | `.agents/skills/<name>/` |
 | Language servers | see Section 3 | per tool | `.tools/` or `node_modules/` |
+| `protoc` | [Protocol Buffers](https://github.com/protocolbuffers/protobuf) | per upstream project | `.tools/bin/protoc` |
+| `protoc-gen-go` | [Go support for Protocol Buffers](https://github.com/protocolbuffers/protobuf-go) | per upstream project | `.tools/bin/protoc-gen-go` |
+| `protoc-gen-go-grpc` | [gRPC-Go](https://github.com/grpc/grpc-go) | per upstream project | `.tools/bin/protoc-gen-go-grpc` |
 | Container images of the hooks | `ghcr.io/gitleaks/gitleaks`, `docker.io/lycheeverse/lychee` | per image | loaded when needed, not versioned |
 
 ## 3. Binary tools
@@ -35,6 +38,9 @@ comes from Fedora dnf; `.tools/bin/` holds the project-local binaries such as
 
 | Tool | Purpose | Project-local acquisition | Invocation |
 | --- | --- | --- | --- |
+| `protoc` | Protocol Buffer compiler | Place the upstream compiler binary at `.tools/bin/protoc` | `.tools/bin/protoc` |
+| `protoc-gen-go` | Generates Go protobuf message code | Install the upstream Go module into `.tools/bin` using `GOBIN` | Invoked by `protoc` |
+| `protoc-gen-go-grpc` | Generates Go gRPC service stubs | Install the upstream Go module into `.tools/bin` using `GOBIN` | Invoked by `protoc` |
 | `pyright` | Language server for Python | `npm install --save-dev pyright` | `npx pyright-langserver --stdio` |
 | `python-lsp-server` | Alternative for Python | `uv add --dev python-lsp-server` | `uv run pylsp` |
 | `typescript-language-server` | Language server for TypeScript and JavaScript | `npm install --save-dev typescript-language-server typescript` | `npx typescript-language-server --stdio` |
@@ -50,6 +56,18 @@ comes from Fedora dnf; `.tools/bin/` holds the project-local binaries such as
 | `gitleaks` | Secret scan in the `pre-commit` hook | locally or as a Podman image | invoked by the hook |
 | `lychee` | Markdown link check in the `pre-commit` hook | locally or as a Podman image | invoked by the hook |
 | `markdownlint-cli` | Markdown lint in the `pre-commit` hook, notice only | `npm install --save-dev markdownlint-cli` | `node_modules/.bin/markdownlint` |
+
+Regenerate the gRPC contract stubs from the repository root with:
+
+```bash
+.tools/bin/protoc \
+  --plugin=protoc-gen-go=.tools/bin/protoc-gen-go \
+  --plugin=protoc-gen-go-grpc=.tools/bin/protoc-gen-go-grpc \
+  -I internal/grpcapi \
+  --go_out=internal/grpcapi --go_opt=paths=source_relative \
+  --go-grpc_out=internal/grpcapi --go-grpc_opt=paths=source_relative \
+  calculator.proto
+```
 
 ### Marksman
 

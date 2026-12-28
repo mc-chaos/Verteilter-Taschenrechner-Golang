@@ -10,6 +10,11 @@ SemVer is mandatory for every project. Version tags use the format
 
 ### Added
 
+- Rebuild v2 (TASK-34.7): added `internal/grpcapi/calculator.proto` and its
+  generated Go stubs for unary `Calculator.SubmitCalculation`; the request
+  carries `operator`, `left`, `right`, and optional `owner_sub`/`owner_name`,
+  while the response contains only `accepted` and `calculation_id`; added the
+  gRPC and protobuf Go dependencies.
 - Restart v2 rebuild (TASK-34.6): recreated `internal/worker` (retention loop,
   consumer-group consume loop with acknowledgement, job processing with the
   `CALCULATION_FAILED` result contract) and the `cmd/result-worker` and
