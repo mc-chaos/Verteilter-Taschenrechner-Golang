@@ -14,11 +14,14 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
+      # Clean-slate/restart without a Go module: skip the Go steps below.
       - uses: actions/setup-go@v7.1.0
+        if: hashFiles('go.mod') != ''
         with:
           go-version-file: go.mod
           cache: true
       - name: Cache golangci-lint
+        if: hashFiles('go.mod') != ''
         uses: actions/cache@v6.1.0
         with:
           path: ~/.cache/golangci-lint
@@ -26,11 +29,13 @@ jobs:
           restore-keys: |
             golangci-${{ runner.os }}-
       - name: golangci-lint
+        if: hashFiles('go.mod') != ''
         uses: golangci/golangci-lint-action@v10.0.0
         with:
           version: v2.16.0
           args: --config config/golangci.yml
       - name: gofmt
+        if: hashFiles('go.mod') != ''
         run: |
           unformatted="$(git ls-files -z '*.go' | xargs -0 gofmt -l)"
           if [ -n "$unformatted" ]; then
@@ -42,13 +47,17 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
+      # Clean-slate/restart without a Go module: skip the Go steps below.
       - uses: actions/setup-go@v7.1.0
+        if: hashFiles('go.mod') != ''
         with:
           go-version-file: go.mod
           cache: true
       - name: go vet
+        if: hashFiles('go.mod') != ''
         run: go vet ./...
       - name: go test (race)
+        if: hashFiles('go.mod') != ''
         run: go test ./... -race -count=1
 
   hooks:
