@@ -136,11 +136,19 @@ func (p streamPublisher) Publish(ctx context.Context, streamName string, values 
 
 // postgresChecker reports whether PostgreSQL answers.
 type postgresChecker struct {
-	db *sql.DB
+	db      *sql.DB
+	timeout time.Duration
 }
 
-// Check pings the database.
+// Check pings the database with a deadline so a hung backend cannot block the
+// health endpoint indefinitely.
 func (c postgresChecker) Check(ctx context.Context) error {
+	timeout := c.timeout
+	if timeout <= 0 {
+		timeout = 2 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	return c.db.PingContext(ctx)
 }
 

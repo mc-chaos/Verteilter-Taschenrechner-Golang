@@ -43,7 +43,7 @@ func GenerateCertificates(certPath, keyPath, caPath, serverName string) error {
 	if err != nil {
 		return err
 	}
-	if err := writePEM(caPath, "CERTIFICATE", caDER); err != nil {
+	if err := writePEM(caPath, "CERTIFICATE", caDER, 0o644); err != nil {
 		return err
 	}
 
@@ -65,15 +65,17 @@ func GenerateCertificates(certPath, keyPath, caPath, serverName string) error {
 	if err != nil {
 		return err
 	}
-	if err := writePEM(certPath, "CERTIFICATE", serverDER); err != nil {
+	if err := writePEM(certPath, "CERTIFICATE", serverDER, 0o644); err != nil {
 		return err
 	}
 
 	// Encode the server key in SEC1 form (RFC 5915) so tls.LoadX509KeyPair
-	// accepts it. The scalar is written as the fixed-width big-endian octet
-	// string of the curve order size.
-	byteLen := (serverKey.Curve.Params().N.BitLen() + 7) / 8
-	d := serverKey.D.FillBytes(make([]byte, byteLen))
+	// accepts it. The scalar is obtained as fixed-length big-endian bytes
+	// (SEC 1 raw form), the non-deprecated encoding of the key value.
+	d, err := serverKey.Bytes()
+	if err != nil {
+		return err
+	}
 	keyDER, err := asn1.Marshal(struct {
 		Version  int
 		Key      []byte
@@ -86,20 +88,28 @@ func GenerateCertificates(certPath, keyPath, caPath, serverName string) error {
 	if err != nil {
 		return err
 	}
-	return writePEM(keyPath, "EC PRIVATE KEY", keyDER)
+	// The key is private material: restrict it to the owner (0o600).
+	return writePEM(keyPath, "EC PRIVATE KEY", keyDER, 0o600)
 }
 
 // LoadServerTLS loads the certificate/key pair from the given paths and
-// returns a server tls.Config presenting that single certificate.
+// returns a server tls.Config presenting that single certificate. TLS 1.2 is
+// pinned as the explicit minimum (matching crypto/tls' server default);
+// TLS 1.3 remains the negotiated maximum.
 func LoadServerTLS(certPath, keyPath string) (*tls.Config, error) {
 	cert, err := tls.LoadX509KeyPair(certPath, keyPath)
 	if err != nil {
 		return nil, err
 	}
-	return &tls.Config{Certificates: []tls.Certificate{cert}}, nil
+	return &tls.Config{
+		MinVersion:   tls.VersionTLS12,
+		Certificates: []tls.Certificate{cert},
+	}, nil
 }
 
-// writePEM encodes der as a PEM block of the given type and writes it to path.
-func writePEM(path, typ string, der []byte) error {
-	return os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: typ, Bytes: der}), 0o644)
+// writePEM encodes der as a PEM block of the given type and writes it to path
+// with the given permission bits. Certificates use 0o644 (public); key files
+// must use 0o600 (owner only).
+func writePEM(path, typ string, der []byte, mode os.FileMode) error {
+	return os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: typ, Bytes: der}), mode)
 }
