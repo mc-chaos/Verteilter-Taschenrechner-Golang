@@ -1,0 +1,8 @@
+# Backlog configuration: status list for backlog/config.yml
+#
+# Take this over into backlog/config.yml after `backlog init`, or replace the
+# lines there. `statuses` cannot be set via the CLI (`backlog config set
+# statuses ...` is rejected); the list is maintained directly in the file.
+# The order follows the lifecycle of a task, from open to closed.
+default_status: "To Do"
+statuses: ["To Do", "In Progress", "Blocked", "In Review", "Done", "Cancelled"]
