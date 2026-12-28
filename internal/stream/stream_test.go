@@ -1,0 +1,603 @@
+package stream
+
+// Contract tests for the RESP2 Redis Streams client (TASK-34.5, FR-011,
+// FR-017, FR-023; SPECS 7.3; ADR-002). The seam is the exported API
+// (New/Close/Add/Read/CreateGroup/ReadGroup/Ack, Entry, DefaultReadBlock,
+// ReadBlock) observed against an in-process RESP2 fake (fake_test.go).
+// Command arguments are asserted verbatim; replies are raw RESP2 bytes.
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestDefaultReadBlockConstant(t *testing.T) {
+	if DefaultReadBlock != 5000*time.Millisecond {
+		t.Fatalf("DefaultReadBlock = %v, want 5s (FR-017: XREAD BLOCK 5000)", DefaultReadBlock)
+	}
+}
+
+func TestNewSetsDefaultReadBlock(t *testing.T) {
+	c, _ := newFakeRedis(t, nil)
+	if c.ReadBlock != DefaultReadBlock {
+		t.Fatalf("New client ReadBlock = %v, want DefaultReadBlock (%v)", c.ReadBlock, DefaultReadBlock)
+	}
+}
+
+// --- Add ---
+
+func TestAddSendsSortedFieldsAndReturnsID(t *testing.T) {
+	c, f := newFakeRedis(t, func([]string) string { return rBulk("1700000000000-0") })
+	id, err := c.Add(context.Background(), "calculations", map[string]string{
+		"operator":       "+",
+		"calculation_id": "abc-123",
+		"left":           "2",
+	})
+	if err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	if id != "1700000000000-0" {
+		t.Fatalf("Add id = %q, want %q", id, "1700000000000-0")
+	}
+	wantCommand(t, f, []string{
+		"XADD", "calculations", "*",
+		"calculation_id", "abc-123", "left", "2", "operator", "+",
+	})
+}
+
+func TestAddSingleField(t *testing.T) {
+	c, f := newFakeRedis(t, func([]string) string { return rBulk("1-0") })
+	id, err := c.Add(context.Background(), "results", map[string]string{"status": "done"})
+	if err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	if id != "1-0" {
+		t.Fatalf("Add id = %q, want %q", id, "1-0")
+	}
+	wantCommand(t, f, []string{"XADD", "results", "*", "status", "done"})
+}
+
+func TestAddErrorResponse(t *testing.T) {
+	c, _ := newFakeRedis(t, func([]string) string {
+		return rError("ERR wrong number of arguments for 'xadd' command")
+	})
+	_, err := c.Add(context.Background(), "calculations", map[string]string{"k": "v"})
+	if err == nil {
+		t.Fatal("Add: want error on RESP error reply, got nil")
+	}
+	if !strings.Contains(err.Error(), "ERR wrong number of arguments") {
+		t.Fatalf("Add error must carry the server message, got: %v", err)
+	}
+}
+
+func TestAddUnexpectedReplyType(t *testing.T) {
+	cases := []struct {
+		name  string
+		reply string
+	}{
+		{"integer", rInt(7)},
+		{"simple string", rSimple("OK")},
+		{"null bulk", rNullBulk},
+		{"array", rArray(rBulk("1-0"))},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := newFakeRedis(t, func([]string) string { return tc.reply })
+			err := callWithTimeout(t, func() error {
+				_, err := c.Add(context.Background(), "s", map[string]string{"k": "v"})
+				return err
+			})
+			if err == nil {
+				t.Fatalf("Add: want error on unexpected reply %q, got nil", tc.reply)
+			}
+		})
+	}
+}
+
+func TestAddMalformedReply(t *testing.T) {
+	cases := []struct {
+		name  string
+		reply string
+	}{
+		{"bad bulk length", "$abc\r\n"},
+		{"negative bulk length", "$-3\r\n"},
+		{"bad array length", "*abc\r\n"},
+		{"bad integer", ":xyz\r\n"},
+		{"unknown type", "^bogus\r\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := newFakeRedis(t, func([]string) string { return tc.reply })
+			err := callWithTimeout(t, func() error {
+				_, err := c.Add(context.Background(), "s", map[string]string{"k": "v"})
+				return err
+			})
+			if err == nil {
+				t.Fatalf("Add: want error on malformed reply %q, got nil", tc.reply)
+			}
+		})
+	}
+}
+
+func TestAddTruncatedReply(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+	}{
+		{"short bulk body", "$5\r\nab"},
+		{"missing array element", "*2\r\n$1\r\na\r\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newTruncatingFake(t, tc.raw)
+			err := callWithTimeout(t, func() error {
+				_, err := c.Add(context.Background(), "s", map[string]string{"k": "v"})
+				return err
+			})
+			if err == nil {
+				t.Fatalf("Add: want error on truncated reply %q, got nil", tc.raw)
+			}
+		})
+	}
+}
+
+// --- Read ---
+
+func TestReadDefaultBlockCommandAndNullReply(t *testing.T) {
+	c, f := newFakeRedis(t, func([]string) string { return rNullArray })
+	entries, err := c.Read(context.Background(), "results", "$", 10)
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if entries == nil {
+		t.Fatal("Read: null reply must yield a non-nil empty slice")
+	}
+	if len(entries) != 0 {
+		t.Fatalf("Read: null reply yielded %d entries, want 0", len(entries))
+	}
+	wantCommand(t, f, []string{"XREAD", "COUNT", "10", "BLOCK", "5000", "STREAMS", "results", "$"})
+}
+
+func TestReadZeroReadBlockOmitsBlock(t *testing.T) {
+	c, f := newFakeRedis(t, func([]string) string { return rNullArray })
+	c.ReadBlock = 0
+	entries, err := c.Read(context.Background(), "results", "0-0", 3)
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if entries == nil || len(entries) != 0 {
+		t.Fatalf("Read: want non-nil empty slice, got %#v", entries)
+	}
+	wantCommand(t, f, []string{"XREAD", "COUNT", "3", "STREAMS", "results", "0-0"})
+}
+
+func TestReadCustomReadBlock(t *testing.T) {
+	c, f := newFakeRedis(t, func([]string) string { return rNullArray })
+	c.ReadBlock = 1500 * time.Millisecond
+	if _, err := c.Read(context.Background(), "results", "$", 1); err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	wantCommand(t, f, []string{"XREAD", "COUNT", "1", "BLOCK", "1500", "STREAMS", "results", "$"})
+}
+
+func TestReadEmptyArrayReply(t *testing.T) {
+	c, _ := newFakeRedis(t, func([]string) string { return "*0\r\n" })
+	entries, err := c.Read(context.Background(), "results", "$", 10)
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if entries == nil {
+		t.Fatal("Read: empty array reply must yield a non-nil empty slice")
+	}
+	if len(entries) != 0 {
+		t.Fatalf("Read: got %d entries, want 0", len(entries))
+	}
+}
+
+func TestReadParsesEntries(t *testing.T) {
+	reply := streamReply("results",
+		entryReply("1700000000000-0", "status", "done", "result", "42"),
+		entryReply("1700000000001-0", "status", "error"),
+	)
+	c, f := newFakeRedis(t, func([]string) string { return reply })
+	entries, err := c.Read(context.Background(), "results", "1700000000000-0", 10)
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	want := []Entry{
+		{ID: "1700000000000-0", Values: map[string]string{"status": "done", "result": "42"}},
+		{ID: "1700000000001-0", Values: map[string]string{"status": "error"}},
+	}
+	if !reflect.DeepEqual(entries, want) {
+		t.Fatalf("Read entries = %#v, want %#v", entries, want)
+	}
+	wantCommand(t, f, []string{
+		"XREAD", "COUNT", "10", "BLOCK", "5000", "STREAMS", "results", "1700000000000-0",
+	})
+}
+
+func TestReadErrorResponse(t *testing.T) {
+	c, _ := newFakeRedis(t, func([]string) string { return rError("ERR syntax error") })
+	_, err := c.Read(context.Background(), "results", "$", 10)
+	if err == nil {
+		t.Fatal("Read: want error on RESP error reply, got nil")
+	}
+	if !strings.Contains(err.Error(), "ERR syntax error") {
+		t.Fatalf("Read error must carry the server message, got: %v", err)
+	}
+}
+
+func TestReadMalformedReply(t *testing.T) {
+	oddFields := rArray(rArray(rBulk("results"), rArray(
+		rArray(rBulk("1-0"), rArray(rBulk("onlykey"))),
+	)))
+	cases := []struct {
+		name string
+		raw  string
+	}{
+		{"bad array length", "*abc\r\n"},
+		{"stream pair missing entries", "*1\r\n*2\r\n$7\r\nresults\r\n"},
+		{"stream pair not an array", "*1\r\n$7\r\nresults\r\n"},
+		{"odd field/value count", oddFields},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newTruncatingFake(t, tc.raw)
+			err := callWithTimeout(t, func() error {
+				_, err := c.Read(context.Background(), "results", "$", 10)
+				return err
+			})
+			if err == nil {
+				t.Fatalf("Read: want error on malformed reply %q, got nil", tc.raw)
+			}
+		})
+	}
+}
+
+// --- CreateGroup ---
+
+func TestCreateGroupOK(t *testing.T) {
+	c, f := newFakeRedis(t, func([]string) string { return rSimple("OK") })
+	if err := c.CreateGroup(context.Background(), "calculations", "result-workers", "0"); err != nil {
+		t.Fatalf("CreateGroup: %v", err)
+	}
+	wantCommand(t, f, []string{"XGROUP", "CREATE", "calculations", "result-workers", "0", "MKSTREAM"})
+}
+
+func TestCreateGroupErrorResponse(t *testing.T) {
+	c, _ := newFakeRedis(t, func([]string) string {
+		return rError("BUSYGROUP Consumer Group name already exists")
+	})
+	err := c.CreateGroup(context.Background(), "calculations", "result-workers", "0")
+	if err == nil {
+		t.Fatal("CreateGroup: want error on RESP error reply, got nil")
+	}
+	if !strings.Contains(err.Error(), "BUSYGROUP") {
+		t.Fatalf("CreateGroup error must carry the server message, got: %v", err)
+	}
+}
+
+func TestCreateGroupUnexpectedReplyType(t *testing.T) {
+	cases := []struct {
+		name  string
+		reply string
+	}{
+		{"integer", rInt(1)},
+		{"bulk", rBulk("OK")},
+		{"null array", rNullArray},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := newFakeRedis(t, func([]string) string { return tc.reply })
+			err := callWithTimeout(t, func() error {
+				return c.CreateGroup(context.Background(), "s", "g", "0")
+			})
+			if err == nil {
+				t.Fatalf("CreateGroup: want error on unexpected reply %q, got nil", tc.reply)
+			}
+		})
+	}
+}
+
+// --- ReadGroup ---
+
+func TestReadGroupCommandAndEntries(t *testing.T) {
+	reply := streamReply("calculations",
+		entryReply("5-0", "calculation_id", "abc", "left", "2", "right", "3", "operator", "+"),
+	)
+	c, f := newFakeRedis(t, func([]string) string { return reply })
+	entries, err := c.ReadGroup(context.Background(), "calculations", "result-workers", "worker-1", 5)
+	if err != nil {
+		t.Fatalf("ReadGroup: %v", err)
+	}
+	want := []Entry{
+		{ID: "5-0", Values: map[string]string{
+			"calculation_id": "abc", "left": "2", "right": "3", "operator": "+",
+		}},
+	}
+	if !reflect.DeepEqual(entries, want) {
+		t.Fatalf("ReadGroup entries = %#v, want %#v", entries, want)
+	}
+	wantCommand(t, f, []string{
+		"XREADGROUP", "GROUP", "result-workers", "worker-1", "COUNT", "5", "STREAMS", "calculations", ">",
+	})
+}
+
+func TestReadGroupNullReply(t *testing.T) {
+	c, _ := newFakeRedis(t, func([]string) string { return rNullArray })
+	entries, err := c.ReadGroup(context.Background(), "calculations", "result-workers", "worker-1", 5)
+	if err != nil {
+		t.Fatalf("ReadGroup: %v", err)
+	}
+	if entries == nil || len(entries) != 0 {
+		t.Fatalf("ReadGroup: want non-nil empty slice on null reply, got %#v", entries)
+	}
+}
+
+func TestReadGroupErrorResponse(t *testing.T) {
+	c, _ := newFakeRedis(t, func([]string) string {
+		return rError("NOGROUP No such consumer group 'result-workers'")
+	})
+	_, err := c.ReadGroup(context.Background(), "calculations", "result-workers", "worker-1", 5)
+	if err == nil {
+		t.Fatal("ReadGroup: want error on RESP error reply, got nil")
+	}
+	if !strings.Contains(err.Error(), "NOGROUP") {
+		t.Fatalf("ReadGroup error must carry the server message, got: %v", err)
+	}
+}
+
+// --- Ack ---
+
+func TestAckMultipleIDs(t *testing.T) {
+	c, f := newFakeRedis(t, func([]string) string { return rInt(2) })
+	n, err := c.Ack(context.Background(), "calculations", "result-workers", "1-0", "2-0")
+	if err != nil {
+		t.Fatalf("Ack: %v", err)
+	}
+	if n != 2 {
+		t.Fatalf("Ack = %d, want 2", n)
+	}
+	wantCommand(t, f, []string{"XACK", "calculations", "result-workers", "1-0", "2-0"})
+}
+
+func TestAckSingleID(t *testing.T) {
+	c, f := newFakeRedis(t, func([]string) string { return rInt(1) })
+	n, err := c.Ack(context.Background(), "calculations", "result-workers", "1-0")
+	if err != nil {
+		t.Fatalf("Ack: %v", err)
+	}
+	if n != 1 {
+		t.Fatalf("Ack = %d, want 1", n)
+	}
+	wantCommand(t, f, []string{"XACK", "calculations", "result-workers", "1-0"})
+}
+
+func TestAckErrorResponse(t *testing.T) {
+	c, _ := newFakeRedis(t, func([]string) string { return rError("ERR Invalid stream ID specified") })
+	_, err := c.Ack(context.Background(), "calculations", "result-workers", "bogus")
+	if err == nil {
+		t.Fatal("Ack: want error on RESP error reply, got nil")
+	}
+	if !strings.Contains(err.Error(), "ERR Invalid stream ID specified") {
+		t.Fatalf("Ack error must carry the server message, got: %v", err)
+	}
+}
+
+func TestAckUnexpectedReplyType(t *testing.T) {
+	cases := []struct {
+		name  string
+		reply string
+	}{
+		{"simple string", rSimple("OK")},
+		{"bulk", rBulk("2")},
+		{"null array", rNullArray},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := newFakeRedis(t, func([]string) string { return tc.reply })
+			err := callWithTimeout(t, func() error {
+				_, err := c.Ack(context.Background(), "s", "g", "1-0")
+				return err
+			})
+			if err == nil {
+				t.Fatalf("Ack: want error on unexpected reply %q, got nil", tc.reply)
+			}
+		})
+	}
+}
+
+// --- Close ---
+
+func TestCloseClosesConnectionAndRejectsFurtherCalls(t *testing.T) {
+	c, f := newFakeRedis(t, nil)
+	if err := c.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	select {
+	case <-f.done: // server observed EOF on the underlying connection
+	case <-time.After(2 * time.Second):
+		t.Fatal("Close did not close the underlying connection")
+	}
+	err := callWithTimeout(t, func() error {
+		_, err := c.Add(context.Background(), "s", map[string]string{"k": "v"})
+		return err
+	})
+	if err == nil {
+		t.Fatal("Add after Close: want error, got nil")
+	}
+}
+
+// --- Context handling ---
+
+func TestCanceledContextBeforeCall(t *testing.T) {
+	calls := []struct {
+		name string
+		fn   func(c *Client, ctx context.Context) error
+	}{
+		{"Add", func(c *Client, ctx context.Context) error {
+			_, err := c.Add(ctx, "s", map[string]string{"k": "v"})
+			return err
+		}},
+		{"Read", func(c *Client, ctx context.Context) error {
+			_, err := c.Read(ctx, "s", "$", 10)
+			return err
+		}},
+	}
+	for _, tc := range calls {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _ := newFakeRedis(t, nil) // server never answers
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			err := callWithTimeout(t, func() error { return tc.fn(c, ctx) })
+			if err == nil {
+				t.Fatalf("%s with canceled context: want error, got nil", tc.name)
+			}
+		})
+	}
+}
+
+func TestContextDeadlineAbortsBlockingRead(t *testing.T) {
+	c, f := newFakeRedis(t, nil) // server reads the command but never answers
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+	err := callWithTimeout(t, func() error {
+		_, err := c.Read(ctx, "results", "$", 10)
+		return err
+	})
+	if err == nil {
+		t.Fatal("Read: want error when context deadline expires during blocking read, got nil")
+	}
+	cmd := nextCommand(t, f)
+	if cmd[0] != "XREAD" {
+		t.Fatalf("want XREAD, got %q", cmd)
+	}
+	foundBlock := false
+	for i, arg := range cmd {
+		if arg == "BLOCK" && i+1 < len(cmd) && cmd[i+1] == "5000" {
+			foundBlock = true
+		}
+	}
+	if !foundBlock {
+		t.Fatalf("blocking read must send BLOCK 5000, got %q", cmd)
+	}
+}
+
+func TestDeadlineIsResetAfterCall(t *testing.T) {
+	var mu sync.Mutex
+	delayed := false
+	c, _ := newFakeRedis(t, func([]string) string {
+		mu.Lock()
+		d := delayed
+		mu.Unlock()
+		if d {
+			time.Sleep(400 * time.Millisecond)
+		}
+		return rBulk("1-0")
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	_, err := c.Add(ctx, "s", map[string]string{"k": "v"})
+	cancel()
+	if err != nil {
+		t.Fatalf("first Add: %v", err)
+	}
+	mu.Lock()
+	delayed = true
+	mu.Unlock()
+	// The second reply takes longer than the first call's deadline. If the
+	// connection deadline from the first call leaked, this read fails.
+	id, err := c.Add(context.Background(), "s", map[string]string{"k": "v"})
+	if err != nil {
+		t.Fatalf("second Add: deadline leaked across calls: %v", err)
+	}
+	if id != "1-0" {
+		t.Fatalf("second Add id = %q, want %q", id, "1-0")
+	}
+}
+
+// --- Connection reuse and concurrency ---
+
+func TestSequentialOperationsShareConnection(t *testing.T) {
+	c, f := newFakeRedis(t, func(cmd []string) string {
+		switch cmd[0] {
+		case "XADD":
+			return rBulk("9-0")
+		case "XGROUP":
+			return rSimple("OK")
+		case "XREAD":
+			return streamReply("results", entryReply("9-0", "status", "done"))
+		case "XACK":
+			return rInt(1)
+		default:
+			return rError("ERR unexpected command")
+		}
+	})
+	ctx := context.Background()
+	id, err := c.Add(ctx, "calculations", map[string]string{"k": "v"})
+	if err != nil || id != "9-0" {
+		t.Fatalf("Add #1 = (%q, %v), want (\"9-0\", nil)", id, err)
+	}
+	if err := c.CreateGroup(ctx, "calculations", "g", "0"); err != nil {
+		t.Fatalf("CreateGroup: %v", err)
+	}
+	entries, err := c.Read(ctx, "results", "$", 10)
+	if err != nil || len(entries) != 1 || entries[0].ID != "9-0" {
+		t.Fatalf("Read = (%#v, %v), want one entry 9-0", entries, err)
+	}
+	n, err := c.Ack(ctx, "calculations", "g", "9-0")
+	if err != nil || n != 1 {
+		t.Fatalf("Ack = (%d, %v), want (1, nil)", n, err)
+	}
+	id, err = c.Add(ctx, "calculations", map[string]string{"k": "v2"})
+	if err != nil || id != "9-0" {
+		t.Fatalf("Add #2 = (%q, %v), want (\"9-0\", nil)", id, err)
+	}
+	for _, want := range [][]string{
+		{"XADD", "calculations", "*", "k", "v"},
+		{"XGROUP", "CREATE", "calculations", "g", "0", "MKSTREAM"},
+		{"XREAD", "COUNT", "10", "BLOCK", "5000", "STREAMS", "results", "$"},
+		{"XACK", "calculations", "g", "9-0"},
+		{"XADD", "calculations", "*", "k", "v2"},
+	} {
+		wantCommand(t, f, want)
+	}
+}
+
+func TestConcurrentAddsAreSerialized(t *testing.T) {
+	c, _ := newFakeRedis(t, func(cmd []string) string {
+		if cmd[0] != "XADD" {
+			return rError("ERR want XADD")
+		}
+		for i := 3; i+1 < len(cmd); i += 2 {
+			if cmd[i] == "worker" {
+				return rBulk("id-" + cmd[i+1])
+			}
+		}
+		return rError("ERR missing worker field")
+	})
+	var wg sync.WaitGroup
+	for w := 0; w < 8; w++ {
+		wg.Add(1)
+		go func(w int) {
+			defer wg.Done()
+			for i := 0; i < 5; i++ {
+				v := fmt.Sprintf("w%d-%d", w, i)
+				id, err := c.Add(context.Background(), "jobs", map[string]string{"worker": v})
+				if err != nil {
+					t.Errorf("worker %d iter %d: Add: %v", w, i, err)
+					return
+				}
+				if id != "id-"+v {
+					t.Errorf("worker %d iter %d: id = %q, want %q (replies crossed)", w, i, id, "id-"+v)
+					return
+				}
+			}
+		}(w)
+	}
+	wg.Wait()
+}
