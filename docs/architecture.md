@@ -237,9 +237,12 @@ optional.
 
 `GET /auth/login` creates a random state, nonce and PKCE verifier. State, nonce
 and verifier remain in a server-side pending-login entry, expire after 10
-minutes and can be consumed only once. The browser is redirected to the
-discovered authorization endpoint with the code response type, client ID,
-redirect URI, state, nonce and S256 challenge (not the verifier). On
+minutes and can be consumed only once. Expired entries are purged during login
+creation and callback consumption. The pending-login map is capped at 1,024
+entries; when full, it evicts the entry expiring soonest to admit a new login.
+The browser is redirected to the discovered authorization endpoint with the
+code response type, client ID, redirect URI, state, nonce and S256 challenge
+(not the verifier). On
 `GET /auth/callback`, the frontend consumes the pending state, exchanges the
 authorization code at the token endpoint, compares the ID token's nonce claim
 with the pending nonce, and requests `sub`, `name` and `roles` from userinfo.
@@ -250,9 +253,16 @@ role `user`.
 The frontend stores the identity and ID token in its server-side session
 store, keyed by a fresh opaque random ID. The current runtime uses an
 in-memory store; sessions last 24 hours and are lost when the frontend
-restarts. The browser receives only the ID in the `calc_session` cookie:
+restarts. The `MemoryStore` deletes an expired entry when it is read and purges
+expired entries before storing a new session. It holds at most 4,096 sessions;
+at capacity it evicts the session expiring soonest. `NewMemoryStoreWithClock`
+allows an injectable clock for expiry checks; `NewMemoryStore` uses the system
+clock. The browser receives only the ID in the `calc_session` cookie:
 `Path=/`, `HttpOnly`, `SameSite=Lax` and `Max-Age=86400`. The `Secure` flag is
 not set by the current implementation.
+
+The default private HTTP client for discovery, token and userinfo calls has a
+10-second timeout. A client supplied through `AuthDeps` is used as provided.
 
 `GET` and `POST /auth/logout` delete the local session and expire the cookie
 regardless of whether provider logout is available. If discovery supplies an
@@ -358,7 +368,7 @@ The frontend also exposes these browser-facing routes:
 | Method and path | Access and behavior |
 |-----------------|---------------------|
 | `POST /api/calculate` | Requires a session; ownership is taken from the authenticated identity. |
-| `GET /api/results/{id}` | Requires a session. |
+| `GET /api/results/{id}` | Requires a session. Non-admins can read only results whose `owner_sub` equals their session `sub`; a foreign or empty owner returns `404 NOT_FOUND` before result waiting. Admins can read any result. |
 | `GET /api/history` | Requires a session; returns at most the caller's newest 10 rows, including for admins. |
 | `GET /api/health` | Open; reports dependency health. |
 | `GET /auth/login` | Open; starts OIDC login and redirects to the provider. |

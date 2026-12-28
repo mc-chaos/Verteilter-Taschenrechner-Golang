@@ -93,12 +93,18 @@ paths:
         - SessionCookie: []
       description: |
         Returns the current state of an accepted calculation. The UI polls
-        this endpoint every 500 ms for at most 5 s.
+        this endpoint every 500 ms for at most 5 s. A non-admin may read only
+        a calculation whose `owner_sub` matches the authenticated session's
+        `sub`; an admin may read any owner's result. A foreign or empty
+        `owner_sub` is treated like an unknown ID: the API returns `404`
+        `NOT_FOUND` without waiting for a result, so the endpoint does not
+        disclose whether another owner's calculation exists.
 
         Acceptance criteria:
         - A finished calculation returns `200` with `status` `done` and a
           `result`, or `status` `error` or `timeout` with an `error` object.
-        - An unknown ID returns `404` with `NOT_FOUND`.
+        - An unknown ID, or an ID not visible to a non-admin, returns `404`
+          with `NOT_FOUND`.
         - No result within the waiting window returns `504` with `TIMEOUT`.
       parameters:
         - name: calculation_id
@@ -122,7 +128,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/CalculationResult'
         '404':
-          description: Unknown calculation ID.
+          description: Unknown ID, or a foreign or ownerless calculation viewed by a non-admin.
           content:
             application/json:
               schema:
