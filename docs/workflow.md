@@ -116,9 +116,13 @@ Examples:
 ## 3. Workflow commands
 
 ```bash
+# 0. Sync check before starting a new milestone (must print: 0	0)
+git fetch origin
+git rev-list --left-right --count origin/main...main
+
 # 1. Update main
 git checkout main
-git pull origin main
+git pull --ff-only origin main
 
 # 2. Create worktree + branch
 git worktree add worktrees/{{branch-name}} -b {{branch-name}}
@@ -153,9 +157,19 @@ git pull --ff-only origin main
 updated exclusively via the pull request (`gh pr create` /
 `gh pr merge`).
 
-`main` moves only via the pull request: if updating with
-`--ff-only` fails, there are local commits outside a PR, and the push to
-`main` would be blocked anyway.
+Keep local `main` synchronized with `origin/main` regularly, no later than
+the end of an epic or milestone. Before starting a new milestone, run
+`git fetch origin` and
+`git rev-list --left-right --count origin/main...main`; the command must
+print `0	0`. Otherwise, if local `main` contains commits not on
+`origin/main`, send them through a branch and pull request first. Then run
+`git pull --ff-only origin main` locally to synchronize with the updated
+remote. Do not start new work until the check returns `0	0`.
+
+Pushing branches is part of the normal workflow and does not require separate
+human approval. Direct pushes to `main` remain forbidden by GitHub branch
+protection and `pre-push/010-prevent-main-push`; changes reach `main` through
+a branch and pull request.
 
 ## 4. Exception: bypassing a hook
 
@@ -247,7 +261,10 @@ git worktree list
   reused, not recreated.
 - A worktree with unversioned changes is not removed with `--force`;
   back up first, then remove.
-- No direct commit on `main`, not even in the main checkout.
+- No direct commit on `main`, not even in the main checkout. The local
+  `pre-commit/090-main-commit-guard` rejects direct commits on `main` while
+  allowing merge commits created by `git merge` via `.git/MERGE_HEAD`;
+  `pre-push/010-prevent-main-push` remains unchanged.
 
 ### Cleanup
 
