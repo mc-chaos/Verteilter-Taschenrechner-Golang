@@ -140,7 +140,7 @@ func TestMigrateAppliesInNumericOrderWithinTransactions(t *testing.T) {
 	if ia < 0 || ib < 0 || ic < 0 {
 		t.Fatalf("not all migrations executed (alpha=%d beta=%d gamma=%d); events: %+v", ia, ib, ic, evts)
 	}
-	if !(ia < ib && ib < ic) {
+	if ia >= ib || ib >= ic {
 		t.Errorf("execution order alpha=%d beta=%d gamma=%d, want numeric version order 1,2,10", ia, ib, ic)
 	}
 	assertMigrationTx(t, evts, "create table alpha", 1)
