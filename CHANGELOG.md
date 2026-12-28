@@ -10,6 +10,12 @@ SemVer is mandatory for every project. Version tags use the format
 
 ### Added
 
+- Restart v2 rebuild (TASK-34.3): recreated the operator HTTP/JSON service
+  (`cmd/operator`, `internal/operator`) with `POST /add|/sub|/mul|/div`,
+  `GET /health`, a 64 KiB body limit, stable error codes
+  (`DIVISION_BY_ZERO`, `INVALID_OPERAND`, `INVALID_REQUEST`, `NOT_FOUND`,
+  `METHOD_NOT_ALLOWED`), `OPERATOR_ADDR` default `:8082`, and the HTTP `Client`
+  with `RemoteError`/`ErrUnavailable`; table-driven `httptest` coverage.
 - Restart v2 rebuild (TASK-34.2): recreated the Go module base (`go.mod`) and
   calculation core `internal/calc` with arbitrary-precision integer arithmetic
   (`math/big`) for `+ - * /`, a 100-digit operand limit, zero-operand
