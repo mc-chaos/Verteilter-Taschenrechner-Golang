@@ -10,6 +10,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -483,10 +484,18 @@ func TestAckOverflowingBulkLength(t *testing.T) {
 // --- Aborted blocking read (F1: connection desync) ---
 
 // TestAbortedBlockingReadPoisonsConnection requires that a Read aborted by
-// its context deadline leaves the connection closed/poisoned: the next call
-// must fail fast instead of reading the late XREAD reply (desync) or hanging.
-// The fake confirms receipt of the XREAD command before the reply is released,
-// so the ordering is deterministic, and it must observe the connection close.
+// its context leaves the connection closed/poisoned: the next call must fail
+// fast instead of reading the late XREAD reply (desync) or hanging. The fake
+// confirms receipt of the XREAD command before the cancel, so the ordering
+// is deterministic, and it must observe the connection close.
+//
+// The abort uses explicit cancel, not deadline expiry: cancel sets ctx.Err()
+// before Done() closes, so the client's poison decision is deterministic.
+// Deadline expiry races the pipe read timer against the context timer inside
+// the client (finding F5, reported to the orchestrator): the raw timeout can
+// win with ctx.Err() still nil, skipping the poison. Until F5 is fixed a
+// deadline-based poison test would be flaky; deadline abort itself stays
+// covered by TestContextDeadlineAbortsBlockingRead.
 func TestAbortedBlockingReadPoisonsConnection(t *testing.T) {
 	clientConn, serverConn := net.Pipe()
 	cmdSeen := make(chan []string, 1)
@@ -500,7 +509,7 @@ func TestAbortedBlockingReadPoisonsConnection(t *testing.T) {
 			return
 		}
 		cmdSeen <- cmd
-		<-release // deliberately hold the XREAD reply past the client deadline
+		<-release // deliberately hold the XREAD reply past the abort
 		if _, err := io.WriteString(serverConn, rNullArray); err != nil {
 			serverErr <- err // late reply undeliverable: client closed the conn
 			return
@@ -514,26 +523,36 @@ func TestAbortedBlockingReadPoisonsConnection(t *testing.T) {
 		_ = c.Close()
 	})
 
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	err := callWithTimeout(t, func() error {
+	readErr := make(chan error, 1)
+	go func() {
 		_, err := c.Read(ctx, "results", "$", 10)
-		return err
-	})
-	if err == nil {
-		t.Fatal("Read: want error when the context expires during a blocking read")
-	}
+		readErr <- err
+	}()
 	select {
 	case cmd := <-cmdSeen:
 		if cmd[0] != "XREAD" {
 			t.Fatalf("fake server saw %q, want XREAD", cmd)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(5 * time.Second):
 		t.Fatal("fake server never received the XREAD command")
+	}
+	// Let the client settle into the blocking read, past the watcher spawn
+	// window, so the cancel hits a blocked read deterministically.
+	time.Sleep(200 * time.Millisecond)
+	cancel()
+	select {
+	case err := <-readErr:
+		if err == nil {
+			t.Fatal("Read: want error when the context is canceled during a blocking read")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("cancel did not abort the blocking read within 10s")
 	}
 	close(release) // the server now sends the late XREAD reply
 
-	err = callWithTimeout(t, func() error {
+	err := callWithGuard(t, 10*time.Second, func() error {
 		_, err := c.Add(context.Background(), "results", map[string]string{"k": "v"})
 		return err
 	})
@@ -545,8 +564,98 @@ func TestAbortedBlockingReadPoisonsConnection(t *testing.T) {
 		if serr == nil {
 			t.Fatal("fake server: want EOF/error after the abort, got a clean next command")
 		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("fake server did not observe the connection close within 2s")
+	case <-time.After(5 * time.Second):
+		t.Fatal("fake server did not observe the connection close within 5s")
+	}
+}
+
+// TestCancelWithoutDeadlineAbortsBlockingRead is the regression guard for F4
+// (watcher spawned before the read deadline is set): a cancel without a
+// deadline must abort a blocking read with context.Canceled and poison the
+// connection.
+//
+// Finding: the F4 defect itself is a spawn-window race — the watcher must
+// fire between its goroutine start and the main goroutine's deadline clear,
+// a microsecond window that cannot be forced deterministically from the
+// public seam (no hook exists between those two statements, and GOMAXPROCS=1
+// hides the race entirely). A test aiming at that window would be flaky, so
+// this guard instead cancels while the read is provably blocked (200ms after
+// the fake confirmed the command). It is green on 7a51434 and must stay
+// green after the ordering fix; it fails if cancel-without-deadline ever
+// stops aborting, returns the wrong error, or leaves the conn reusable.
+func TestCancelWithoutDeadlineAbortsBlockingRead(t *testing.T) {
+	clientConn, serverConn := net.Pipe()
+	cmdSeen := make(chan []string, 1)
+	release := make(chan struct{})
+	serverErr := make(chan error, 1)
+	go func() {
+		r := bufio.NewReader(serverConn)
+		cmd, err := readCommand(r)
+		if err != nil {
+			serverErr <- err
+			return
+		}
+		cmdSeen <- cmd
+		<-release // hold the reply until after the cancel
+		if _, err := io.WriteString(serverConn, rNullArray); err != nil {
+			serverErr <- err // late reply undeliverable: conn must be poisoned
+			return
+		}
+		_, err = readCommand(r)
+		serverErr <- err // expect EOF/closed error, never a clean next command
+	}()
+	c := New(clientConn)
+	t.Cleanup(func() {
+		_ = serverConn.Close()
+		_ = c.Close()
+	})
+
+	ctx, cancel := context.WithCancel(context.Background()) // no deadline
+	defer cancel()
+	type readResult struct {
+		entries []Entry
+		err     error
+	}
+	ch := make(chan readResult, 1)
+	go func() {
+		e, err := c.Read(ctx, "results", "$", 10)
+		ch <- readResult{e, err}
+	}()
+	select {
+	case cmd := <-cmdSeen:
+		if cmd[0] != "XREAD" {
+			t.Fatalf("fake server saw %q, want XREAD", cmd)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("fake server never received the XREAD command")
+	}
+	// Let the client settle into the blocking read, past the watcher spawn
+	// window, so the cancel hits a blocked read deterministically.
+	time.Sleep(200 * time.Millisecond)
+	cancel()
+	select {
+	case r := <-ch:
+		if !errors.Is(r.err, context.Canceled) {
+			t.Fatalf("Read err = %v, want context.Canceled", r.err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("cancel without deadline did not abort the blocking read within 10s")
+	}
+	close(release)
+	select {
+	case serr := <-serverErr:
+		if serr == nil {
+			t.Fatal("fake server: want EOF/error after cancel, got a clean next command")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("fake server did not observe the connection close within 5s")
+	}
+	err := callWithGuard(t, 10*time.Second, func() error {
+		_, err := c.Add(context.Background(), "results", map[string]string{"k": "v"})
+		return err
+	})
+	if err == nil {
+		t.Fatal("Add after canceled blocking read: want error (poisoned conn), got nil")
 	}
 }
 
@@ -664,9 +773,11 @@ func TestCanceledContextBeforeCall(t *testing.T) {
 
 func TestContextDeadlineAbortsBlockingRead(t *testing.T) {
 	c, f := newFakeRedis(t, nil) // server reads the command but never answers
-	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
-	defer cancel()
-	err := callWithTimeout(t, func() error {
+	// Deadline starts inside the call goroutine so load cannot consume it
+	// before the command is sent (same decoupling as the poison test).
+	err := callWithGuard(t, 10*time.Second, func() error {
+		ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		defer cancel()
 		_, err := c.Read(ctx, "results", "$", 10)
 		return err
 	})

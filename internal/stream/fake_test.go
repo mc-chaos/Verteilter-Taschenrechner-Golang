@@ -160,13 +160,20 @@ func wantCommand(t *testing.T, f *fakeRedis, want []string) {
 // within 3s. Used where a broken implementation could block forever.
 func callWithTimeout(t *testing.T, fn func() error) error {
 	t.Helper()
+	return callWithGuard(t, 3*time.Second, fn)
+}
+
+// callWithGuard is callWithTimeout with an explicit guard duration, for
+// tests that must tolerate scheduler delay under -race load.
+func callWithGuard(t *testing.T, guard time.Duration, fn func() error) error {
+	t.Helper()
 	ch := make(chan error, 1)
 	go func() { ch <- fn() }()
 	select {
 	case err := <-ch:
 		return err
-	case <-time.After(3 * time.Second):
-		t.Fatal("client call did not return within 3s")
+	case <-time.After(guard):
+		t.Fatalf("client call did not return within %s", guard)
 		return nil
 	}
 }
