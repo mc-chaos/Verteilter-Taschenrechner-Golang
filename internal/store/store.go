@@ -39,8 +39,25 @@ func New(db *sql.DB) *Postgres {
 
 const calcColumns = "id, operator, left_operand, right_operand, result, status, created_at, owner_sub, owner_name"
 
-const insertQuery = `INSERT INTO calculations (id, operator, left_operand, right_operand, result, status, created_at, owner_sub, owner_name)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`
+// insertQuery writes the eight non-timestamp columns; created_at is set by
+// the database DEFAULT now() (FR-024).
+const insertQuery = `INSERT INTO calculations (id, operator, left_operand, right_operand, result, status, owner_sub, owner_name)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`
+
+// saveLockQuery serialises retention per owner for the duration of the Save
+// transaction (FR-026).
+const saveLockQuery = `SELECT pg_advisory_xact_lock(hashtext($1))`
+
+// retentionDeleteQuery deletes every row of one owner except the newest 10.
+const retentionDeleteQuery = `DELETE FROM calculations
+WHERE id IN (
+    SELECT id FROM (
+        SELECT id, row_number() OVER (PARTITION BY owner_sub ORDER BY created_at DESC) AS rn
+        FROM calculations
+        WHERE owner_sub = $1
+    ) AS ranked
+    WHERE rn > 10
+)`
 
 const resultQuery = `SELECT ` + calcColumns + `
 FROM calculations
@@ -61,8 +78,14 @@ WHERE owner_sub = $1
 ORDER BY created_at DESC
 LIMIT $2`
 
+// adminHistoryQuery returns the union of the newest 10 rows per owner, newest
+// first, capped by the caller-supplied limit.
 const adminHistoryQuery = `SELECT ` + calcColumns + `
-FROM calculations
+FROM (
+    SELECT ` + calcColumns + `, row_number() OVER (PARTITION BY owner_sub ORDER BY created_at DESC) AS rn
+    FROM calculations
+) AS ranked
+WHERE rn <= 10
 ORDER BY created_at DESC
 LIMIT $1`
 
@@ -75,15 +98,34 @@ WHERE id IN (
     WHERE rn > $1
 )`
 
-// Save inserts c into the calculations table. created_at is stored verbatim
-// from c; the result column stays NULL (not the empty string) until a result
-// is computed.
+// adminHistoryMax is the hard cap on AdminHistory's effective limit (ADR-004).
+const adminHistoryMax = 30
+
+// Save inserts c and enforces per-owner retention inside a single
+// transaction: it takes a per-owner advisory lock, inserts the row and then
+// deletes every row of that owner except the newest 10. Any failure rolls the
+// transaction back and is returned.
 func (p *Postgres) Save(ctx context.Context, c Calculation) error {
-	_, err := p.db.ExecContext(ctx, insertQuery,
+	tx, err := p.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, saveLockQuery, c.OwnerSub); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, insertQuery,
 		c.ID, c.Operator, c.Left, c.Right,
-		nullableResult(c.Result), c.Status, c.CreatedAt, c.OwnerSub, c.OwnerName,
-	)
-	return err
+		nullableResult(c.Result), c.Status, c.OwnerSub, c.OwnerName,
+	); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, retentionDeleteQuery, c.OwnerSub); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
 }
 
 // Result returns the calculation with the given id. It returns ErrNotFound
@@ -129,9 +171,13 @@ func (p *Postgres) HistoryForOwner(ctx context.Context, ownerSub string, limit i
 	return p.queryAll(ctx, historyForOwnerQuery, ownerSub, int64(limit))
 }
 
-// AdminHistory returns up to limit calculations across all owners, newest
-// first, without reducing the result to one row per owner.
+// AdminHistory returns the union of the newest 10 rows per owner, newest
+// first. The effective limit is capped at 30 regardless of the requested
+// limit.
 func (p *Postgres) AdminHistory(ctx context.Context, limit int) ([]Calculation, error) {
+	if limit > adminHistoryMax {
+		limit = adminHistoryMax
+	}
 	return p.queryAll(ctx, adminHistoryQuery, int64(limit))
 }
 

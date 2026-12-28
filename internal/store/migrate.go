@@ -23,25 +23,48 @@ const createSchemaMigrations = `CREATE TABLE IF NOT EXISTS schema_migrations (
     applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
 )`
 
+// migrationLockKey is the fixed advisory-lock key that serialises parallel
+// Migrate runs.
+const migrationLockKey int64 = 72044001
+
+const migrationLockQuery = `SELECT pg_advisory_lock($1)`
+
+const migrationUnlockQuery = `SELECT pg_advisory_unlock($1)`
+
 type migration struct {
 	version int64
 	name    string
 	sql     string
 }
 
-// Migrate applies all pending migrations from fsys against db. Each migration
-// runs in its own transaction and is recorded in schema_migrations after it
-// succeeds. Migration stops at the first error and leaves the failed
-// migration's transaction rolled back.
+// Migrate applies all pending migrations from fsys against db. It serialises
+// parallel runs with a session-level advisory lock on a dedicated connection,
+// then applies each migration in its own transaction, recording the version in
+// schema_migrations after it succeeds. Migration stops at the first error and
+// leaves the failed migration's transaction rolled back.
 func Migrate(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 	migrations, err := loadMigrations(fsys)
 	if err != nil {
 		return err
 	}
-	if _, err := db.ExecContext(ctx, createSchemaMigrations); err != nil {
+
+	conn, err := db.Conn(ctx)
+	if err != nil {
 		return err
 	}
-	applied, err := appliedVersions(ctx, db)
+	defer func() { _ = conn.Close() }()
+
+	if _, err := conn.ExecContext(ctx, migrationLockQuery, migrationLockKey); err != nil {
+		return err
+	}
+	defer func() {
+		_, _ = conn.ExecContext(context.Background(), migrationUnlockQuery, migrationLockKey)
+	}()
+
+	if _, err := conn.ExecContext(ctx, createSchemaMigrations); err != nil {
+		return err
+	}
+	applied, err := appliedVersions(ctx, conn)
 	if err != nil {
 		return err
 	}
@@ -49,7 +72,7 @@ func Migrate(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 		if applied[m.version] {
 			continue
 		}
-		if err := applyMigration(ctx, db, m); err != nil {
+		if err := applyMigration(ctx, conn, m); err != nil {
 			return err
 		}
 	}
@@ -118,9 +141,9 @@ func parseVersion(name string) (int64, error) {
 }
 
 // appliedVersions returns the set of versions already recorded in
-// schema_migrations.
-func appliedVersions(ctx context.Context, db *sql.DB) (map[int64]bool, error) {
-	rows, err := db.QueryContext(ctx, "SELECT version FROM schema_migrations")
+// schema_migrations, read on the dedicated connection.
+func appliedVersions(ctx context.Context, conn *sql.Conn) (map[int64]bool, error) {
+	rows, err := conn.QueryContext(ctx, "SELECT version FROM schema_migrations")
 	if err != nil {
 		return nil, err
 	}
@@ -140,10 +163,10 @@ func appliedVersions(ctx context.Context, db *sql.DB) (map[int64]bool, error) {
 	return applied, nil
 }
 
-// applyMigration runs m inside its own transaction, records the version and
-// commits. On error the transaction is rolled back.
-func applyMigration(ctx context.Context, db *sql.DB, m migration) error {
-	tx, err := db.BeginTx(ctx, nil)
+// applyMigration runs m inside its own transaction on conn, records the
+// version and commits. On error the transaction is rolled back.
+func applyMigration(ctx context.Context, conn *sql.Conn, m migration) error {
+	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
