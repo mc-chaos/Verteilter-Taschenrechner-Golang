@@ -242,7 +242,8 @@ linked from its implementing tasks via `--ref` once those tasks exist.
 
 The request body of `POST /api/calculate` contains `left`, `right`
 and `operator`. Operands are decimal integer strings; the operator is one of
-`+`, `-`, `*`, `/`.
+`+`, `-`, `*`, `/`. The frontend rejects request bodies larger than 64 KiB
+with `413` and the standard `INVALID_REQUEST` error object.
 
 The machine-readable contract is [specs/rest.yaml](specs/rest.yaml).
 

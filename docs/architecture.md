@@ -137,6 +137,31 @@ used. The HTTP dependency-health listener is fixed at `:8081`; it checks
 PostgreSQL and Redis and has no environment override. The gRPC server limits
 each received message to 64 KiB.
 
+The frontend (`cmd/frontend`, `internal/api`, `internal/frontend`) serves the
+REST API and configures its backend client, result reader and health probes
+from this environment:
+
+| Variable | Default | Validation and use |
+|----------|---------|--------------------|
+| `FRONTEND_ADDR` | `:8080` | Must have a valid host-and-port form; the HTTP API binds to it. |
+| `BACKEND_GRPC_ADDR` | `backend:8083` | Must have a valid host-and-port form; the frontend dials the backend here. |
+| `BACKEND_GRPC_TLS_CA` | `/run/grpc-tls/ca.crt` | Must not be blank; the file must contain a usable CA certificate. |
+| `BACKEND_GRPC_TLS_SERVER_NAME` | `backend` | Must not be blank; used as the TLS server name. |
+| `FRONTEND_RESULT_STREAM` | unset | If unset or empty, falls back to `RESULT_STREAM`; the final default is `results`. |
+| `RESULT_STREAM` | `results` | Fallback result stream name when `FRONTEND_RESULT_STREAM` is unset or empty. |
+| `PG_DSN` | required | Connection string for frontend history reads; startup fails if unset. |
+| `REDIS_ADDR` | `localhost:6379` | Must have a valid host-and-port form; used for result reads and Redis health. |
+| `BACKEND_HEALTH_URL` | `http://backend:8081/health` | Must be an HTTP(S) URL with a host; the frontend probes this URL. |
+
+Empty address values select their defaults before validation. Invalid address
+shapes, blank TLS settings, an unreadable or invalid CA file, a missing
+`PG_DSN`, or an invalid backend health URL prevents startup. The frontend
+health route is `GET /api/health`; it aggregates frontend, backend,
+PostgreSQL and Redis status, returning `200` when all are healthy and `503`
+when any dependency is unavailable. Each dependency probe has a 2-second
+timeout. The backend probe defaults to `http://backend:8081/health`; this is
+separate from the browser-facing API route.
+
 ### 4.2 Dispatch seam
 
 The result worker, not the backend, calls the operator service. The backend
