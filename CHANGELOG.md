@@ -10,6 +10,10 @@ SemVer is mandatory for every project. Version tags use the format
 
 ### Added
 
+- Restart v2 rebuild (TASK-34.4): recreated the PostgreSQL store
+  (`internal/store`) with a migration runner and embedded SQL schema for
+  `calculations` (nullable result, status, owner columns, `created_at` default,
+  and indexes), per-owner retention pruning, and fake-driver contract tests.
 - Restart v2 rebuild (TASK-34.3): recreated the operator HTTP/JSON service
   (`cmd/operator`, `internal/operator`) with `POST /add|/sub|/mul|/div`,
   `GET /health`, a 64 KiB body limit, stable error codes
