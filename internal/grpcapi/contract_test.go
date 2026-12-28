@@ -8,8 +8,8 @@
 //     SubmitCalculation(SubmitCalculationRequest) returns
 //     (SubmitCalculationResponse); go_package maps to internal/grpcapi
 //     with Go package name grpcapi.
-//   - Request fields: operator, left, right (string) plus the optional
-//     owner_sub and owner_name (string).
+//   - Request fields: operator, left, right (string) plus owner_sub and
+//     owner_name as proto3 `optional string` with explicit presence.
 //   - Response fields: accepted (bool) and calculation_id (string) only;
 //     never an arithmetic result field (FR-021).
 //   - Generated stubs: CalculatorClient, NewCalculatorClient,
@@ -130,6 +130,11 @@ func TestProtoFileContract(t *testing.T) {
 			t.Errorf("SubmitCalculationRequest: missing string field %s", f)
 		}
 	}
+	for _, f := range []string{"owner_sub", "owner_name"} {
+		if !regexp.MustCompile(`(?m)^\s*optional\s+string\s+` + f + `\s*=\s*[0-9]+\s*;`).MatchString(req) {
+			t.Errorf("SubmitCalculationRequest: %s must be 'optional string' with explicit presence (SPECS 7.2)", f)
+		}
+	}
 	if regexp.MustCompile(`\brepeated\b`).MatchString(req) {
 		t.Error("SubmitCalculationRequest: fields must be singular, found repeated")
 	}
@@ -152,17 +157,19 @@ func TestProtoFileContract(t *testing.T) {
 
 func TestSubmitCalculationRequestRoundTrip(t *testing.T) {
 	cases := []struct {
-		name string
-		req  *grpcapi.SubmitCalculationRequest
+		name      string
+		req       *grpcapi.SubmitCalculationRequest
+		wantOwner bool
 	}{
 		{
-			name: "with owner",
+			name:      "with owner",
+			wantOwner: true,
 			req: &grpcapi.SubmitCalculationRequest{
 				Operator:  "+",
 				Left:      "123456789012345678901234567890",
 				Right:     "-42",
-				OwnerSub:  "subject-0001",
-				OwnerName: "Ada Lovelace",
+				OwnerSub:  proto.String("subject-0001"),
+				OwnerName: proto.String("Ada Lovelace"),
 			},
 		},
 		{
@@ -191,9 +198,16 @@ func TestSubmitCalculationRequestRoundTrip(t *testing.T) {
 				t.Errorf("operands lost: got operator=%q left=%q right=%q, want %q %q %q",
 					got.Operator, got.Left, got.Right, tc.req.Operator, tc.req.Left, tc.req.Right)
 			}
-			if got.OwnerSub != tc.req.OwnerSub || got.OwnerName != tc.req.OwnerName {
-				t.Errorf("owner fields lost: got owner_sub=%q owner_name=%q, want %q %q",
-					got.OwnerSub, got.OwnerName, tc.req.OwnerSub, tc.req.OwnerName)
+			if tc.wantOwner {
+				if got.OwnerSub == nil || got.OwnerName == nil {
+					t.Fatalf("owner presence lost: got owner_sub=%v owner_name=%v, want non-nil", got.OwnerSub, got.OwnerName)
+				}
+				if got.GetOwnerSub() != tc.req.GetOwnerSub() || got.GetOwnerName() != tc.req.GetOwnerName() {
+					t.Errorf("owner fields lost: got owner_sub=%q owner_name=%q, want %q %q",
+						got.GetOwnerSub(), got.GetOwnerName(), tc.req.GetOwnerSub(), tc.req.GetOwnerName())
+				}
+			} else if got.OwnerSub != nil || got.OwnerName != nil {
+				t.Errorf("owner presence invented: got owner_sub=%v owner_name=%v, want nil", got.OwnerSub, got.OwnerName)
 			}
 		})
 	}
@@ -233,16 +247,18 @@ func TestSubmitCalculationResponseRoundTrip(t *testing.T) {
 	}
 }
 
-// checkFields asserts the exact field set and kinds of a generated
-// message descriptor: missing, extra (e.g. a result field) and wrongly
-// typed fields all fail.
-func checkFields(t *testing.T, msg string, md protoreflect.MessageDescriptor, want map[string]protoreflect.Kind) {
+// checkFields asserts the exact field set, kinds and presence of a
+// generated message descriptor: missing, extra (e.g. a result field),
+// wrongly typed fields and wrong presence all fail.
+func checkFields(t *testing.T, msg string, md protoreflect.MessageDescriptor, want map[string]protoreflect.Kind, presence map[string]bool) {
 	t.Helper()
 	got := make(map[string]protoreflect.Kind)
+	gotPresence := make(map[string]bool)
 	fields := md.Fields()
 	for i := 0; i < fields.Len(); i++ {
 		f := fields.Get(i)
 		got[string(f.Name())] = f.Kind()
+		gotPresence[string(f.Name())] = f.HasPresence()
 	}
 	for name, kind := range want {
 		k, ok := got[name]
@@ -252,6 +268,9 @@ func checkFields(t *testing.T, msg string, md protoreflect.MessageDescriptor, wa
 		}
 		if k != kind {
 			t.Errorf("%s: field %s has kind %v, want %v", msg, name, k, kind)
+		}
+		if wp, ok := presence[name]; ok && gotPresence[name] != wp {
+			t.Errorf("%s: field %s HasPresence()=%v, want %v", msg, name, gotPresence[name], wp)
 		}
 	}
 	var extra []string
@@ -275,11 +294,22 @@ func TestMessageDescriptorsMatchContract(t *testing.T) {
 			"right":      protoreflect.StringKind,
 			"owner_sub":  protoreflect.StringKind,
 			"owner_name": protoreflect.StringKind,
+		},
+		map[string]bool{
+			"operator":   false,
+			"left":       false,
+			"right":      false,
+			"owner_sub":  true,
+			"owner_name": true,
 		})
 	checkFields(t, "SubmitCalculationResponse",
 		(&grpcapi.SubmitCalculationResponse{}).ProtoReflect().Descriptor(),
 		map[string]protoreflect.Kind{
 			"accepted":       protoreflect.BoolKind,
 			"calculation_id": protoreflect.StringKind,
+		},
+		map[string]bool{
+			"accepted":       false,
+			"calculation_id": false,
 		})
 }
