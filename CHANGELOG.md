@@ -10,6 +10,9 @@ SemVer is mandatory for every project. Version tags use the format
 
 ### Added
 
+- Updated `.agents/skills/project-manager-backlog/SKILL.md` from
+  `_tpl_Project` at `ee06eb6` for Backlog CLI 2.0.4 guidance, preserving the
+  main-checkout wrapper and project-specific acceptance-criteria rule.
 - Rebuild v2 (TASK-34.7): added `internal/grpcapi/calculator.proto` and its
   generated Go stubs for unary `Calculator.SubmitCalculation`; the request
   carries `operator`, `left`, `right`, and optional `owner_sub`/`owner_name`,
