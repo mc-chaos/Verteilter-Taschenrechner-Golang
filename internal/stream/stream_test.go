@@ -9,6 +9,7 @@ package stream
 import (
 	"context"
 	"fmt"
+	"math"
 	"reflect"
 	"strings"
 	"sync"
@@ -409,6 +410,67 @@ func TestAckUnexpectedReplyType(t *testing.T) {
 				t.Fatalf("Ack: want error on unexpected reply %q, got nil", tc.reply)
 			}
 		})
+	}
+}
+
+// --- Overflow safety (CodeQL: unchecked int64->int conversion) ---
+
+// TestAckIntegerReplyAtInt64Boundary pins the conversion safety of integer
+// replies. On platforms where int is narrower than int64 the value below
+// cannot be represented: the client must return an error, never a wrapped
+// (negative) count and never a panic. Where int is 64 bits wide, either an
+// error or the exact value is acceptable.
+func TestAckIntegerReplyAtInt64Boundary(t *testing.T) {
+	t.Run("max int64", func(t *testing.T) {
+		c, _ := newFakeRedis(t, func([]string) string { return ":9223372036854775807\r\n" })
+		var n int
+		err := callNoPanic(t, func() error {
+			var err error
+			n, err = c.Ack(context.Background(), "s", "g", "1-0")
+			return err
+		})
+		if err != nil {
+			return // rejecting an unrepresentable count is acceptable
+		}
+		if int64(n) != math.MaxInt64 {
+			t.Fatalf("Ack count wrapped: got %d, want an error or exactly %d", n, int64(math.MaxInt64))
+		}
+	})
+	t.Run("beyond int64", func(t *testing.T) {
+		c, _ := newFakeRedis(t, func([]string) string { return ":9223372036854775808\r\n" })
+		err := callNoPanic(t, func() error {
+			_, err := c.Ack(context.Background(), "s", "g", "1-0")
+			return err
+		})
+		if err == nil {
+			t.Fatal("Ack: want error for integer reply beyond int64, got nil")
+		}
+	})
+}
+
+// TestAckOverflowingArrayLength requires an error, not an allocation panic,
+// for an array length that no real reply can have.
+func TestAckOverflowingArrayLength(t *testing.T) {
+	c, _ := newFakeRedis(t, func([]string) string { return "*9223372036854775807\r\n" })
+	err := callNoPanic(t, func() error {
+		_, err := c.Ack(context.Background(), "s", "g", "1-0")
+		return err
+	})
+	if err == nil {
+		t.Fatal("Ack: want error for overflowing array length, got nil")
+	}
+}
+
+// TestAckOverflowingBulkLength requires an error, not an allocation panic,
+// for a bulk length whose body can never arrive.
+func TestAckOverflowingBulkLength(t *testing.T) {
+	c, _ := newFakeRedis(t, func([]string) string { return "$9223372036854775807\r\n" })
+	err := callNoPanic(t, func() error {
+		_, err := c.Ack(context.Background(), "s", "g", "1-0")
+		return err
+	})
+	if err == nil {
+		t.Fatal("Ack: want error for overflowing bulk length, got nil")
 	}
 }
 

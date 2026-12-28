@@ -75,7 +75,7 @@ func newTruncatingFake(t *testing.T, rawReply string) *Client {
 	t.Helper()
 	clientConn, serverConn := net.Pipe()
 	go func() {
-		defer serverConn.Close()
+		defer func() { _ = serverConn.Close() }()
 		r := bufio.NewReader(serverConn)
 		if _, err := readCommand(r); err != nil {
 			return
@@ -162,6 +162,35 @@ func callWithTimeout(t *testing.T, fn func() error) error {
 	select {
 	case err := <-ch:
 		return err
+	case <-time.After(3 * time.Second):
+		t.Fatal("client call did not return within 3s")
+		return nil
+	}
+}
+
+// callNoPanic runs a client call, fails the test on a panic (a panic is a
+// contract violation, not an acceptable error), and fails on a hang.
+func callNoPanic(t *testing.T, fn func() error) error {
+	t.Helper()
+	type result struct {
+		err      error
+		panicked any
+	}
+	ch := make(chan result, 1)
+	go func() {
+		defer func() {
+			if p := recover(); p != nil {
+				ch <- result{panicked: p}
+			}
+		}()
+		ch <- result{err: fn()}
+	}()
+	select {
+	case r := <-ch:
+		if r.panicked != nil {
+			t.Fatalf("client panicked instead of returning an error: %v", r.panicked)
+		}
+		return r.err
 	case <-time.After(3 * time.Second):
 		t.Fatal("client call did not return within 3s")
 		return nil
