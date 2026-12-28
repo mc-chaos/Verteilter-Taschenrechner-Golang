@@ -659,6 +659,38 @@ func TestCancelWithoutDeadlineAbortsBlockingRead(t *testing.T) {
 	}
 }
 
+// TestReadTimeoutBeforeContextExpiryPoisonsConn is the deterministic F5
+// regression test: a read that fails with a timeout while the context is
+// still valid (the pipe read timer can beat the context timer at the same
+// deadline) must poison the connection — a late reply may still arrive, so
+// reuse would desync. The scripted conn forces exactly that interleaving:
+// first Read times out, ctx has 5s left, a stale reply is queued behind it.
+// The second call must fail immediately, never read the stale reply.
+func TestReadTimeoutBeforeContextExpiryPoisonsConn(t *testing.T) {
+	conn := &timeoutOnceConn{}
+	conn.replies.WriteString(rBulk("stale-1")) // reply to call 1, arrives late
+	c := New(conn)
+	t.Cleanup(func() { _ = c.Close() })
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, err := c.Add(ctx, "results", map[string]string{"k": "v"})
+	if err == nil {
+		t.Fatal("first Add: want the injected read timeout error, got nil")
+	}
+	// ctx is still valid here; the client must nonetheless treat the
+	// connection as poisoned after a read timeout.
+	var id2 string
+	err = callWithTimeout(t, func() error {
+		var err error
+		id2, err = c.Add(ctx, "results", map[string]string{"k": "v2"})
+		return err
+	})
+	if err == nil {
+		t.Fatalf("second Add after read timeout: want error (poisoned conn), got stale reply %q", id2)
+	}
+}
+
 // --- Oversized but in-range RESP lengths (F2: unbounded allocation) ---
 
 // TestAckOversizedBulkLength sends only the header line of a bulk reply one

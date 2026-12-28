@@ -9,11 +9,14 @@ package stream
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -206,6 +209,63 @@ func callNoPanic(t *testing.T, fn func() error) error {
 		return nil
 	}
 }
+
+// timeoutOnceConn is a scripted in-memory net.Conn for F5: the very first
+// Read returns a timeout error (os.ErrDeadlineExceeded, a net.Error with
+// Timeout()=true) while the caller's context is still valid; every later
+// Read serves prepared reply bytes. Writes never block. No timers, no
+// goroutines, no scheduling: the timeout-before-context-expiry interleaving
+// is forced exactly once, deterministically.
+type timeoutOnceConn struct {
+	mu        sync.Mutex
+	closed    bool
+	firstRead bool
+	replies   bytes.Buffer
+	writes    bytes.Buffer
+}
+
+func (c *timeoutOnceConn) Read(b []byte) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		return 0, net.ErrClosed
+	}
+	if !c.firstRead {
+		c.firstRead = true
+		return 0, os.ErrDeadlineExceeded
+	}
+	if c.replies.Len() == 0 {
+		return 0, io.EOF
+	}
+	return c.replies.Read(b)
+}
+
+func (c *timeoutOnceConn) Write(b []byte) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		return 0, net.ErrClosed
+	}
+	return c.writes.Write(b)
+}
+
+func (c *timeoutOnceConn) Close() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.closed = true
+	return nil
+}
+
+func (c *timeoutOnceConn) LocalAddr() net.Addr              { return stubAddr{} }
+func (c *timeoutOnceConn) RemoteAddr() net.Addr             { return stubAddr{} }
+func (c *timeoutOnceConn) SetDeadline(time.Time) error      { return nil }
+func (c *timeoutOnceConn) SetReadDeadline(time.Time) error  { return nil }
+func (c *timeoutOnceConn) SetWriteDeadline(time.Time) error { return nil }
+
+type stubAddr struct{}
+
+func (stubAddr) Network() string { return "stub" }
+func (stubAddr) String() string  { return "stub" }
 
 // Test-side RESP2 encoders. Independent of the client implementation.
 
