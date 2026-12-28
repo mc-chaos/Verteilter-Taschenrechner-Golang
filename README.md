@@ -80,8 +80,8 @@ Milestone state according to the backlog and [docs/PROJECT.md](docs/PROJECT.md#1
 - **M0–M12 archived/completed.**
 - **M13 — Restart v2: active.** The old calculator software artifacts were
   removed on the restart branch. The rebuild from the existing specification
-  and architecture is in progress; the calculation core and operator
-  HTTP/JSON service have been recreated.
+  and architecture is in progress; the calculation core, operator HTTP/JSON
+  service, and gRPC contract and generated stubs have been recreated.
 
 ## Project structure
 
