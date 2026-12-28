@@ -125,6 +125,10 @@ SemVer is mandatory for every project. Version tags use the format
 
 ### Changed
 
+- TASK-4 updates Workroot permissions in `opencode.jsonc`: all existing agents
+  may read the external `_tpl_Project` directory, while `edit`, `write` and
+  `apply_patch` are denied there. Read/env and shell rules are unchanged; the
+  update takes effect after a confirmed host reload.
 - Per-agent permissions migrated 1:1 from
   `.opencode/oh-my-opencode-slim.json` to native `opencode.jsonc`
   `agents.<id>.permissions` for oh-my-opencode-slim 3.0.11 (`judge`,
