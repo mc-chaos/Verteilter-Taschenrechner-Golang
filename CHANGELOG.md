@@ -194,6 +194,10 @@ SemVer is mandatory for every project. Version tags use the format
   `agents.<id>.permissions` for oh-my-opencode-slim 3.0.11 (`judge`,
   `orchestrator`, `smith`, `prover`, `warden`, `documenter`, `chronicler`);
   permission content is unchanged.
+- TASK-38 (Council Q46): aligned `warden`'s native permissions in
+  `opencode.jsonc` with its existing write scope by allowing `edit` and `write`
+  for `webui/**` and `worktrees/**/webui/**`; the change takes effect after a
+  confirmed host reload.
 - SOAP 1.1 between frontend and backend replaced by gRPC with TLS (ADR-014):
   unary `SubmitCalculation` (`internal/grpcapi/calculator.proto`) returns the
   calculation ID while the result stays asynchronous over Redis Streams;
