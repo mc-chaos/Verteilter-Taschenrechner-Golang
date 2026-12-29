@@ -1,6 +1,7 @@
 package telemetry
 
 import (
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -53,6 +54,14 @@ func Middleware(next http.Handler) http.Handler {
 		}
 
 		recordHTTPDuration(ctx, r.Method, routePattern(r), time.Since(start).Seconds())
+
+		if sc.IsValid() {
+			slog.Default().LogAttrs(ctx, slog.LevelInfo, "http request",
+				append(LogAttrs(ctx),
+					slog.String("method", r.Method),
+					slog.String("path", r.URL.Path),
+					slog.Int("status", status))...)
+		}
 	})
 }
 

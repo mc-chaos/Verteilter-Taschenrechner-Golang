@@ -11,6 +11,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"net"
 	"net/url"
 	"strconv"
@@ -48,6 +50,7 @@ type Option func(*options)
 type options struct {
 	spanRecorder *tracetest.SpanRecorder
 	manualReader *sdkmetric.ManualReader
+	logWriter    io.Writer
 }
 
 // WithSpanRecorder is a test seam for Setup: it adds rec as a synchronous
@@ -60,6 +63,13 @@ func WithSpanRecorder(rec *tracetest.SpanRecorder) Option {
 // meter provider so recorded metrics can be collected on demand.
 func WithManualReader(reader *sdkmetric.ManualReader) Option {
 	return func(o *options) { o.manualReader = reader }
+}
+
+// WithLogWriter is a test seam for Setup: the installed JSON default logger
+// writes to w. Without it Setup installs no default logger, leaving the
+// process's existing slog default untouched.
+func WithLogWriter(w io.Writer) Option {
+	return func(o *options) { o.logWriter = w }
 }
 
 func applyOptions(opts ...Option) options {
@@ -153,6 +163,11 @@ func Setup(ctx context.Context, cfg Config, opts ...Option) (func(context.Contex
 	tp := sdktrace.NewTracerProvider(tpOpts...)
 	otel.SetTracerProvider(tp)
 	otel.SetTextMapPropagator(propagation.TraceContext{})
+
+	if o.logWriter != nil {
+		logger := slog.New(slog.NewJSONHandler(o.logWriter, nil)).With("component", cfg.ServiceName)
+		slog.SetDefault(logger)
+	}
 
 	return onceShutdown(tp.ForceFlush), nil
 }
