@@ -13,6 +13,8 @@ import (
 	"log/slog"
 	"time"
 
+	"go.opentelemetry.io/otel/codes"
+
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/operator"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/stream"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/telemetry"
@@ -298,7 +300,7 @@ func processEntries(ctx context.Context, r GroupReader, h Handler, streamName, g
 // calculation_id is present, writes a best-effort terminal error status. A
 // store error (success path) or a publish error (success path) returns an
 // error without the permanent sentinel.
-func ProcessJob(ctx context.Context, d JobDispatcher, s ResultStore, p ResultPublisher, resultStream string, entry stream.Entry) error {
+func ProcessJob(ctx context.Context, d JobDispatcher, s ResultStore, p ResultPublisher, resultStream string, entry stream.Entry) (retErr error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -324,10 +326,19 @@ func ProcessJob(ctx context.Context, d JobDispatcher, s ResultStore, p ResultPub
 	}
 	ctx = telemetry.ExtractTraceparent(ctx, traceparent)
 	jobCtx, jobSpan := telemetry.StartChildSpan(ctx, "worker.process_job")
-	defer jobSpan.End()
 	hasSpan := jobSpan.SpanContext().IsValid()
+	failureReason := "job processing failed"
+	defer func() {
+		if retErr != nil && hasSpan {
+			jobSpan.RecordError(errors.New(failureReason))
+			jobSpan.SetStatus(codes.Error, failureReason)
+			slog.Default().LogAttrs(jobCtx, slog.LevelError, failureReason, telemetry.LogAttrs(jobCtx)...)
+		}
+		jobSpan.End()
+	}()
 
 	if payload.Operator == nil || payload.Left == nil || payload.Right == nil {
+		failureReason = "invalid job"
 		return terminalJobError(jobCtx, s, p, resultStream, id, errors.New("payload missing operator, left or right"))
 	}
 	op, left, right := *payload.Operator, *payload.Left, *payload.Right
@@ -337,6 +348,7 @@ func ProcessJob(ctx context.Context, d JobDispatcher, s ResultStore, p ResultPub
 		if errors.Is(err, operator.ErrUnavailable) {
 			// A transient operator fault (unreachable, 5xx, read error)
 			// leaves the entry unacknowledged so it is retried later.
+			failureReason = "operator unavailable"
 			return fmt.Errorf("worker: operator unavailable: %w", err)
 		}
 		// The job was processed: the calculation failed, not the worker.
@@ -352,9 +364,11 @@ func ProcessJob(ctx context.Context, d JobDispatcher, s ResultStore, p ResultPub
 	}
 
 	if err := updateResultWithSpan(jobCtx, s, id, result, "done"); err != nil {
+		failureReason = "result persistence failed"
 		return err
 	}
 	if err := publishResultWithSpan(jobCtx, p, resultStream, id, successPayload(result)); err != nil {
+		failureReason = "result publication failed"
 		return err
 	}
 	telemetry.RecordCalculation(jobCtx, "done")
