@@ -279,3 +279,69 @@ test('AC2: timeout status is shown in German when German is selected', async () 
   assert.notEqual(el.status.textContent, app.translations.en.timeout);
   assert.equal(el.history.hidden, false);
 });
+
+// -- Failure paths (Paladin F1): network errors and non-JSON responses -------
+// A rejecting fetch or a throwing res.json() must surface as a visible,
+// localized error state. #status must never stay stuck on 'pending', the
+// calculator and the history view stay usable, and no unhandled promise
+// rejection may escape the submit handler (node:test fails the run on one).
+
+const brokenJsonResponse = (status) => ({
+  status,
+  headers: { get: () => null },
+  json: async () => { throw new SyntaxError('Unexpected token: not JSON'); },
+});
+
+async function assertVisibleErrorState(env, lang) {
+  const { before, el } = await submitAndSettle(env);
+  assert.ok(before.length > 0, 'fixture must render rows before the outcome');
+  assert.notEqual(
+    el.status.textContent,
+    app.translations[lang].pending,
+    'status must not stay stuck on the pending message',
+  );
+  assert.equal(
+    el.status.textContent,
+    app.translations[lang].calculationFailed,
+    'a localized generic error message must be shown',
+  );
+  assert.equal(el.calculator.hidden, false, 'calculator must stay visible');
+  assert.equal(el['login-gate'].hidden, true, 'a network error is not a logout');
+  assert.equal(el.history.hidden, false, 'history section must stay visible');
+  assert.deepEqual(rowTexts(el), before, 'history rows must not be cleared by the failure');
+}
+
+test('AC2/F1: network failure on POST shows a localized error instead of stuck pending', async function () {
+  const env = makeUiEnv({ post: () => { throw new TypeError('network down'); }, polls: [() => done('1')] });
+  await app.init(env);
+  await settle();
+  await assertVisibleErrorState(env, 'en');
+});
+
+test('AC2/F1: network failure on POST shows the German error message when German is selected', async function () {
+  const env = makeUiEnv({ post: () => { throw new TypeError('network down'); }, polls: [() => done('1')], lang: 'de' });
+  await app.init(env);
+  await settle();
+  await assertVisibleErrorState(env, 'de');
+});
+
+test('AC2/F1: a non-JSON 202 body shows a localized error instead of stuck pending', async function () {
+  const env = makeUiEnv({ post: () => brokenJsonResponse(202), polls: [() => done('1')] });
+  await app.init(env);
+  await settle();
+  await assertVisibleErrorState(env, 'en');
+});
+
+test('AC2/F1: network failure during polling shows a localized error instead of stuck pending', async function () {
+  const env = makeUiEnv({ post: accepted, polls: [() => { throw new TypeError('connection reset'); }] });
+  await app.init(env);
+  await settle();
+  await assertVisibleErrorState(env, 'en');
+});
+
+test('AC2/F1: a non-JSON poll body shows a localized error instead of stuck pending', async function () {
+  const env = makeUiEnv({ post: accepted, polls: [() => brokenJsonResponse(200)] });
+  await app.init(env);
+  await settle();
+  await assertVisibleErrorState(env, 'en');
+});

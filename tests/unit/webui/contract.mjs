@@ -85,6 +85,13 @@
 //                           the UI's own deadline governs the timeout state)
 //    other                : { state:'error', code: body.code ?? 'INTERNAL_ERROR',
 //                             detail: body.detail ?? '' } STOP
+// 4. Failure paths (Paladin F1): if deps.fetch rejects (network error) or a
+//    response body is not valid JSON (json() throws) at ANY step (POST or
+//    poll), the rejection must not escape: the submit handler in init must
+//    catch it and render a visible error state. The displayed message is
+//    t(lang,'calculationFailed') (generic error mapping); #status must never
+//    remain at t(lang,'pending'); calculator and history stay visible and
+//    unchanged; no unhandled promise rejection may escape the handler.
 //
 // == init(env) — DOM wiring, returns Promise<handle> ==
 // env = { document, fetch, storage, sleep }. fetch(url, options) uses a
