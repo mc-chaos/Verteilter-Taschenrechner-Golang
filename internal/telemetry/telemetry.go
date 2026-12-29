@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -65,9 +66,8 @@ func WithManualReader(reader *sdkmetric.ManualReader) Option {
 	return func(o *options) { o.manualReader = reader }
 }
 
-// WithLogWriter is a test seam for Setup: the installed JSON default logger
-// writes to w. Without it Setup installs no default logger, leaving the
-// process's existing slog default untouched.
+// WithLogWriter sets the output for the JSON default logger installed by Setup.
+// Without it the logger writes to stderr.
 func WithLogWriter(w io.Writer) Option {
 	return func(o *options) { o.logWriter = w }
 }
@@ -164,10 +164,11 @@ func Setup(ctx context.Context, cfg Config, opts ...Option) (func(context.Contex
 	otel.SetTracerProvider(tp)
 	otel.SetTextMapPropagator(propagation.TraceContext{})
 
-	if o.logWriter != nil {
-		logger := slog.New(slog.NewJSONHandler(o.logWriter, nil)).With("component", cfg.ServiceName)
-		slog.SetDefault(logger)
+	if o.logWriter == nil {
+		o.logWriter = os.Stderr
 	}
+	logger := slog.New(slog.NewJSONHandler(o.logWriter, nil)).With("component", cfg.ServiceName)
+	slog.SetDefault(logger)
 
 	return onceShutdown(tp.ForceFlush), nil
 }

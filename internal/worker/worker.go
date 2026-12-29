@@ -316,11 +316,6 @@ func ProcessJob(ctx context.Context, d JobDispatcher, s ResultStore, p ResultPub
 	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
 		return terminalJobError(ctx, s, p, resultStream, id, fmt.Errorf("malformed payload: %w", err))
 	}
-	if payload.Operator == nil || payload.Left == nil || payload.Right == nil {
-		return terminalJobError(ctx, s, p, resultStream, id, errors.New("payload missing operator, left or right"))
-	}
-	op, left, right := *payload.Operator, *payload.Left, *payload.Right
-
 	// Continue the trace carried in the payload and start the job span. The
 	// legacy path (no traceparent) stays span-free.
 	traceparent := ""
@@ -331,6 +326,11 @@ func ProcessJob(ctx context.Context, d JobDispatcher, s ResultStore, p ResultPub
 	jobCtx, jobSpan := telemetry.StartChildSpan(ctx, "worker.process_job")
 	defer jobSpan.End()
 	hasSpan := jobSpan.SpanContext().IsValid()
+
+	if payload.Operator == nil || payload.Left == nil || payload.Right == nil {
+		return terminalJobError(jobCtx, s, p, resultStream, id, errors.New("payload missing operator, left or right"))
+	}
+	op, left, right := *payload.Operator, *payload.Left, *payload.Right
 
 	result, err := d.Calculate(jobCtx, op, left, right)
 	if err != nil {
@@ -403,8 +403,8 @@ func errorPayload(detail string) map[string]any {
 // the store update and the result-stream publication, ignoring their errors)
 // and returns an error matching ErrPermanentJob.
 func terminalJobError(ctx context.Context, s ResultStore, p ResultPublisher, resultStream, id string, cause error) error {
-	_ = s.UpdateResult(ctx, id, "", "error")
-	_ = publishResult(ctx, p, resultStream, id, errorPayload(cause.Error()))
+	_ = updateResultWithSpan(ctx, s, id, "", "error")
+	_ = publishResultWithSpan(ctx, p, resultStream, id, errorPayload(cause.Error()))
 	return fmt.Errorf("%w: %v", ErrPermanentJob, cause)
 }
 
