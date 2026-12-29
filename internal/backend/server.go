@@ -10,6 +10,7 @@ import (
 	"google.golang.org/grpc/credentials"
 
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/grpcapi"
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/telemetry"
 )
 
 // maxRecvMsgSize is the 64 KiB request limit enforced at the transport layer
@@ -21,7 +22,10 @@ const maxRecvMsgSize = 64 * 1024
 // which is a unit-test convenience only; production always passes a TLS
 // configuration.
 func NewGRPCServer(svc grpcapi.CalculatorServer, tlsCfg *tls.Config) *grpc.Server {
-	opts := []grpc.ServerOption{grpc.MaxRecvMsgSize(maxRecvMsgSize)}
+	opts := []grpc.ServerOption{
+		grpc.MaxRecvMsgSize(maxRecvMsgSize),
+		grpc.UnaryInterceptor(telemetry.UnaryServerInterceptor()),
+	}
 	if tlsCfg != nil {
 		opts = append(opts, grpc.Creds(credentials.NewTLS(tlsCfg)))
 	}

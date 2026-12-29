@@ -22,6 +22,12 @@ func main() {
 		addr = ":8082"
 	}
 
+	shutdownTelemetry, err := setupTelemetry(context.Background(), os.Getenv)
+	if err != nil {
+		log.Fatalf("telemetry: %v", err)
+	}
+	defer func() { _ = shutdownTelemetry(context.Background()) }()
+
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           operator.New(),

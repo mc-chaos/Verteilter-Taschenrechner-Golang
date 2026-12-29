@@ -14,6 +14,7 @@ import (
 
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/operator"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/stream"
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/telemetry"
 )
 
 // emptyReadPause is the pause between two empty or failed iterations. It keeps
@@ -329,13 +330,18 @@ func ProcessJob(ctx context.Context, d JobDispatcher, s ResultStore, p ResultPub
 		// acknowledged instead of retried forever.
 		_ = s.UpdateResult(ctx, id, "", "error")
 		_ = publishResult(ctx, p, resultStream, id, errorPayload(err.Error()))
+		telemetry.RecordCalculation(ctx, "error")
 		return nil
 	}
 
 	if err := s.UpdateResult(ctx, id, result, "done"); err != nil {
 		return err
 	}
-	return publishResult(ctx, p, resultStream, id, successPayload(result))
+	if err := publishResult(ctx, p, resultStream, id, successPayload(result)); err != nil {
+		return err
+	}
+	telemetry.RecordCalculation(ctx, "done")
+	return nil
 }
 
 // errorPayload builds the JSON document published for a failed calculation.

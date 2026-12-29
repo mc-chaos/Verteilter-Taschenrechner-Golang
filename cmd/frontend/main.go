@@ -237,6 +237,12 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	shutdownTelemetry, err := setupTelemetry(ctx, os.Getenv)
+	if err != nil {
+		log.Fatalf("telemetry: %v", err)
+	}
+	defer func() { _ = shutdownTelemetry(context.Background()) }()
+
 	db, err := sql.Open("pgx", cfg.pgDSN)
 	if err != nil {
 		log.Fatalf("open database: %v", err)
@@ -267,7 +273,7 @@ func main() {
 		log.Fatalf("auth: %v", err)
 	}
 
-	router := api.NewRouter(api.Deps{
+	router := newHTTPHandler(api.Deps{
 		Session:   authSession{auth: auth},
 		Auth:      auth.Handler(),
 		Submitter: backendClient,
