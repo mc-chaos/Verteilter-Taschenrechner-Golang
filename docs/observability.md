@@ -282,9 +282,18 @@ filter by the request span name and its timestamp:
 podman logs <collector-container> 2>&1 | grep -i -E 'trace id|POST /api/calculate'
 ```
 
-All spans with the same trace ID belong to that request. The WebUI does not
-expose the trace ID in the page yet, so the timestamp and the span name are
-the current correlation handles.
+The WebUI reads a non-empty `data-trace-id` attribute on `#app` as its initial
+trace ID. The checked-in `webui/index.html` has this attribute empty. If it is
+empty, the browser adopts `X-Trace-Id` from the first API response, falling
+back to the trace ID parsed from that response's W3C `traceparent` header; if
+neither is usable, it generates a new ID. It sends the adopted ID as
+`X-Trace-Id` on subsequent API requests. With a populated `data-trace-id`, the
+ID is sent on all API requests, including the initial session request.
+
+This browser-side adoption and header sending correlate requests only when
+the receiving services use the supplied trace context. The current trace-chain
+gaps described in section 11.2 still apply; browser adoption does not itself
+create missing spans or connect the gRPC hop.
 
 ### 11.8 Acceptance checklist for US-010
 

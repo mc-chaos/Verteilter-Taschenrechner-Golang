@@ -384,6 +384,32 @@ The frontend also exposes these browser-facing routes:
 not supplied by the browser request body. `/api/history` remains owner-scoped
 for administrators; only `/api/admin/history` returns the cross-owner union.
 
+### Browser WebUI behavior
+
+The static browser assets are `webui/index.html`, `webui/styles.css` and
+`webui/app.js`; nginx serves them separately from the Go frontend. The UI
+defaults to English and provides a German toggle. It stores the selected
+language under the `webui-language` browser-storage key and restores it on
+initialization.
+
+On initialization, the UI requests `GET /api/session`. Without a session it
+shows the login gate and hides the calculator. With a session it shows the
+calculator and personal history from `GET /api/history`; an `admin` session
+also loads `GET /api/admin/history`. The sign-in and sign-out links target
+`/auth/login` and `/auth/logout`. A calculation submits the operator and
+operands to `POST /api/calculate`, then polls `GET /api/results/{id}` every
+500 ms, for at most 5 seconds. The browser stops on a result or terminal
+response and displays localized validation, error, overload or timeout
+feedback.
+
+For browser request correlation, a non-empty `#app[data-trace-id]` takes
+precedence and is sent as `X-Trace-Id` on every API request. The checked-in
+`webui/index.html` leaves this attribute empty. Without an attribute value,
+the UI adopts `X-Trace-Id` from its first API response; if absent, it extracts
+the trace ID from that response's W3C `traceparent` header, or generates a new
+ID if neither carrier is usable. Subsequent API requests send the adopted ID
+as `X-Trace-Id`.
+
 The gRPC server listens on `:8083` (`BACKEND_GRPC_ADDR`) and enforces the
 64 KiB request limit through `MaxRecvMsgSize`. Its certificates are generated
 at runtime and shared through the `/run/grpc-tls` volume; the frontend dials

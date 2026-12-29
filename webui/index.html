@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Verteilter Taschenrechner</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app" data-trace-id="">
+    <header class="site-header">
+      <h1 id="project-name">Verteilter Taschenrechner</h1>
+      <button id="lang-toggle" type="button">Deutsch</button>
+    </header>
+
+    <main>
+      <section id="login-gate" class="card">
+        <p id="login-gate-message">Please sign in to use the calculator.</p>
+        <a id="login-link" class="button" href="/auth/login">Sign in</a>
+      </section>
+
+      <section id="calculator" class="card" hidden>
+        <div class="session-bar">
+          <span id="signed-in-as">Signed in as</span>
+          <span id="session-name"></span>
+          <span id="session-role"></span>
+          <a id="logout-link" class="link" href="/auth/logout">Sign out</a>
+        </div>
+
+        <form id="calc-form" novalidate>
+          <div class="field">
+            <label id="label-left" for="operand-left">Left operand</label>
+            <input id="operand-left" name="left" type="text" inputmode="numeric"
+                   autocomplete="off" placeholder="e.g. 42">
+          </div>
+          <div class="field">
+            <label id="label-operator" for="operator">Operator</label>
+            <select id="operator" name="operator">
+              <option value="+">+</option>
+              <option value="-">-</option>
+              <option value="*">*</option>
+              <option value="/">/</option>
+            </select>
+          </div>
+          <div class="field">
+            <label id="label-right" for="operand-right">Right operand</label>
+            <input id="operand-right" name="right" type="text" inputmode="numeric"
+                   autocomplete="off" placeholder="e.g. 7">
+          </div>
+          <button id="calculate-button" class="button primary" type="submit">Calculate</button>
+        </form>
+
+        <p id="status" role="status" aria-live="polite"></p>
+      </section>
+
+      <section
+        class="card"
+        id="history"
+      >
+        <h2
+          id="history-title"
+        ></h2>
+        <ul
+          class="history-list"
+          id="history-list"
+        ></ul>
+      </section>
+
+      <section
+        class="card"
+        id="admin-history"
+        hidden
+      >
+        <h2
+          id="admin-history-title"
+        ></h2>
+        <ul
+          class="history-list"
+          id="admin-history-list"
+        ></ul>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -90,6 +90,18 @@ own history, while admins can use `/api/admin/history` for the cross-user
 history view. See [Authentication and sessions](docs/architecture.md#44-authentication-and-sessions)
 and the [REST contract](docs/specs/rest.yaml) for details.
 
+The static WebUI lives in `webui/index.html`, `webui/styles.css` and
+`webui/app.js`. It defaults to English, offers a German toggle whose choice is
+stored in browser storage, and gates the calculator behind `/api/session`.
+Signed-in users see their personal history; admins also see the cross-user
+history. Submitting a calculation posts to `/api/calculate` and polls
+`/api/results/{id}` every 500 ms for up to 5 seconds, with localized
+validation, error, overload and timeout states. For trace correlation, the UI
+uses a non-empty `#app[data-trace-id]` when present; otherwise it adopts
+`X-Trace-Id` from the first API response, falls back to the trace ID in its
+`traceparent` header, or generates an ID. It sends the adopted ID as
+`X-Trace-Id` on subsequent API requests.
+
 The backend exposes TLS gRPC `SubmitCalculation` on `:8083` (64 KiB request
 limit) and HTTP health checks on `:8081`. It validates input before side
 effects, persists accepted work before queueing it, and shuts down gracefully.
