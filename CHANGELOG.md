@@ -10,6 +10,13 @@ SemVer is mandatory for every project. Version tags use the format
 
 ### Added
 
+- Rebuilt the static WebUI for TASK-34.11 in `webui/index.html`,
+  `webui/styles.css` and `webui/app.js`: English-default/German-toggle
+  localization persisted in browser storage, a session login gate and logout,
+  calculation submission with 500 ms result polling up to a 5 s client
+  deadline, localized validation/error/overload/timeout states, personal
+  history and admin history, and trace-ID adoption from `data-trace-id` or
+  response headers (`X-Trace-Id`, then W3C `traceparent`) for API requests.
 - Frontend OIDC authentication (TASK-34.10): authorization-code login with
   PKCE S256, one-time state/nonce validation, server-side sessions in the
   `calc_session` cookie, `user`/`admin` roles, `/api/session` and
