@@ -49,6 +49,9 @@ type telemetryChecker struct{ err error }
 
 func (c telemetryChecker) Check(context.Context) error { return c.err }
 
+// The fake must satisfy the real seam newHealthHandler accepts.
+var _ backend.Checker = telemetryChecker{}
+
 func TestSetupTelemetryBackend(t *testing.T) {
 	ctx := context.Background()
 	rec := tracetest.NewSpanRecorder()

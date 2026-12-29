@@ -10,9 +10,9 @@ package telemetry
 //     // secrets into a log line.
 //
 // Services write structured logs as
-// logger.InfoContext(ctx, msg, telemetry.LogAttrs(ctx)...) on an slog
-// logger carrying a base component attribute; the resulting JSON line
-// then correlates with the trace (observability.md 11.3, US-010).
+// logger.LogAttrs(ctx, slog.LevelInfo, msg, telemetry.LogAttrs(ctx)...) on
+// an slog logger carrying a base component attribute; the resulting JSON
+// line then correlates with the trace (observability.md 11.3, US-010).
 
 import (
 	"bytes"
@@ -66,7 +66,7 @@ func TestStructuredLogCarriesCorrelationWithoutSecrets(t *testing.T) {
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&buf, nil)).With("component", "result-worker")
 	ctx, span := otel.Tracer("telemetry-test").Start(context.Background(), "job")
-	logger.InfoContext(ctx, "job done", LogAttrs(ctx)...)
+	logger.LogAttrs(ctx, slog.LevelInfo, "job done", LogAttrs(ctx)...)
 	span.End()
 	sc := span.SpanContext()
 
