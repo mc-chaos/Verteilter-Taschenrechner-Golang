@@ -161,6 +161,15 @@ export function messageForOutcome(lang, outcome) {
   }
 }
 
+function outcomeToDataState(outcome) {
+  switch (outcome.state) {
+    case 'done':
+      return 'success';
+    default:
+      return outcome.state;
+  }
+}
+
 async function pollResult(fetch, sleep, traceId, calculationId) {
   const maxPolls = POLL_TIMEOUT_MS / POLL_INTERVAL_MS;
   for (let i = 0; i < maxPolls; i += 1) {
@@ -276,10 +285,18 @@ export async function init(env) {
     }
   }
 
-  function renderStatus() {
+  function setOutcomeStatus(outcome) {
+    lastOutcome = outcome;
     const status = $('status');
-    if (status && lastOutcome) {
-      status.textContent = messageForOutcome(language, lastOutcome);
+    if (status) {
+      status.textContent = messageForOutcome(language, outcome);
+      status.setAttribute('data-state', outcomeToDataState(outcome));
+    }
+  }
+
+  function renderStatus() {
+    if (lastOutcome) {
+      setOutcomeStatus(lastOutcome);
     }
   }
 
@@ -419,17 +436,25 @@ export async function init(env) {
       const operator = $('operator').value;
       const left = $('operand-left').value;
       const right = $('operand-right').value;
-      $('status').textContent = t(language, 'pending');
-      const outcome = await calculate(
-        { fetch, sleep, traceId: handle.traceId },
-        { operator, left, right },
-      );
-      lastOutcome = outcome;
+      const status = $('status');
+      status.textContent = t(language, 'pending');
+      status.setAttribute('data-state', 'pending');
+      let outcome;
+      try {
+        outcome = await calculate(
+          { fetch, sleep, traceId: handle.traceId },
+          { operator, left, right },
+        );
+      } catch {
+        // Network error or a malformed (non-JSON) response: surface a
+        // localized generic error instead of leaving the status stuck.
+        outcome = { state: 'error', code: 'INTERNAL_ERROR' };
+      }
       if (outcome.state === 'unauthenticated') {
         $('login-gate').hidden = false;
         $('calculator').hidden = true;
       }
-      $('status').textContent = messageForOutcome(language, outcome);
+      setOutcomeStatus(outcome);
     });
   }
 
