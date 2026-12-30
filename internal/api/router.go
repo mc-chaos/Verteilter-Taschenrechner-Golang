@@ -16,6 +16,7 @@ import (
 
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/frontend"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/store"
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/telemetry"
 )
 
 // Identity is the authenticated caller forwarded to the backend and used to
@@ -348,6 +349,7 @@ func (d Deps) health(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), checkerTimeout)
 		err := probe.chk.Check(ctx)
 		cancel()
+		telemetry.RecordDependencyHealth(ctx, probe.name, err == nil)
 		if err != nil {
 			deps[probe.name] = "unavailable"
 			state = "degraded"

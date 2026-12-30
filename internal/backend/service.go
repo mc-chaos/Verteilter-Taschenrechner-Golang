@@ -13,6 +13,7 @@ import (
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/calc"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/grpcapi"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/store"
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/telemetry"
 )
 
 // Store persists a calculation. store.Postgres implements it directly.
@@ -84,23 +85,29 @@ func (svc *Service) SubmitCalculation(ctx context.Context, req *grpcapi.SubmitCa
 		rec.OwnerName = *req.OwnerName
 	}
 
-	if err := svc.store.Save(ctx, rec); err != nil {
+	// Wrap Store.Save in a store.save child span when the context carries a
+	// valid span (legacy path stays span-free).
+	saveCtx, saveSpan := telemetry.StartChildSpan(ctx, "store.save")
+	saveErr := svc.store.Save(saveCtx, rec)
+	saveSpan.End()
+	if saveErr != nil {
 		return nil, status.Error(codes.Internal, "backend: persist failed")
 	}
 
-	payload, err := json.Marshal(map[string]string{
-		"operator": req.GetOperator(),
-		"left":     req.GetLeft(),
-		"right":    req.GetRight(),
-	})
+	payload, err := json.Marshal(jobPayloadFields(ctx, req))
 	if err != nil {
 		return nil, status.Error(codes.Internal, "backend: encode job payload failed")
 	}
 
-	if err := svc.publisher.Publish(ctx, svc.streamName, map[string]string{
+	// Wrap Publish in a stream.publish child span; it starts only after the
+	// store.save span has ended.
+	pubCtx, pubSpan := telemetry.StartChildSpan(ctx, "stream.publish")
+	pubErr := svc.publisher.Publish(pubCtx, svc.streamName, map[string]string{
 		"calculation_id": id,
 		"payload":        string(payload),
-	}); err != nil {
+	})
+	pubSpan.End()
+	if pubErr != nil {
 		return nil, status.Error(codes.Internal, "backend: queue failed")
 	}
 
@@ -108,6 +115,21 @@ func (svc *Service) SubmitCalculation(ctx context.Context, req *grpcapi.SubmitCa
 		Accepted:      true,
 		CalculationId: id,
 	}, nil
+}
+
+// jobPayloadFields builds the job payload JSON fields. When ctx carries a valid
+// span it additionally injects the W3C traceparent so the worker can continue
+// the trace; the legacy payload stays exactly {operator, left, right}.
+func jobPayloadFields(ctx context.Context, req *grpcapi.SubmitCalculationRequest) map[string]string {
+	fields := map[string]string{
+		"operator": req.GetOperator(),
+		"left":     req.GetLeft(),
+		"right":    req.GetRight(),
+	}
+	if tp := telemetry.InjectTraceparent(ctx); tp != "" {
+		fields["traceparent"] = tp
+	}
+	return fields
 }
 
 // validate rejects operators outside + - * / and operands that are not valid

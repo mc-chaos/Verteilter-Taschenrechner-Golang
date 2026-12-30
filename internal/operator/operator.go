@@ -11,6 +11,7 @@ import (
 	"net/http"
 
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/calc"
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/telemetry"
 )
 
 // maxBodyBytes is the maximum accepted request body size (FR-035).
@@ -39,7 +40,7 @@ func New() http.Handler {
 	mux.HandleFunc("/div", operation("/"))
 	mux.HandleFunc("/health", health)
 	mux.HandleFunc("/", notFound)
-	return mux
+	return telemetry.Middleware(mux)
 }
 
 // operation returns a handler that evaluates the fixed operator op.

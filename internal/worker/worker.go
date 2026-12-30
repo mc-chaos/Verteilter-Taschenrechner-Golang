@@ -10,10 +10,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
+
+	"go.opentelemetry.io/otel/codes"
 
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/operator"
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/stream"
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/telemetry"
 )
 
 // emptyReadPause is the pause between two empty or failed iterations. It keeps
@@ -81,11 +85,13 @@ type ResultPublisher interface {
 }
 
 // jobPayload is the JSON document stored in the job stream entry's "payload"
-// field. All three fields are mandatory strings.
+// field. operator, left and right are mandatory strings; traceparent is the
+// optional W3C trace context injected by the backend submission.
 type jobPayload struct {
-	Operator *string `json:"operator"`
-	Left     *string `json:"left"`
-	Right    *string `json:"right"`
+	Operator    *string `json:"operator"`
+	Left        *string `json:"left"`
+	Right       *string `json:"right"`
+	Traceparent *string `json:"traceparent"`
 }
 
 // RetentionLoop prunes retained history once immediately and then every
@@ -294,7 +300,7 @@ func processEntries(ctx context.Context, r GroupReader, h Handler, streamName, g
 // calculation_id is present, writes a best-effort terminal error status. A
 // store error (success path) or a publish error (success path) returns an
 // error without the permanent sentinel.
-func ProcessJob(ctx context.Context, d JobDispatcher, s ResultStore, p ResultPublisher, resultStream string, entry stream.Entry) error {
+func ProcessJob(ctx context.Context, d JobDispatcher, s ResultStore, p ResultPublisher, resultStream string, entry stream.Entry) (retErr error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -312,30 +318,88 @@ func ProcessJob(ctx context.Context, d JobDispatcher, s ResultStore, p ResultPub
 	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
 		return terminalJobError(ctx, s, p, resultStream, id, fmt.Errorf("malformed payload: %w", err))
 	}
+	// Continue the trace carried in the payload and start the job span. The
+	// legacy path (no traceparent) stays span-free.
+	traceparent := ""
+	if payload.Traceparent != nil {
+		traceparent = *payload.Traceparent
+	}
+	ctx = telemetry.ExtractTraceparent(ctx, traceparent)
+	jobCtx, jobSpan := telemetry.StartChildSpan(ctx, "worker.process_job")
+	hasSpan := jobSpan.SpanContext().IsValid()
+	failureReason := "job processing failed"
+	defer func() {
+		if retErr != nil && hasSpan {
+			jobSpan.RecordError(errors.New(failureReason))
+			jobSpan.SetStatus(codes.Error, failureReason)
+			slog.Default().LogAttrs(jobCtx, slog.LevelError, failureReason, telemetry.LogAttrs(jobCtx)...)
+		}
+		jobSpan.End()
+	}()
+
 	if payload.Operator == nil || payload.Left == nil || payload.Right == nil {
-		return terminalJobError(ctx, s, p, resultStream, id, errors.New("payload missing operator, left or right"))
+		failureReason = "invalid job"
+		return terminalJobError(jobCtx, s, p, resultStream, id, errors.New("payload missing operator, left or right"))
 	}
 	op, left, right := *payload.Operator, *payload.Left, *payload.Right
 
-	result, err := d.Calculate(ctx, op, left, right)
+	result, err := d.Calculate(jobCtx, op, left, right)
 	if err != nil {
 		if errors.Is(err, operator.ErrUnavailable) {
 			// A transient operator fault (unreachable, 5xx, read error)
 			// leaves the entry unacknowledged so it is retried later.
+			failureReason = "operator unavailable"
 			return fmt.Errorf("worker: operator unavailable: %w", err)
 		}
 		// The job was processed: the calculation failed, not the worker.
 		// Report the failure (best effort) and return nil so the entry is
 		// acknowledged instead of retried forever.
-		_ = s.UpdateResult(ctx, id, "", "error")
-		_ = publishResult(ctx, p, resultStream, id, errorPayload(err.Error()))
+		_ = updateResultWithSpan(jobCtx, s, id, "", "error")
+		_ = publishResultWithSpan(jobCtx, p, resultStream, id, errorPayload(err.Error()))
+		telemetry.RecordCalculation(jobCtx, "error")
+		if hasSpan {
+			logJobProcessed(jobCtx, id, "error")
+		}
 		return nil
 	}
 
-	if err := s.UpdateResult(ctx, id, result, "done"); err != nil {
+	if err := updateResultWithSpan(jobCtx, s, id, result, "done"); err != nil {
+		failureReason = "result persistence failed"
 		return err
 	}
-	return publishResult(ctx, p, resultStream, id, successPayload(result))
+	if err := publishResultWithSpan(jobCtx, p, resultStream, id, successPayload(result)); err != nil {
+		failureReason = "result publication failed"
+		return err
+	}
+	telemetry.RecordCalculation(jobCtx, "done")
+	if hasSpan {
+		logJobProcessed(jobCtx, id, "done")
+	}
+	return nil
+}
+
+// updateResultWithSpan wraps UpdateResult in a store.update child span.
+func updateResultWithSpan(ctx context.Context, s ResultStore, id, result, status string) error {
+	ctx, span := telemetry.StartChildSpan(ctx, "store.update")
+	defer span.End()
+	return s.UpdateResult(ctx, id, result, status)
+}
+
+// publishResultWithSpan wraps the result Publish in a stream.publish child
+// span.
+func publishResultWithSpan(ctx context.Context, p ResultPublisher, stream, id string, payload map[string]any) error {
+	ctx, span := telemetry.StartChildSpan(ctx, "stream.publish")
+	defer span.End()
+	return publishResult(ctx, p, stream, id, payload)
+}
+
+// logJobProcessed writes one correlated INFO line per terminal job outcome
+// through the default logger installed by telemetry.Setup.
+func logJobProcessed(ctx context.Context, id, status string) {
+	slog.Default().LogAttrs(ctx, slog.LevelInfo, "job processed",
+		append(telemetry.LogAttrs(ctx),
+			slog.String("calculation_id", id),
+			slog.String("status", status))...)
 }
 
 // errorPayload builds the JSON document published for a failed calculation.
@@ -353,8 +417,8 @@ func errorPayload(detail string) map[string]any {
 // the store update and the result-stream publication, ignoring their errors)
 // and returns an error matching ErrPermanentJob.
 func terminalJobError(ctx context.Context, s ResultStore, p ResultPublisher, resultStream, id string, cause error) error {
-	_ = s.UpdateResult(ctx, id, "", "error")
-	_ = publishResult(ctx, p, resultStream, id, errorPayload(cause.Error()))
+	_ = updateResultWithSpan(ctx, s, id, "", "error")
+	_ = publishResultWithSpan(ctx, p, resultStream, id, errorPayload(cause.Error()))
 	return fmt.Errorf("%w: %v", ErrPermanentJob, cause)
 }
 

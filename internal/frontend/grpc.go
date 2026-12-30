@@ -17,6 +17,7 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/grpcapi"
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/telemetry"
 )
 
 // SubmitRequest is one calculation submission forwarded to the backend.
@@ -76,7 +77,10 @@ func DialBackend(addr, caPath, serverName string) (*GRPCClient, error) {
 		RootCAs:    pool,
 		ServerName: serverName,
 	}
-	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(credentials.NewTLS(tlsCfg)))
+	conn, err := grpc.NewClient(addr,
+		grpc.WithTransportCredentials(credentials.NewTLS(tlsCfg)),
+		grpc.WithUnaryInterceptor(telemetry.UnaryClientInterceptor()),
+	)
 	if err != nil {
 		return nil, fmt.Errorf("frontend: dial backend: %w", err)
 	}

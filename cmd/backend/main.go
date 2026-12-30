@@ -198,6 +198,12 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	shutdownTelemetry, err := setupTelemetry(ctx, os.Getenv)
+	if err != nil {
+		log.Fatalf("telemetry: %v", err)
+	}
+	defer func() { _ = shutdownTelemetry(context.Background()) }()
+
 	db, err := sql.Open("pgx", cfg.pgDSN)
 	if err != nil {
 		log.Fatalf("open database: %v", err)
@@ -237,7 +243,7 @@ func main() {
 
 	healthSrv := &http.Server{
 		Addr:    healthAddr,
-		Handler: backend.NewHealthHandler(postgresChecker{db: db}, redisChecker{addr: cfg.redisAddr}),
+		Handler: newHealthHandler(postgresChecker{db: db}, redisChecker{addr: cfg.redisAddr}),
 	}
 	go func() {
 		if err := healthSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {

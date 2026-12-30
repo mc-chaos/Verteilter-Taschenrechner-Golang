@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"time"
+
+	"github.com/mc-chaos/Verteilter-Taschenrechner-Golang/internal/telemetry"
 )
 
 // maxResponseBytes is the maximum response body size the client reads
@@ -69,6 +71,9 @@ func (c *Client) Calculate(ctx context.Context, operator, left, right string) (s
 		return "", fmt.Errorf("%w: build request: %v", ErrUnavailable, err)
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if tp := telemetry.InjectTraceparent(ctx); tp != "" {
+		req.Header.Set("traceparent", tp)
+	}
 
 	resp, err := c.http.Do(req)
 	if err != nil {
