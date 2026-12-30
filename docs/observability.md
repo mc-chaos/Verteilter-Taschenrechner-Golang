@@ -159,176 +159,77 @@ conventions and test evidence are described in the
 
 ## 11. Project application: Verteilter Taschenrechner
 
-This section applies the concept to this project. Architecture and deployment
-context: [architecture.md](architecture.md). Decisions: ADR-006 (deployment),
-ADR-008 (OpenTelemetry with `otel-tui`).
+The current implementation is in `internal/telemetry`; service setup is in
+`cmd/<service>/telemetry.go`. Architecture and service boundaries are described
+in [architecture.md](architecture.md). The OpenTelemetry choice is recorded in
+[ADR-008](adr/ADR-008-opentelemetry-otel-tui.md).
 
-### 11.1 Trace chain of a calculation
+### 11.1 Setup and export
 
-The intended chain is nginx → frontend → backend → PostgreSQL/Redis. The
-following is the state that the source files prove today.
+All five Go binaries (`frontend`, `backend`, `operator`, `result-worker` and
+`history-worker`) read `OTEL_EXPORTER_OTLP_ENDPOINT` at startup and install
+trace and metric providers with their own `service.name`. Setup also installs a
+JSON `slog` logger with a `component` attribute. The endpoint behavior is:
 
-| Hop | Span source | State |
-| --- | --- | --- |
-| Browser → nginx | none | nginx is a proxy only and carries no OpenTelemetry instrumentation |
-| nginx → frontend (`/api/`) | `telemetry.Middleware` in `cmd/frontend` | span per HTTP request |
-| frontend → backend (gRPC) | none | the gRPC server has no interceptor and creates no span |
-| frontend → backend (health HTTP) | `telemetry.Middleware` in `cmd/backend` | span per HTTP request on the remaining HTTP paths |
-| backend → PostgreSQL | none | the database client is not instrumented |
-| backend → Redis | none | the queue client is not instrumented |
-| frontend → Redis | none | the queue client is not instrumented |
-| result-worker → operator | none | the HTTP client is not instrumented |
+| Value | Behavior |
+| --- | --- |
+| Empty | No exporters are installed; telemetry is not exported from the process. |
+| `host:port` | Traces and metrics are exported over plaintext OTLP/HTTP. |
+| Full `http://` or `https://` URL | The supplied URL is used for OTLP/HTTP export. |
+| Any other value | Service startup fails with a telemetry configuration error. |
 
-Each middleware span is a server span named `<method> <path>`, for example
-`POST /api/calculate` or `GET /api/health`. It records
-`http.request.method`, `url.path` and `http.response.status_code`; a response
-status of 500 or higher sets the span status to error. The handler response,
-including error codes, is passed through unchanged.
+The endpoint is validated before exporter setup. The returned shutdown
+functions flush pending traces and metrics and are idempotent. Applications
+call them during process shutdown. With an empty endpoint, production setup
+does not configure a metric reader or exporter; in-memory readers are test
+seams, not a runtime metrics endpoint.
 
-### 11.2 W3C `traceparent` propagation
+### 11.2 Trace propagation and instrumentation
 
-`telemetry.Middleware` extracts an incoming W3C trace context from the request
-headers through the global text map propagator and starts the server span as a
-child of it. Without an incoming `traceparent` header the span starts a new
-root trace. Unit tests in `internal/telemetry/middleware_test.go` prove both
-cases with `propagation.TraceContext{}` installed.
+The global propagator uses W3C Trace Context. HTTP middleware extracts an
+incoming `traceparent`, starts a server span named `<method> <path>`, records
+method, path, response status and request duration, and returns `X-Trace-Id`
+and `traceparent` headers for a valid span. It preserves the handler's response
+and error body. A status of 500 or higher marks the span as an error.
 
-Two gaps remain in the running services:
+The frontend gRPC client creates a client span and injects `traceparent` into
+gRPC metadata; the backend gRPC server extracts it and creates a server span.
+The backend adds child spans for persistence (`store.save`) and queue
+publication (`stream.publish`), then carries the trace context in the job
+payload. The result worker extracts that context and adds a job span, with
+child spans for result persistence and publication. The result worker's
+operator HTTP client injects `traceparent`; the operator handler extracts that
+context and creates a server span through `telemetry.Middleware`. The frontend
+HTTP router, backend health handler and operator HTTP handler all use this
+middleware. PostgreSQL and Redis clients have no independent instrumentation
+spans; calls are represented by the enclosing backend or worker spans.
 
-- No span is created for the nginx hop, and the PostgreSQL and Redis clients
-  are not instrumented.
-- The frontend injects `traceparent` into the outgoing gRPC metadata, but the
-  backend gRPC server has no interceptor that extracts it, so the gRPC
-  `SubmitCalculation` call is not connected to the frontend span.
+Browser-side trace ID adoption is described in the
+[README](../README.md#login-and-roles) and implemented by the WebUI.
 
-`telemetry.Setup` installs `propagation.TraceContext{}` as the global
-propagator, and `internal/frontend` injects `traceparent` into the outgoing
-gRPC request; extraction on the backend side still has to be added.
+### 11.3 Logs and metrics
 
-### 11.3 Log correlation with `LogAttrs`
-
-`telemetry.LogAttrs(ctx)` returns the slog attributes `trace_id` and `span_id`
-for the span in the context, and `nil` when no valid span exists. A service log
-line written with `logger.InfoContext(ctx, "…", telemetry.LogAttrs(ctx)...)`
-can therefore be matched to its trace. The helper is unit-tested, but no
-service calls it yet, so current logs carry no trace ID.
-
-### 11.4 OTLP endpoint
-
-`OTEL_EXPORTER_OTLP_ENDPOINT` is read at startup by frontend and backend and
-passed to `telemetry.Setup` and `telemetry.SetupMetrics`:
-
-- **Empty:** no exporter is installed. Spans are still recorded in-process by
-  the SDK and are discarded at shutdown; nothing leaves the process.
-- **`host:port`:** the OTLP/HTTP exporter uses this address in plaintext, for
-  example `otel-collector:4318`.
-- **Full URL:** the URL is used as given, for example
-  `http://otel-collector:4318`.
-
-An invalid value stops startup with a configuration error instead of silently
-falling back to no export. In `podman-compose.yml` all Go services receive
-`http://otel-collector:4318`; frontend and backend read the variable at
-startup.
-
-### 11.5 Collector pipeline
-
-`services/otel/collector.yaml` defines:
-
-- an OTLP receiver with gRPC on 4317 and HTTP on 4318,
-- the `batch` processor,
-- the `debug` exporter with `verbosity: detailed` for the traces, metrics and
-  logs pipelines.
-
-The collector ports are not published on the host in `podman-compose.yml`.
-Start the collector with the stack (`podman-compose up -d`) or alone
-(`podman-compose up -d otel-collector`).
-
-### 11.6 Viewing traces in otel-tui
-
-`otel-tui` runs on the host and listens for OTLP on gRPC 4317 and HTTP 4318.
-Install it as described in its README and start it in a terminal:
-
-```bash
-otel-tui
-```
-
-To feed it, the collector must export OTLP to the host instead of (or in
-addition to) the debug exporter. The collector configuration contains the
-intended exporter as a comment:
-
-```yaml
-exporters:
-  otlphttp:
-    endpoint: http://host.containers.internal:4318
-```
-
-With the committed configuration only the debug exporter is active, so traces
-appear in the collector log and not yet in `otel-tui`.
-
-### 11.7 Finding a trace ID and correlating it with a calculation
-
-The debug exporter prints one block per span with a trace ID. Find the
-collector container and search its log:
-
-```bash
-podman ps --format '{{.Names}}' | grep otel
-podman logs <collector-container> 2>&1 | grep -i 'trace id'
-```
-
-To correlate a trace with one calculation, perform a single calculation, then
-filter by the request span name and its timestamp:
-
-```bash
-podman logs <collector-container> 2>&1 | grep -i -E 'trace id|POST /api/calculate'
-```
-
-The WebUI reads a non-empty `data-trace-id` attribute on `#app` as its initial
-trace ID. The checked-in `webui/index.html` has this attribute empty. If it is
-empty, the browser adopts `X-Trace-Id` from the first API response, falling
-back to the trace ID parsed from that response's W3C `traceparent` header; if
-neither is usable, it generates a new ID. It sends the adopted ID as
-`X-Trace-Id` on subsequent API requests. With a populated `data-trace-id`, the
-ID is sent on all API requests, including the initial session request.
-
-This browser-side adoption and header sending correlate requests only when
-the receiving services use the supplied trace context. The current trace-chain
-gaps described in section 11.2 still apply; browser adoption does not itself
-create missing spans or connect the gRPC hop.
-
-### 11.8 Acceptance checklist for US-010
-
-US-010 in [SPECS.md](SPECS.md) has three acceptance criteria.
-
-| Criterion | Check | State |
-| --- | --- | --- |
-| One trace with connected spans from nginx to database and queue | manual, trace inspection | partial: frontend and backend spans are connected via `traceparent`; nginx, PostgreSQL and Redis are not instrumented |
-| Logs and metrics reference the trace ID | automated unit test for `LogAttrs`, manual check of service logs and metrics | partial: metrics exist (11.9), the `LogAttrs` helper is tested but not called in services |
-| The trace is visible in `otel-tui` | manual, see 11.6 | open: the collector exports to the debug exporter only |
-
-### 11.9 Metrics
-
-`telemetry.SetupMetrics` installs a meter provider in frontend and backend and
-defines two instruments (`internal/telemetry/metrics.go`):
+`telemetry.LogAttrs(ctx)` returns `trace_id` and `span_id` for a valid span and
+no attributes otherwise. Middleware emits a structured `http request` log for
+valid spans. Worker job outcome logs include trace and span IDs, calculation
+ID, and terminal status. The logger adds the service `component` field. The
+helper itself only adds trace and span identifiers; it does not attach request
+or credential contents.
 
 | Instrument | Type | Attributes | Recorded by |
 | --- | --- | --- | --- |
-| `calculations.total` | counter | `status` (`done`, `error`) | result-worker after each job |
-| `http.server.duration` | histogram (seconds) | `method`, `route` | `telemetry.Middleware` per HTTP request |
+| `calculations.total` | Counter | `status` (`done` or `error`) | Result worker for terminal calculation outcomes |
+| `http.server.duration` | Histogram in seconds | `method`, `route` | HTTP middleware per request |
+| `dependency.health.status` | Gauge (1 healthy, 0 unavailable) | `dependency` | Frontend and backend health probes |
 
-An empty `OTEL_EXPORTER_OTLP_ENDPOINT` keeps the metrics in-process with a
-manual reader; a non-empty endpoint exports them over OTLP/HTTP to the
-collector. The result-worker calls `telemetry.RecordCalculation`, but does not
-call `SetupMetrics` itself, so the call is a no-op until a meter provider is
-configured in that process.
+The HTTP duration histogram uses explicit bucket bounds from 5 ms to 10 s,
+which support bucket-based percentile estimates. Metric export requires a
+non-empty endpoint. The in-memory manual reader is used by tests.
 
-Automated checks available today (run in the repository root):
+### 11.4 Verification boundary
 
-```bash
-go test ./internal/telemetry/...
-```
-
-They cover in-process recording with an empty endpoint, idempotent shutdown,
-the `service.name` resource attribute, rejection of an invalid endpoint,
-`traceparent` continuation and root-trace fallback, `LogAttrs`, and status
-pass-through of the middleware. End-to-end visibility in `otel-tui` remains a
-manual check.
+Unit and wiring tests exercise setup validation, empty-endpoint behavior,
+shutdown, HTTP and gRPC propagation, metric recording, and correlated log
+attributes without requiring an external collector. The current source does
+not define a collector deployment or an `otel-tui` viewing procedure in this
+rebuild; those operational steps are not specified here.

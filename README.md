@@ -71,6 +71,12 @@ to a second stream that the frontend reads. The history worker prunes stored
 rows on an interval. PostgreSQL is the durable store, Redis the transient
 queue.
 
+Each Go service configures OpenTelemetry from `OTEL_EXPORTER_OTLP_ENDPOINT`.
+The implementation can export traces and metrics over OTLP/HTTP and adds trace
+and span IDs to structured logs when a valid trace context is available. See the
+[observability guide](docs/observability.md#11-project-application-verteilter-taschenrechner)
+for endpoint behavior, instrumentation and current limitations.
+
 The frontend exposes calculation, result, history, session and health routes
 under `/api/`. A Rauthy session is required for registered API routes except
 `/api/health`. It reads results from Redis and aggregates backend, PostgreSQL

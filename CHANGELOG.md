@@ -107,9 +107,13 @@ SemVer is mandatory for every project. Version tags use the format
   `XREAD BLOCK` for the frontend result reader.
 - Schema migrations in `internal/store/migrate.go`, applied by the backend at
   startup.
-- OTel metrics and OTLP/HTTP metric export: `calculations.total` (counter by
-  status) and `http.server.duration` (histogram by method and route); W3C
-  `traceparent` propagation between frontend and backend.
+- Added OpenTelemetry setup (TASK-34.12) to all five Go
+  services: OTLP/HTTP trace and metric setup from
+  `OTEL_EXPORTER_OTLP_ENDPOINT`, W3C `traceparent` propagation across HTTP,
+  gRPC and the asynchronous worker path, trace-correlated structured logs, and
+  `calculations.total`, `http.server.duration` and
+  `dependency.health.status` metrics. Empty endpoints do not export telemetry;
+  invalid endpoints fail startup.
 - Acceptance runner `scripts/acceptance.sh` with normal, timeout and overload
   profiles, plus the M7 acceptance report
   `docs/nachweise/m7-abnahme.md`.
