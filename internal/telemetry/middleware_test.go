@@ -52,7 +52,7 @@ func attrString(t *testing.T, s sdktrace.ReadOnlySpan, key string) string {
 	t.Helper()
 	for _, kv := range s.Attributes() {
 		if string(kv.Key) == key {
-			return kv.Value.Emit()
+			return kv.Value.String()
 		}
 	}
 	t.Fatalf("span %q lacks attribute %q", s.Name(), key)

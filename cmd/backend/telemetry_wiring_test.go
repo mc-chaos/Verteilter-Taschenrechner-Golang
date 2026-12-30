@@ -160,7 +160,7 @@ func TestNewHealthHandlerWrapsWithTelemetry(t *testing.T) {
 		var status string
 		for _, kv := range s.Attributes() {
 			if string(kv.Key) == "http.response.status_code" {
-				status = kv.Value.Emit()
+				status = kv.Value.String()
 			}
 		}
 		if status == "503" {

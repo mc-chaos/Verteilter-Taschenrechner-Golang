@@ -164,32 +164,6 @@ func calculationCounts(t *testing.T, reader *sdkmetric.ManualReader) map[string]
 	return counts
 }
 
-// gaugeValues reads dependency.health.status data points per dependency.
-func gaugeValues(t *testing.T, reader *sdkmetric.ManualReader) map[string]int64 {
-	t.Helper()
-	rm := collect(t, reader)
-	values := map[string]int64{}
-	for _, sm := range rm.ScopeMetrics {
-		for _, m := range sm.Metrics {
-			if m.Name != "dependency.health.status" {
-				continue
-			}
-			g, ok := m.Data.(metricdata.Gauge[int64])
-			if !ok {
-				t.Fatalf("dependency.health.status data = %T, want metricdata.Gauge[int64]", m.Data)
-			}
-			for _, dp := range g.DataPoints {
-				v, ok := dp.Attributes.Value("dependency")
-				if !ok {
-					t.Fatal("dependency.health.status data point lacks the dependency attribute")
-				}
-				values[v.AsString()] = dp.Value
-			}
-		}
-	}
-	return values
-}
-
 // hasServiceName reports whether res carries service.name == want.
 func hasServiceName(res interface{ Attributes() []attribute.KeyValue }, want string) bool {
 	for _, kv := range res.Attributes() {
